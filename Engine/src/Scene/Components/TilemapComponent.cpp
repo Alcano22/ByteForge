@@ -1,5 +1,6 @@
 #include "Engine/Scene/Components/TilemapComponent.h"
 #include "Engine/Core/Log.h"
+#include "Engine/Assets/AssetManager.h"
 #include "Scripting/ScriptValueJson.h"
 
 #include <nlohmann/json.hpp>
@@ -139,6 +140,8 @@ namespace ByteForge
         json["cellSize"]     = ToJson(component.CellSize);
         json["color"]        = ToJson(component.Color);
         json["sortingLayer"] = component.SortingLayer;
+        if (component.Material && component.Material->GetHandle().IsSet())
+            json["material"] = static_cast<u64>(component.Material->GetHandle());
 
         std::vector<glm::ivec2> coords;
         coords.reserve(component.m_Chunks.size());
@@ -215,6 +218,8 @@ namespace ByteForge
         if (json.contains("color"))
             component.Color = ToVec4(json.at("color"));
         component.SortingLayer = json.value("sortingLayer", 0);
+        if (json.contains("material"))
+            component.Material = AssetManager::LoadMaterial(UUID(json.at("material").get<u64>()));
 
         std::vector<TileRef> palette;
         if (json.contains("palette"))

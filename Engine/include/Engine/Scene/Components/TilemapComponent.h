@@ -2,6 +2,7 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Scene/UUID.h"
+#include "Engine/Assets/MaterialAsset.h"
 
 #include <glm/glm.hpp>
 #include <nlohmann/json_fwd.hpp>
@@ -57,6 +58,7 @@ namespace ByteForge
         glm::vec2 CellSize{ 1.0f };
         glm::vec4 Color{ 1.0f };
         i32 SortingLayer = 0;
+        Ref<MaterialAsset> Material;
 
         [[nodiscard]] BYTEFORGE_API TileRef GetTile(glm::ivec2 cell) const;
         BYTEFORGE_API void SetTile(glm::ivec2 cell, const TileRef& tile);

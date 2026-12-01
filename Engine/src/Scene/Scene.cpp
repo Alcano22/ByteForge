@@ -8,6 +8,8 @@
 #include "Engine/Core/Log.h"
 #include "Engine/Input/Input.h"
 #include "Engine/Assets/AssetRegistry.h"
+#include "Engine/Assets/AssetManager.h"
+#include "Engine/Assets/Tileset.h"
 #include "Engine/Assets/Prefab.h"
 #include "Engine/Audio/AudioSystem.h"
 #include "Engine/Animation/AnimationSystem.h"
@@ -15,11 +17,15 @@
 #include "Engine/Scripting/ScriptField.h"
 
 #include <nlohmann/json.hpp>
+#include <glm/gtc/matrix_inverse.hpp>
 
 #include <algorithm>
 #include <compare>
 #include <format>
 #include <fstream>
+#include <initializer_list>
+#include <limits>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 #include <unordered_map>
@@ -56,6 +62,7 @@ namespace ByteForge
             entt::entity Handle;
             i32 Layer;
             TransformComponent World;
+            bool IsTilemap = false;
         };
 
         constexpr f32 MinScaleMagnitude = 1e-6f;
@@ -107,6 +114,110 @@ namespace ByteForge
                 SafeDivide(world.Scale.y, parentWorld.Scale.y)
             };
             return local;
+        }
+
+        struct WorldRect
+        {
+            glm::vec2 Min{ 0.0f };
+            glm::vec2 Max{ 0.0f };
+        };
+
+        WorldRect GetVisibleRect(const Camera& camera)
+        {
+            const glm::mat4 inverse = glm::inverse(camera.GetViewProjection());
+
+            WorldRect rect{ glm::vec2(std::numeric_limits<f32>::max()), glm::vec2(std::numeric_limits<f32>::lowest()) };
+            for (const glm::vec2 corner : { glm::vec2(-1.0f, -1.0f), glm::vec2(1.0f, -1.0f),
+                                            glm::vec2(-1.0f, 1.0f), glm::vec2(1.0f, 1.0f) })
+            {
+                const glm::vec4 world = inverse * glm::vec4(corner, 0.0f, 1.0f);
+                const glm::vec2 point = glm::vec2(world) / world.w;
+                rect.Min = glm::min(rect.Min, point);
+                rect.Max = glm::max(rect.Max, point);
+            }
+            return rect;
+        }
+
+        struct ResolvedTile
+        {
+            Ref<Texture2D> Texture;
+            glm::vec2 UVMin{ 0.0f };
+            glm::vec2 UVMax{ 1.0f };
+        };
+
+        std::optional<ResolvedTile> ResolveTile(const TileRef& ref)
+        {
+            if (!ref.IsSet()) return std::nullopt;
+
+            const TileData* tile = AssetManager::LoadTileset(ref.Tileset)->FindTile(ref.Tile);
+            if (tile == nullptr) return std::nullopt;
+
+            AssetMetadata metadata;
+            if (!AssetRegistry::TryGetMetadata(tile->Sprite, metadata)) return std::nullopt;
+
+            const Ref<Sprite> sprite = AssetManager::LoadSprite(tile->Sprite);
+            return ResolvedTile{ sprite->GetTexture(), sprite->GetUVMin(), sprite->GetUVMax() };
+        }
+
+        void DrawTilemap(Renderer2D& renderer, const TilemapComponent& tilemap, const TransformComponent& world,
+                         const WorldRect& visible, const u32 pickingId)
+        {
+            if (tilemap.IsEmpty()) return;
+
+            const f32 cosine = std::cos(world.Rotation);
+            const f32 sine = std::sin(world.Rotation);
+            const glm::vec2 origin(world.Position);
+
+            const auto toLocal = [&](const glm::vec2 point)
+            {
+                const glm::vec2 offset = point - origin;
+                const glm::vec2 unrotated{ cosine * offset.x + sine * offset.y, -sine * offset.x + cosine * offset.y };
+                return glm::vec2(SafeDivide(unrotated.x, world.Scale.x), SafeDivide(unrotated.y, world.Scale.y));
+            };
+
+            glm::vec2 localMin(std::numeric_limits<f32>::max());
+            glm::vec2 localMax(std::numeric_limits<f32>::lowest());
+            for (const glm::vec2 corner : { visible.Min, glm::vec2(visible.Max.x, visible.Min.y),
+                                            glm::vec2(visible.Min.x, visible.Max.y), visible.Max })
+            {
+                const glm::vec2 local = toLocal(corner);
+                localMin = glm::min(localMin, local);
+                localMax = glm::max(localMax, local);
+            }
+
+            const std::span<const TileRef> palette = tilemap.GetPalette();
+            std::vector<std::optional<ResolvedTile>> resolved;
+            resolved.reserve(palette.size());
+            for (const TileRef& ref : palette)
+                resolved.push_back(ResolveTile(ref));
+
+            const glm::vec2 quadSize = tilemap.CellSize * world.Scale;
+            const glm::vec2 chunkExtent = tilemap.CellSize * static_cast<f32>(TilemapChunk::Size);
+
+            for (const auto& [coord, chunk] : tilemap.GetChunks())
+            {
+                const glm::vec2 chunkMin = glm::vec2(coord) * chunkExtent;
+                const glm::vec2 chunkMax = chunkMin + chunkExtent;
+                if (chunkMax.x < localMin.x || chunkMin.x > localMax.x ||
+                    chunkMax.y < localMin.y || chunkMin.y > localMax.y)
+                    continue;
+
+                for (usize i = 0; i < TilemapChunk::CellCount; ++i)
+                {
+                    const u16 value = chunk.Cells[i];
+                    if (value == 0 || !resolved[value - 1]) continue;
+
+                    const ResolvedTile& tile = *resolved[value - 1];
+                    const glm::ivec2 cell = coord * TilemapChunk::Size + TilemapComponent::LocalCell(i);
+                    const glm::vec2 local = tilemap.GetCellCenter(cell) * world.Scale;
+                    const glm::vec3 center{ origin.x + cosine * local.x - sine * local.y,
+                                            origin.y + sine * local.x + cosine * local.y,
+                                            world.Position.z };
+
+                    renderer.DrawRotatedQuad(center, quadSize, world.Rotation, tile.Texture, tile.UVMin, tile.UVMax,
+                                             tilemap.Color, tilemap.Material, pickingId);
+                }
+            }
         }
     }
 
@@ -418,9 +529,10 @@ namespace ByteForge
         renderer.BeginScene(camera, lights);
 
         const auto view = m_Registry.view<TransformComponent, SpriteRendererComponent>();
+        const auto tilemaps = m_Registry.view<TransformComponent, TilemapComponent>();
 
         std::unordered_map<entt::entity, TransformComponent> worlds;
-        worlds.reserve(view.size_hint());
+        worlds.reserve(view.size_hint() + tilemaps.size_hint());
 
         Scene& scene = *this;
         const auto worldOf = [&worlds, &scene](this const auto& self, const entt::entity handle) -> TransformComponent&
@@ -437,11 +549,17 @@ namespace ByteForge
         };
 
         std::vector<SpriteDrawItem> queue;
-        queue.reserve(view.size_hint());
+        queue.reserve(view.size_hint() + tilemaps.size_hint());
         for (const auto handle : view)
         {
             const auto& spriteRenderer = view.get<SpriteRendererComponent>(handle);
             queue.push_back({ handle, spriteRenderer.SortingLayer, worldOf(handle) });
+        }
+
+        for (const auto handle : tilemaps)
+        {
+            const auto& tilemap = tilemaps.get<TilemapComponent>(handle);
+            queue.push_back({ handle, tilemap.SortingLayer, worldOf(handle), true });
         }
 
         std::ranges::stable_sort(queue, [](const SpriteDrawItem& a, const SpriteDrawItem& b)
@@ -452,12 +570,21 @@ namespace ByteForge
             return std::strong_order(a.World.Position.z, b.World.Position.z) < 0;
         });
 
+        const WorldRect visible = GetVisibleRect(camera);
+
         for (const SpriteDrawItem& item : queue)
         {
-            const auto& spriteRenderer = view.get<SpriteRendererComponent>(item.Handle);
             const u32 pickingId = ToPickingId(item.Handle);
 
-            const Ref<ByteForge::Sprite>& sprite = spriteRenderer.Sprite;
+            if (item.IsTilemap)
+            {
+                DrawTilemap(renderer, tilemaps.get<TilemapComponent>(item.Handle), item.World, visible, pickingId);
+                continue;
+            }
+
+            const auto& spriteRenderer = view.get<SpriteRendererComponent>(item.Handle);
+
+            const Ref<Sprite>& sprite = spriteRenderer.Sprite;
             const Ref<Texture2D>& texture = sprite ? sprite->GetTexture() : renderer.GetWhiteTexture();
             const glm::vec2 uvMin = sprite ? sprite->GetUVMin() : glm::vec2(0.0f);
             const glm::vec2 uvMax = sprite ? sprite->GetUVMax() : glm::vec2(1.0f);

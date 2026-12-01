@@ -66,6 +66,37 @@ namespace ByteForge
             }
         }
 
+        void DrawTilemap(TilemapComponent& tilemap, Entity, EditorContext& context)
+        {
+            ImGui::DragFloat2("Cell Size", glm::value_ptr(tilemap.CellSize), 0.01f, 0.01f, 1000.0f, "%.2f",
+                              ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("Size of one cell in the entity's local units");
+
+            ImGui::ColorEdit4("Color", glm::value_ptr(tilemap.Color));
+
+            UUID material = tilemap.Material ? tilemap.Material->GetHandle() : UUID(0);
+            if (EditorUI::AssetReferenceField("Material", AssetType::Material, material, context.SelectionContext,
+                                              "None (Sprite Unlit)"))
+                tilemap.Material = material.IsSet() ? AssetManager::LoadMaterial(material) : nullptr;
+
+            ImGui::DragInt("Sorting Layer", &tilemap.SortingLayer, 0.1f);
+            ImGui::SetItemTooltip("Sorted together with sprites: higher layers are drawn in front");
+
+            ImGui::Spacing();
+            if (const std::optional<CellBounds> bounds = tilemap.GetBounds())
+            {
+                const glm::ivec2 size = bounds->Max - bounds->Min;
+                ImGui::TextDisabled("%zu tiles in %zu chunks, %d x %d cells", tilemap.GetTileCount(),
+                                    tilemap.GetChunks().size(), size.x, size.y);
+            } else
+                ImGui::TextDisabled("No tiles yet");
+
+            ImGui::BeginDisabled(tilemap.IsEmpty());
+            if (ImGui::Button("Clear All Tiles"))
+                tilemap.Clear();
+            ImGui::EndDisabled();
+        }
+
         void DrawCamera(CameraComponent& camera, Entity, EditorContext&)
         {
             ImGui::Checkbox("Primary", &camera.Primary);
@@ -551,6 +582,7 @@ namespace ByteForge
         constexpr std::array Inspectors{
             InspectTransform(),
             Inspect<SpriteRendererComponent, DrawSpriteRenderer>("Sprite Renderer", EditorIcon::ComponentSprite),
+            Inspect<TilemapComponent, DrawTilemap>("Tilemap", EditorIcon::FileTileset),
             Inspect<CameraComponent, DrawCamera>("Camera", EditorIcon::ComponentCamera),
             Inspect<Light2DComponent, DrawLight2D>("Light 2D", EditorIcon::ComponentLight),
             Inspect<Rigidbody2DComponent, DrawRigidbody2D>("Rigidbody 2D", EditorIcon::ComponentRigidbody),

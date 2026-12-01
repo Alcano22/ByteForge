@@ -397,6 +397,9 @@ namespace ByteForge
         if (ImGui::MenuItem("Sprite"))
             context.CreateEntity("Sprite", [](const Entity entity) { entity.AddComponent<SpriteRendererComponent>(); });
 
+        if (ImGui::MenuItem("Tilemap"))
+            context.CreateEntity("Tilemap", [](const Entity entity) { entity.AddComponent<TilemapComponent>(); });
+
         if (ImGui::MenuItem("Camera"))
             context.CreateEntity("Camera", [](const Entity entity) { entity.AddComponent<CameraComponent>(); });
 
