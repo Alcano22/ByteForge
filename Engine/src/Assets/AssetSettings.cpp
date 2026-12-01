@@ -116,6 +116,7 @@ namespace ByteForge
             case AssetType::InputActions:       return std::monostate{};
             case AssetType::Material:           return std::monostate{};
             case AssetType::Sprite:             return std::monostate{};
+            case AssetType::Tileset:            return std::monostate{};
             case AssetType::None:               break;
         }
         return std::monostate{};
@@ -209,6 +210,7 @@ namespace ByteForge
             case AssetType::InputActions:       return std::monostate{};
             case AssetType::Material:           return std::monostate{};
             case AssetType::Sprite:             return std::monostate{};
+            case AssetType::Tileset:            return std::monostate{};
             case AssetType::None:               break;
         }
 

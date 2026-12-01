@@ -6,11 +6,14 @@
 #include "Editor/Panels/AnimationClipPanel.h"
 #include "Editor/Panels/InputActionsPanel.h"
 #include "Editor/Panels/SpriteEditorPanel.h"
+#include "Editor/AssetPayload.h"
 
+#include <Engine/Core/Log.h>
 #include <Engine/Assets/AssetMetadata.h>
 #include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Assets/AssetType.h>
+#include <Engine/Assets/Tileset.h>
 #include <Engine/Audio/AudioEngine.h>
 #include <Engine/ImGui/ImGuiWidgets.h>
 #include <Engine/Scripting/Visual/GraphSchema.h>
@@ -21,13 +24,17 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
+#include <algorithm>
+#include <array>
 #include <cfloat>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace ByteForge::EditorUI
 {
@@ -95,6 +102,135 @@ namespace ByteForge::EditorUI
             ImGui::Spacing();
             if (ImGui::Button("Open in Sprite Editor"))
                 context.Open<SpriteEditorPanel>().OpenTexture(metadata.Parent, metadata.Handle);
+        }
+
+        void DrawTilesetInspector(const AssetMetadata& metadata)
+        {
+            constexpr f32 TileThumbnailSize = 48.0f;
+            constexpr std::array TileCollisions{ TileCollision::None, TileCollision::Full };
+
+            static UUID s_Tileset{ 0 };
+            static std::optional<u32> s_SelectedTile;
+            if (s_Tileset != metadata.Handle)
+            {
+                s_Tileset = metadata.Handle;
+                s_SelectedTile.reset();
+            }
+
+            TilesetData data = AssetManager::LoadTileset(metadata.Handle)->GetData();
+            bool changed = false;
+
+            ImGui::TextDisabled("%zu tiles", data.Tiles.size());
+
+            ImGui::Button("Drop a sprite sheet or sprites here", ImVec2(-1.0f, ImGui::GetFrameHeight() * 2.0f));
+            if (ImGui::BeginDragDropTarget())
+            {
+                const std::optional<AssetPayload> dragged = ReadAssetPayload(ImGui::GetDragDropPayload());
+                const bool usable = dragged && (dragged->Type == AssetType::Sprite ||
+                                                dragged->Type == AssetType::Texture2D);
+
+                if (usable && ImGui::AcceptDragDropPayload(AssetPayloadType) != nullptr)
+                {
+                    const std::vector<UUID> sprites = dragged->Type == AssetType::Sprite
+                                                    ? std::vector{ UUID(dragged->Handle) }
+                                                    : AssetRegistry::GetSubAssets(UUID(dragged->Handle));
+
+                    usize added = 0;
+                    for (const UUID sprite : sprites)
+                    {
+                        if (ContainsSprite(data, sprite)) continue;
+
+                        AddTile(data, sprite);
+                        ++added;
+                    }
+
+                    if (added == 0)
+                        APP_INFO("These sprites already are tiles of '{}'", ToUtf8(metadata.Path.stem()));
+                    changed = added > 0;
+                }
+                ImGui::EndDragDropTarget();
+            }
+
+            const f32 spacing = ImGui::GetStyle().ItemSpacing.x;
+            const usize columns = std::max<usize>(1, static_cast<usize>((ImGui::GetContentRegionAvail().x + spacing)
+                                                                       / (TileThumbnailSize + spacing)));
+
+            for (usize i = 0; i < data.Tiles.size(); ++i)
+            {
+                const TileData& tile = data.Tiles[i];
+                if (i % columns != 0)
+                    ImGui::SameLine();
+
+                ImGui::PushID(static_cast<i32>(tile.Id));
+
+                const ImVec2 min = ImGui::GetCursorScreenPos();
+                const ImVec2 max{ min.x + TileThumbnailSize, min.y + TileThumbnailSize };
+                if (ImGui::InvisibleButton("##tile", ImVec2(TileThumbnailSize, TileThumbnailSize)))
+                    s_SelectedTile = tile.Id;
+
+                const Ref<Sprite> sprite = AssetManager::LoadSprite(tile.Sprite);
+
+                AssetMetadata spriteMetadata;
+                ImGui::SetItemTooltip("%s", AssetRegistry::TryGetMetadata(tile.Sprite, spriteMetadata)
+                                          ? spriteMetadata.GetDisplayName().c_str() : "Missing sprite");
+
+                ImDrawList& drawList = *ImGui::GetWindowDrawList();
+                drawList.AddRectFilled(min, max, ImGui::GetColorU32(ImGuiCol_FrameBg), 3.0f);
+                if (sprite->GetTextureAsset()->GetState() == AssetLoadState::Loaded)
+                {
+                    EditorUI::DrawSpriteImage(drawList, *sprite, ImVec2(min.x + 3.0f, min.y + 3.0f),
+                                              ImVec2(max.x - 3.0f, max.y - 3.0f));
+                }
+
+                if (tile.Collision == TileCollision::Full)
+                {
+                    drawList.AddTriangleFilled(ImVec2(max.x - 10.0f, max.y), max, ImVec2(max.x, max.y - 10.0f),
+                                               ImGui::GetColorU32(ImGuiCol_PlotHistogram));
+                }
+
+                if (s_SelectedTile == tile.Id)
+                    drawList.AddRect(min, max, ImGui::GetColorU32(ImGuiCol_NavHighlight), 3.0f, 0, 2.0f);
+
+                ImGui::PopID();
+            }
+
+            const auto selected = s_SelectedTile
+                                ? std::ranges::find(data.Tiles, *s_SelectedTile, &TileData::Id)
+                                : data.Tiles.end();
+            if (selected != data.Tiles.end())
+            {
+                ImGui::SeparatorText(std::format("Tile {}", selected->Id).c_str());
+
+                AssetMetadata spriteMetadata;
+                const bool known = AssetRegistry::TryGetMetadata(selected->Sprite, spriteMetadata);
+                ImGui::TextDisabled("%s", known ? std::format("{} in {}", spriteMetadata.GetDisplayName(),
+                                                              ToUtf8(spriteMetadata.Path.filename())).c_str()
+                                                : "Missing sprite");
+
+                TileCollision collision = selected->Collision;
+                if (EditorUI::EnumCombo("Collision", collision, std::span<const TileCollision>(TileCollisions)))
+                {
+                    selected->Collision = collision;
+                    changed = true;
+                }
+                ImGui::SetItemTooltip("Used by a Tilemap Collider 2D: Full fills the cell, None lets everything pass");
+
+                if (ImGui::Button("Remove Tile"))
+                {
+                    const u32 id = selected->Id;
+                    std::erase_if(data.Tiles, [id](const TileData& tile) { return tile.Id == id; });
+                    s_SelectedTile.reset();
+                    changed = true;
+                }
+                ImGui::SetItemTooltip("Cells that use it in tilemaps become empty, its id is never reused");
+            } else if (!data.Tiles.empty())
+                ImGui::TextDisabled("Select a tile to edit it");
+
+            if (changed)
+            {
+                AssetManager::SetTileset(metadata.Handle, std::move(data));
+                AssetManager::SaveTileset(metadata.Handle);
+            }
         }
 
         void DrawFontInspector(const AssetMetadata& metadata)
@@ -511,6 +647,7 @@ namespace ByteForge::EditorUI
             case AssetType::InputActions: DrawInputActionsInspector(metadata, context); break;
             case AssetType::Material:     DrawMaterialInspector(metadata, context);     break;
             case AssetType::Sprite:       DrawSpriteInspector(metadata, context);       break;
+            case AssetType::Tileset:      DrawTilesetInspector(metadata);               break;
             case AssetType::None:                                                       break;
         }
     }

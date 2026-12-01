@@ -28,6 +28,7 @@ namespace ByteForge
         FileAnimatorController,
         FileInputActions,
         FileMaterial,
+        FileTileset,
         PlayerPlay,
         PlayerPause,
         PlayerStep,

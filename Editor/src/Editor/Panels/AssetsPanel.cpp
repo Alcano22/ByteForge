@@ -15,6 +15,7 @@
 #include <Engine/Assets/InputActions.h>
 #include <Engine/Assets/Prefab.h>
 #include <Engine/Assets/SpriteSheet.h>
+#include <Engine/Assets/Tileset.h>
 #include <Engine/Scene/SceneSerializer.h>
 #include <Engine/ImGui/ImGuiWidgets.h>
 #include <Engine/Scripting/Visual/ScriptGraph.h>
@@ -1005,6 +1006,8 @@ namespace ByteForge
 
             if (ImGui::MenuItem("Material"))
                 CreateMaterial();
+            if (ImGui::MenuItem("Tileset"))
+                CreateTileset();
             if (ImGui::MenuItem("Physics Material 2D"))
                 CreatePhysicsMaterial();
             if (ImGui::MenuItem("Animation Clip"))
@@ -1164,6 +1167,19 @@ namespace ByteForge
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Material", MaterialExtension);
 
         if (const auto created = AssetManager::CreateMaterial(path); !created)
+        {
+            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
+            return;
+        }
+
+        RenameAfterRefresh(path);
+    }
+
+    void AssetsPanel::CreateTileset()
+    {
+        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Tileset", TilesetExtension);
+
+        if (const auto created = AssetManager::CreateTileset(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;

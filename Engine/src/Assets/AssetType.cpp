@@ -5,6 +5,7 @@
 #include "Engine/Assets/AnimatorController.h"
 #include "Engine/Assets/InputActions.h"
 #include "Engine/Assets/MaterialAsset.h"
+#include "Engine/Assets/Tileset.h"
 #include "Engine/Scene/SceneSerializer.h"
 #include "Engine/Scripting/Visual/ScriptGraph.h"
 #include "Engine/Core/StringUtils.h"
@@ -51,6 +52,8 @@ namespace ByteForge
             return AssetType::InputActions;
         if (ext == MaterialExtension)
             return AssetType::Material;
+        if (ext == TilesetExtension)
+            return AssetType::Tileset;
 
         return AssetType::None;
     }

@@ -22,7 +22,8 @@ namespace ByteForge
         Font,
         InputActions,
         Material,
-        Sprite
+        Sprite,
+        Tileset
     };
 
     BYTEFORGE_API const char* AssetTypeToString(AssetType type);

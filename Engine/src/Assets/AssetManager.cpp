@@ -44,6 +44,7 @@ namespace ByteForge
         std::unordered_map<UUID, Ref<AnimatorControllerAsset>> s_AnimatorControllers;
         std::unordered_map<UUID, Ref<InputActionsAsset>> s_InputActions;
         std::unordered_map<UUID, Ref<MaterialAsset>> s_Materials;
+        std::unordered_map<UUID, Ref<TilesetAsset>> s_Tilesets;
         std::unordered_map<UUID, Ref<FontAsset>> s_Fonts;
         std::unordered_map<UUID, std::future<Result<FontAtlasData>>> s_PendingFonts;
         fs::path s_FontCacheDirectory;
@@ -159,6 +160,15 @@ namespace ByteForge
                 return Unexpected(data.error());
 
             return ParseMaterial(*data);
+        }
+
+        Result<TilesetData> ReadTileset(const UUID handle)
+        {
+            const Result<nlohmann::json> data = AssetRegistry::ReadJson(handle);
+            if (!data)
+                return Unexpected(data.error());
+
+            return ParseTileset(*data);
         }
     }
 
@@ -655,6 +665,69 @@ namespace ByteForge
         return AssetRegistry::Import(relativePath);
     }
 
+    Ref<TilesetAsset> AssetManager::LoadTileset(const UUID handle)
+    {
+        if (const auto it = s_Tilesets.find(handle); it != s_Tilesets.end())
+            return it->second;
+
+        TilesetData data;
+
+        AssetMetadata metadata;
+        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Tileset)
+            CORE_ERROR("AssetManager: {} is not a known tileset", static_cast<u64>(handle));
+        else if (auto parsed = ReadTileset(handle))
+            data = std::move(*parsed);
+        else
+            CORE_ERROR("AssetManager: cannot load '{}': {}", ToGenericUtf8(metadata.Path), parsed.error());
+
+        auto asset = MakeRef<TilesetAsset>(handle, std::move(data));
+        s_Tilesets.emplace(handle, asset);
+        return asset;
+    }
+
+    void AssetManager::SetTileset(const UUID handle, TilesetData data)
+    {
+        LoadTileset(handle)->SetData(std::move(data));
+    }
+
+    bool AssetManager::SaveTileset(const UUID handle)
+    {
+        const auto it = s_Tilesets.find(handle);
+        AssetMetadata metadata;
+        if (it == s_Tilesets.end() || !AssetRegistry::TryGetMetadata(handle, metadata))
+            return false;
+
+        const TilesetData& data = it->second->GetData();
+        if (const Result<> valid = ValidateTileset(data); !valid)
+        {
+            CORE_ERROR("AssetManager: cannot save '{}': {}", ToGenericUtf8(metadata.Path), valid.error());
+            return false;
+        }
+
+        const fs::path path = AssetRegistry::GetAssetRoot() / metadata.Path;
+        if (const auto written = WriteJsonFile(path, SerializeTileset(data)); !written)
+        {
+            CORE_ERROR("AssetManager: cannot save '{}': {}", ToGenericUtf8(metadata.Path), written.error());
+            return false;
+        }
+
+        return true;
+    }
+
+    Result<UUID> AssetManager::CreateTileset(const fs::path& relativePath)
+    {
+        const fs::path path = AssetRegistry::GetAssetRoot() / relativePath;
+
+        std::error_code error;
+        if (fs::exists(path, error))
+            return Unexpected("'{}' already exists", ToGenericUtf8(relativePath));
+
+        if (const auto written = WriteJsonFile(path, SerializeTileset(TilesetData{})); !written)
+            return Unexpected(written.error());
+
+        return AssetRegistry::Import(relativePath);
+    }
+
     Result<UUID> AssetManager::CreateScene(const fs::path& relativePath)
     {
         const fs::path path = AssetRegistry::GetAssetRoot() / relativePath;
@@ -731,6 +804,14 @@ namespace ByteForge
             else
                 CORE_ERROR("AssetManager: cannot reload '{}': {}", ToGenericUtf8(metadata.Path), material.error());
         }
+
+        if (const auto it = s_Tilesets.find(handle); it != s_Tilesets.end())
+        {
+            if (auto tileset = ReadTileset(handle))
+                it->second->SetData(std::move(*tileset));
+            else
+                CORE_ERROR("AssetManager: cannot reload '{}': {}", ToGenericUtf8(metadata.Path), tileset.error());
+        }
     }
 
     void AssetManager::Update()
@@ -778,6 +859,7 @@ namespace ByteForge
         s_AnimatorControllers.clear();
         s_InputActions.clear();
         s_Materials.clear();
+        s_Tilesets.clear();
         s_PendingFonts.clear();
         s_Fonts.clear();
         s_Fallback.reset();

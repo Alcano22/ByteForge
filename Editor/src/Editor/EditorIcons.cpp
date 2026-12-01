@@ -5,6 +5,7 @@
 #include <Engine/Core/Log.h>
 #include <Engine/Core/StringUtils.h>
 #include <Engine/Scene/SceneSerializer.h>
+#include <Engine/Assets/Tileset.h>
 
 #include <lunasvg.h>
 
@@ -37,7 +38,7 @@ namespace ByteForge
             "folder.svg",
             "file_generic.svg", "file_script.svg", "file_data.svg", "file_font.svg", "file_audio.svg",
             "file_scene.svg", "file_physics_material.svg", "file_script_graph.svg", "file_animation_clip.svg",
-            "file_animator_controller.svg", "file_input_actions.svg", "file_material.svg",
+            "file_animator_controller.svg", "file_input_actions.svg", "file_material.svg", "file_tileset.svg",
             "player_play.svg", "player_pause.svg", "player_step.svg", "player_stop.svg",
             "tool_move.svg", "tool_rotate.svg", "tool_scale.svg",
             "component_transform.svg", "component_sprite.svg", "component_rigidbody.svg",
@@ -154,37 +155,39 @@ namespace ByteForge
     EditorIcon EditorIcons::ForFile(const fs::path& path)
     {
         static const std::unordered_map<std::string_view, EditorIcon> icons{
-            { ".cs",          EditorIcon::FileScript             },
+            { ".cs",            EditorIcon::FileScript             },
 
-            { ".json",        EditorIcon::FileData               },
-            { ".xml",         EditorIcon::FileData               },
-            { ".yaml",        EditorIcon::FileData               },
-            { ".yml",         EditorIcon::FileData               },
-            { ".toml",        EditorIcon::FileData               },
-            { ".csv",         EditorIcon::FileData               },
+            { ".json",          EditorIcon::FileData               },
+            { ".xml",           EditorIcon::FileData               },
+            { ".yaml",          EditorIcon::FileData               },
+            { ".yml",           EditorIcon::FileData               },
+            { ".toml",          EditorIcon::FileData               },
+            { ".csv",           EditorIcon::FileData               },
 
-            { ".ttf",         EditorIcon::FileFont               },
-            { ".otf",         EditorIcon::FileFont               },
+            { ".ttf",           EditorIcon::FileFont               },
+            { ".otf",           EditorIcon::FileFont               },
 
-            { ".wav",         EditorIcon::FileAudio              },
-            { ".ogg",         EditorIcon::FileAudio              },
-            { ".mp3",         EditorIcon::FileAudio              },
-            { ".flac",        EditorIcon::FileAudio              },
+            { ".wav",           EditorIcon::FileAudio              },
+            { ".ogg",           EditorIcon::FileAudio              },
+            { ".mp3",           EditorIcon::FileAudio              },
+            { ".flac",          EditorIcon::FileAudio              },
 
-            { SceneExtension, EditorIcon::FileScene              },
-            { ".bfprefab",    EditorIcon::FileScene              },
+            { SceneExtension,   EditorIcon::FileScene              },
+            { ".bfprefab",      EditorIcon::FileScene              },
 
-            { ".bfphysmat",   EditorIcon::FilePhysicsMaterial    },
+            { ".bfphysmat",     EditorIcon::FilePhysicsMaterial    },
 
-            { ".bfgraph",     EditorIcon::FileScriptGraph        },
+            { ".bfgraph",       EditorIcon::FileScriptGraph        },
 
-            { ".bfanim",      EditorIcon::FileAnimationClip      },
+            { ".bfanim",        EditorIcon::FileAnimationClip      },
 
-            { ".bfanimator",  EditorIcon::FileAnimatorController },
+            { ".bfanimator",    EditorIcon::FileAnimatorController },
 
-            { ".bfinput",     EditorIcon::FileInputActions       },
+            { ".bfinput",       EditorIcon::FileInputActions       },
 
-            { ".bfmat",       EditorIcon::FileMaterial           }
+            { ".bfmat",         EditorIcon::FileMaterial           },
+
+            { TilesetExtension, EditorIcon::FileTileset            }
         };
 
         const std::string extension = ToLower(ToUtf8(path.extension()));

@@ -89,6 +89,7 @@ namespace ByteForge
         void CreateScript();
         void CreateScene();
         void CreateMaterial();
+        void CreateTileset();
         void CreatePrefab(Entity entity);
 
         void RenameAfterRefresh(fs::path path);

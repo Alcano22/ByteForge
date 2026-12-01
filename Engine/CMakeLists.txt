@@ -130,6 +130,7 @@ add_library(Engine SHARED
         src/Assets/InputActions.cpp
         src/Assets/MaterialAsset.cpp
         src/Assets/SpriteReference.cpp
+        src/Assets/Tileset.cpp
         src/Audio/AudioEngine.cpp
         src/Audio/AudioSystem.cpp
         src/Audio/MiniAudioImpl.cpp

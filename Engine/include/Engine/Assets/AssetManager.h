@@ -9,6 +9,7 @@
 #include "Engine/Assets/InputActions.h"
 #include "Engine/Assets/MaterialAsset.h"
 #include "Engine/Assets/Sprite.h"
+#include "Engine/Assets/Tileset.h"
 #include "Engine/Scene/UUID.h"
 
 #include <expected>
@@ -68,6 +69,13 @@ namespace ByteForge
         static bool SaveMaterial(UUID handle);
 
         [[nodiscard]] static Result<UUID> CreateMaterial(const fs::path& relativePath);
+
+        [[nodiscard]] static Ref<TilesetAsset> LoadTileset(UUID handle);
+
+        static void SetTileset(UUID handle, TilesetData data);
+        static bool SaveTileset(UUID handle);
+
+        [[nodiscard]] static Result<UUID> CreateTileset(const fs::path& relativePath);
 
         [[nodiscard]] static Result<UUID> CreateScene(const fs::path& relativePath);
 
