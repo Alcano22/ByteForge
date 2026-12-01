@@ -20,3 +20,4 @@
 #include "Engine/Scene/Components/ButtonComponent.h"
 #include "Engine/Scene/Components/TextComponent.h"
 #include "Engine/Scene/Components/Light2DComponent.h"
+#include "Engine/Scene/Components/TilemapComponent.h"
