@@ -58,7 +58,7 @@ namespace ByteForge
 
         const glm::vec2 size = m_Canvas.GetSize();
         const f32 aspect = settings.UseFixedAspect ? settings.FixedAspect : size.x / size.y;
-        const OrthographicCamera camera = MakeSceneCamera(settings, transform, aspect);
+        const SceneCamera camera = MakeSceneCamera(settings, transform, aspect);
 
         GetContext().GameViewSize = size;
 

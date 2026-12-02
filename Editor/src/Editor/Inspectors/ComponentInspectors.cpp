@@ -7,6 +7,7 @@
 #include <Engine/Scene/ComponentRegistry.h>
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/TilemapCollision.h>
+#include <Engine/Scene/SceneCamera.h>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -133,10 +134,27 @@ namespace ByteForge
 
         void DrawCamera(CameraComponent& camera, Entity, EditorContext&)
         {
+            constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
+
             ImGui::Checkbox("Primary", &camera.Primary);
-            ImGui::DragFloat("Size", &camera.OrthographicSize, 0.05f, 0.01f, MaxFloat);
-            ImGui::DragFloat("Near", &camera.Near, 0.05f);
-            ImGui::DragFloat("Far", &camera.Far, 0.05f);
+
+            EditorUI::EnumCombo<CameraProjection>("Projection", camera.Projection,
+                                                  magic_enum::enum_values<CameraProjection>());
+
+            if (camera.Projection == CameraProjection::Orthographic)
+            {
+                ImGui::DragFloat("Size", &camera.OrthographicSize, 0.05f, 0.01f, MaxFloat);
+                ImGui::DragFloat("Near", &camera.OrthographicNear, 0.05f);
+                ImGui::DragFloat("Far", &camera.OrthographicFar, 0.05f);
+            } else
+            {
+                ImGui::SliderFloat("Field of View", &camera.FieldOfView, SceneCamera::MinFieldOfView,
+                                   SceneCamera::MaxFieldOfView, "%.0f deg", clamp);
+                ImGui::SetItemTooltip("Vertical field of view");
+                ImGui::DragFloat("Near", &camera.PerspectiveNear, 0.01f, SceneCamera::MinNearPlane, MaxFloat, "%.3f", clamp);
+                ImGui::DragFloat("Far", &camera.PerspectiveFar, 1.0f, SceneCamera::MinNearPlane, MaxFloat, "%.1f", clamp);
+            }
+
             ImGui::ColorEdit4("Clear Color", glm::value_ptr(camera.ClearColor));
 
             ImGui::Checkbox("Fixed Aspect", &camera.UseFixedAspect);

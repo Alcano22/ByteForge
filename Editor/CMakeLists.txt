@@ -71,6 +71,7 @@ add_executable(Editor
         src/Editor/Inspectors/ComponentOrdering.cpp
         src/Editor/Viewport/ViewportCanvas.cpp
         src/Editor/Viewport/EditorCamera2D.cpp
+        src/Editor/Viewport/EditorCamera3D.cpp
         src/Editor/Viewport/SceneGizmos.cpp
         src/Editor/Viewport/TransformGizmo.cpp
         src/Editor/Viewport/SceneUI.cpp

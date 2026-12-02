@@ -13,6 +13,7 @@ namespace ByteForge
             { EditorColor::GridMajor,               "GridMajor",               "Grid (major)",           "Scene View" },
             { EditorColor::AxisX,                   "AxisX",                   "X axis",                 "Scene View" },
             { EditorColor::AxisY,                   "AxisY",                   "Y axis",                 "Scene View" },
+            { EditorColor::AxisZ,                   "AxisZ",                   "Z axis",                 "Scene View" },
             { EditorColor::Selection,               "Selection",               "Selection outline",      "Scene View" },
             { EditorColor::Collider,                "Collider",                "Collider",               "Scene View" },
 

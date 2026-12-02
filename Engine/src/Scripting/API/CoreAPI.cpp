@@ -485,7 +485,7 @@ namespace ByteForge
             if (viewportSize.x < 1.0f || viewportSize.y < 1.0f)
                 return { transform.Position.x, transform.Position.y };
 
-            const OrthographicCamera camera = MakeSceneCamera(settings, transform, viewportSize.x / viewportSize.y);
+            const SceneCamera camera = MakeSceneCamera(settings, transform, viewportSize.x / viewportSize.y);
             return ViewportPointToWorld(camera, Input::GetViewportMousePosition(), viewportSize);
         }
 

@@ -18,6 +18,7 @@ add_executable(ByteForgeTests
         src/Scene/TilemapTests.cpp
         src/Scene/TilemapEditingTests.cpp
         src/Scene/TilemapCollisionTests.cpp
+        src/Scene/SceneCameraTests.cpp
         src/Renderer/Light2DPreparationTests.cpp
         src/Scripting/InputAPITests.cpp
         src/Scripting/MathAPITests.cpp

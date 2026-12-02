@@ -12,6 +12,7 @@
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
 #include <Engine/Scene/SceneSerializer.h>
+#include <Engine/Scene/SceneCamera.h>
 #include <Engine/Scene/TilemapEditing.h>
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Assets/AssetRegistry.h>
@@ -23,6 +24,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -51,6 +53,13 @@ namespace ByteForge
             { .Value = ColliderVisibility::Selected, .Label = "Colliders: Selected" },
             { .Value = ColliderVisibility::Off,      .Label = "Colliders: Off"      }
         }};
+
+        const std::array<EditorUI::ToggleOption<SceneViewMode>, 2> ViewModeOptions{{
+            { .Value = SceneViewMode::View2D, .Label = "2D" },
+            { .Value = SceneViewMode::View3D, .Label = "3D" }
+        }};
+
+        constexpr f32 UnboundedView = 1e30f;
 
         struct ToolInfo
         {
@@ -181,25 +190,30 @@ namespace ByteForge
         m_Canvas.SetClearColor(EditorColors::GetVec4(EditorColor::SceneBackground));
 
         m_Camera.SetViewportSize(m_Canvas.GetSize());
+        m_Camera3D.SetViewportSize(m_Canvas.GetSize());
         const Entity selected = GetContext().SelectionContext.GetEntity();
+        const bool view3D = Is3D();
 
         m_UIFrame = SceneUI::ComputeFrame(*scene, GetContext().GameViewSize);
 
         m_Canvas.Render([&](Renderer2D& sprites, LineRenderer& lines)
         {
-            const Camera& camera = m_Camera.GetCamera();
+            const Camera& camera = view3D ? m_Camera3D.GetCamera() : m_Camera.GetCamera();
 
             lines.BeginScene(camera);
-            SceneGizmos::DrawGrid(lines, m_Camera);
+            if (view3D)
+                SceneGizmos::DrawGrid(lines, m_Camera3D);
+            else
+                SceneGizmos::DrawGrid(lines, m_Camera);
             lines.EndScene();
 
             scene->Render(sprites, camera);
 
-            if (m_ShowUI)
+            if (m_ShowUI && !view3D)
                 SceneUI::Render(*scene, m_Canvas.GetUIRenderer(), m_UIFrame, m_Camera);
 
             lines.BeginScene(camera);
-            SceneGizmos::DrawColliders(lines, *scene, m_Camera, selected, m_Colliders);
+            SceneGizmos::DrawColliders(lines, *scene, MakeGizmoView(), selected, m_Colliders);
             if (selected.IsValid() && !selected.HasComponent<RectTransformComponent>() &&
                 !selected.HasComponent<CanvasComponent>())
                 SceneGizmos::DrawSelection(lines, selected);
@@ -224,7 +238,7 @@ namespace ByteForge
             m_Canvas.Draw();
             HandleAssetDrop();
 
-            if (m_ShowUI && GetContext().ActiveScene != nullptr)
+            if (m_ShowUI && !Is3D() && GetContext().ActiveScene != nullptr)
                 SceneUI::DrawOutlines(*GetContext().ActiveScene, m_UIFrame, m_Camera, m_Canvas);
 
             DrawToolOverlay();
@@ -246,11 +260,22 @@ namespace ByteForge
 
     void ScenePanel::HandleNavigation()
     {
+        if (m_Canvas.IsHovered() && AnyMouseClicked())
+            ImGui::SetWindowFocus();
+
+        if (Is3D())
+            Navigate3D();
+        else
+            Navigate2D();
+
+        if (m_Navigation != Navigation3D::Fly && ImGui::Shortcut(ImGuiKey_F))
+            FocusSelection();
+    }
+
+    void ScenePanel::Navigate2D()
+    {
         const ImGuiIO& io = ImGui::GetIO();
         const bool hovered = m_Canvas.IsHovered();
-
-        if (hovered && AnyMouseClicked())
-            ImGui::SetWindowFocus();
 
         if (hovered &&
             (ImGui::IsMouseClicked(ImGuiMouseButton_Right) || ImGui::IsMouseClicked(ImGuiMouseButton_Middle)))
@@ -266,14 +291,72 @@ namespace ByteForge
 
         if (hovered && io.MouseWheel != 0.0f)
             m_Camera.ZoomAt(m_Canvas.ToViewport(io.MousePos), io.MouseWheel);
+    }
 
-        if (ImGui::Shortcut(ImGuiKey_F))
-            FocusSelection();
+    void ScenePanel::Navigate3D()
+    {
+        const ImGuiIO& io = ImGui::GetIO();
+        const bool hovered = m_Canvas.IsHovered();
+
+        if (hovered && m_Navigation == Navigation3D::None)
+        {
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+                m_Navigation = Navigation3D::Fly;
+            else if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle))
+                m_Navigation = Navigation3D::Pan;
+            else if (io.KeyAlt && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+                m_Navigation = Navigation3D::Orbit;
+        }
+
+        const glm::vec2 delta{ io.MouseDelta.x, io.MouseDelta.y };
+
+        switch (m_Navigation)
+        {
+            case Navigation3D::Fly:
+            {
+                if (!ImGui::IsMouseDown(ImGuiMouseButton_Right))
+                {
+                    m_Navigation = Navigation3D::None;
+                    break;
+                }
+
+                const auto axis = [](const ImGuiKey positive, const ImGuiKey negative)
+                {
+                    return (ImGui::IsKeyDown(positive) ? 1.0f : 0.0f) - (ImGui::IsKeyDown(negative) ? 1.0f : 0.0f);
+                };
+
+                m_Camera3D.Fly(delta, { axis(ImGuiKey_D, ImGuiKey_A), axis(ImGuiKey_E, ImGuiKey_Q),
+                                        axis(ImGuiKey_W, ImGuiKey_S) }, io.DeltaTime, io.KeyShift);
+
+                if (io.MouseWheel != 0.0f)
+                    m_Camera3D.ChangeSpeed(io.MouseWheel);
+                break;
+            }
+
+            case Navigation3D::Orbit:
+                if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
+                    m_Camera3D.Orbit(delta);
+                else
+                    m_Navigation = Navigation3D::None;
+                break;
+
+            case Navigation3D::Pan:
+                if (ImGui::IsMouseDown(ImGuiMouseButton_Middle))
+                    m_Camera3D.Pan(delta);
+                else
+                    m_Navigation = Navigation3D::None;
+                break;
+
+            case Navigation3D::None:
+                if (hovered && io.MouseWheel != 0.0f)
+                    m_Camera3D.Dolly(io.MouseWheel);
+                break;
+        }
     }
 
     void ScenePanel::HandleToolShortcuts()
     {
-        if (m_Drag || m_RectDrag || m_TileStroke) return;
+        if (m_Drag || m_RectDrag || m_TileStroke || m_Navigation == Navigation3D::Fly) return;
 
         TileBrush& brush = GetContext().Brush;
 
@@ -306,13 +389,14 @@ namespace ByteForge
     {
         if (!m_Canvas.IsHovered() || !ImGui::IsMouseClicked(ImGuiMouseButton_Left)) return;
         if (ImGui::IsAnyItemHovered()) return;
+        if (Is3D() && ImGui::GetIO().KeyAlt) return;
 
         Scene* scene = GetContext().ActiveScene;
         if (scene == nullptr) return;
 
         Selection& selection = GetContext().SelectionContext;
 
-        if (m_ShowUI)
+        if (m_ShowUI && !Is3D())
         {
             const glm::vec2 world = SceneUI::ToWorld(ImGui::GetIO().MousePos, m_Camera, m_Canvas);
             if (const Entity element = SceneUI::Pick(*scene, m_UIFrame, world); element.IsValid())
@@ -338,7 +422,8 @@ namespace ByteForge
         {
             if (const auto asset = ReadAssetPayload(payload); asset && asset->Type == AssetType::Prefab)
             {
-                const glm::vec2 world = m_Camera.ViewportToWorld(m_Canvas.ToViewport(ImGui::GetIO().MousePos));
+                const glm::vec2 world = ViewportToPlane(m_Canvas.ToViewport(ImGui::GetIO().MousePos))
+                                            .value_or(glm::vec2(m_Camera3D.GetPivot()));
                 GetContext().InstantiatePrefab(UUID(asset->Handle), {}, world);
             }
         }
@@ -350,6 +435,14 @@ namespace ByteForge
     {
         const Entity selected = GetContext().SelectionContext.GetEntity();
         if (!selected.IsValid()) return;
+
+        if (Is3D())
+        {
+            const TransformComponent transform = selected.GetWorldTransform();
+            const glm::vec3 extent = glm::abs(transform.Scale);
+            m_Camera3D.Focus(transform.Position, std::max({ extent.x, extent.y, extent.z, 1.0f }) * FocusPadding * 0.5f);
+            return;
+        }
 
         if (selected.HasComponent<RectTransformComponent>() && GetContext().ActiveScene != nullptr)
         {
@@ -370,6 +463,52 @@ namespace ByteForge
         m_Camera.Focus(glm::vec2(transform.Position), std::max({ extent.x, extent.y, 1.0f }) * FocusPadding);
     }
 
+    void ScenePanel::SetViewMode(const SceneViewMode mode)
+    {
+        if (mode == m_ViewMode) return;
+
+        if (mode == SceneViewMode::View3D)
+        {
+            const glm::vec2 min = m_Camera.GetVisibleMin();
+            const glm::vec2 max = m_Camera.GetVisibleMax();
+            m_Camera3D.MatchView2D((min + max) * 0.5f, (max.y - min.y) * 0.5f);
+        } else
+            m_Camera.Focus(glm::vec2(m_Camera3D.GetPivot()), m_Camera3D.GetHalfHeightAtPivot() * 2.0f);
+
+        m_ViewMode = mode;
+        m_Navigation = Navigation3D::None;
+        m_Panning = false;
+    }
+
+    std::optional<glm::vec2> ScenePanel::ViewportToPlane(const glm::vec2& viewportPoint) const
+    {
+        if (!Is3D())
+            return m_Camera.ViewportToWorld(viewportPoint);
+
+        if (const std::optional<glm::vec3> hit = IntersectPlaneZ(m_Camera3D.ViewportToRay(viewportPoint), 0.0f, true))
+            return glm::vec2(*hit);
+
+        return std::nullopt;
+    }
+
+    SceneGizmos::GizmoView ScenePanel::MakeGizmoView() const
+    {
+        if (Is3D())
+        {
+            return {
+                .VisibleMin         = glm::vec2(-UnboundedView),
+                .VisibleMax         = glm::vec2(UnboundedView),
+                .WorldUnitsPerPixel = m_Camera3D.GetWorldUnitsPerPixel()
+            };
+        }
+
+        return {
+            .VisibleMin         = m_Camera.GetVisibleMin(),
+            .VisibleMax         = m_Camera.GetVisibleMax(),
+            .WorldUnitsPerPixel = m_Camera.GetWorldUnitsPerPixel()
+        };
+    }
+
     void ScenePanel::DrawToolOverlay()
     {
         const ImVec2 min = m_Canvas.GetScreenMin();
@@ -379,54 +518,67 @@ namespace ByteForge
         const EditorIcons& icons = context.Icons;
         TileBrush& brush = context.Brush;
         const bool tilemapSelected = IsTilemapSelected();
+        const f32 groupSpacing = ImGui::GetStyle().ItemSpacing.x * 3.0f;
 
-        for (const ToolInfo& tool : Tools)
+        SceneViewMode mode = m_ViewMode;
+        if (EditorUI::ToggleButton("view", mode, ViewModeOptions))
+            SetViewMode(mode);
+        ImGui::SameLine(0.0f, groupSpacing);
+
+        if (!Is3D())
         {
-            ImGui::PushID(tool.Name);
-            const bool active = m_Tool == tool.Tool && !(tilemapSelected && brush.IsActive());
-            if (EditorUI::IconButton("##tool", icons.Get(tool.Icon), active) && !m_Drag)
+            for (const ToolInfo& tool : Tools)
             {
-                m_Tool = tool.Tool;
-                brush.Tool = TileTool::None;
-            }
-            ImGui::PopID();
+                ImGui::PushID(tool.Name);
+                const bool active = m_Tool == tool.Tool && !(tilemapSelected && brush.IsActive());
+                if (EditorUI::IconButton("##tool", icons.Get(tool.Icon), active) && !m_Drag)
+                {
+                    m_Tool = tool.Tool;
+                    brush.Tool = TileTool::None;
+                }
+                ImGui::PopID();
 
-            ImGui::SetItemTooltip("%s (%s)", tool.Name, tool.KeyName);
+                ImGui::SetItemTooltip("%s (%s)", tool.Name, tool.KeyName);
+                ImGui::SameLine();
+            }
+
+            if (tilemapSelected)
+            {
+                ImGui::SameLine(0.0f, groupSpacing);
+
+                for (const TileToolInfo& tool : TileTools)
+                {
+                    const bool active = brush.Tool == tool.Tool;
+                    if (active)
+                        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+
+                    if (ImGui::Button(tool.Name))
+                        brush.Tool = active ? TileTool::None : tool.Tool;
+
+                    if (active)
+                        ImGui::PopStyleColor();
+
+                    ImGui::SetItemTooltip("%s (%s)", tool.Tooltip, tool.KeyName);
+                    ImGui::SameLine();
+                }
+            }
+
+            ImGui::SameLine(0.0f, groupSpacing);
+
+            ImGui::BeginDisabled(m_Tool != TransformTool::Move);
+            EditorUI::ToggleButton("space", m_Space, SpaceOptions, SpaceToggleKeyName);
+            ImGui::EndDisabled();
+
             ImGui::SameLine();
         }
 
-        if (tilemapSelected)
-        {
-            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 3.0f);
-
-            for (const TileToolInfo& tool : TileTools)
-            {
-                const bool active = brush.Tool == tool.Tool;
-                if (active)
-                    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-
-                if (ImGui::Button(tool.Name))
-                    brush.Tool = active ? TileTool::None : tool.Tool;
-
-                if (active)
-                    ImGui::PopStyleColor();
-
-                ImGui::SetItemTooltip("%s (%s)", tool.Tooltip, tool.KeyName);
-                ImGui::SameLine();
-            }
-        }
-
-        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x *  3.0f);
-
-        ImGui::BeginDisabled(m_Tool != TransformTool::Move);
-        EditorUI::ToggleButton("space", m_Space, SpaceOptions, SpaceToggleKeyName);
-        ImGui::EndDisabled();
-
-        ImGui::SameLine();
         EditorUI::ToggleButton("colliders", m_Colliders, ColliderOptions);
 
-        ImGui::SameLine();
-        EditorUI::ToggleButton("ui", m_ShowUI, UIOptions);
+        if (!Is3D())
+        {
+            ImGui::SameLine();
+            EditorUI::ToggleButton("ui", m_ShowUI, UIOptions);
+        }
 
         ImGui::NewLine();
     }
@@ -436,7 +588,7 @@ namespace ByteForge
         EditorContext& context = GetContext();
         const Entity selected = context.SelectionContext.GetEntity();
 
-        if (!context.IsEditing() || !selected.IsValid())
+        if (!context.IsEditing() || !selected.IsValid() || Is3D())
         {
             m_Drag.reset();
             CancelRectDrag();
@@ -552,7 +704,7 @@ namespace ByteForge
     {
         const EditorContext& context = GetContext();
         const Entity selected = context.SelectionContext.GetEntity();
-        return context.IsEditing() && selected.IsValid() && selected.HasComponent<TilemapComponent>();
+        return context.IsEditing() && !Is3D() && selected.IsValid() && selected.HasComponent<TilemapComponent>();
     }
 
     bool ScenePanel::HandleTilePainting()
@@ -735,19 +887,22 @@ namespace ByteForge
 
     void ScenePanel::DrawStatusOverlay() const
     {
-        std::string text = std::format("Zoom {:.0f}%", m_Camera.GetZoom() * 100.0f);
+        std::string text = Is3D() ? std::format("Fly speed {:.1f}", m_Camera3D.GetSpeed())
+                                  : std::format("Zoom {:.0f}%", m_Camera.GetZoom() * 100.0f);
 
         if (m_Canvas.IsHovered())
         {
-            const glm::vec2 world = m_Camera.ViewportToWorld(m_Canvas.ToViewport(ImGui::GetIO().MousePos));
-            text = std::format("X {:.2f}   Y {:.2f}   {}", world.x, world.y, text);
-
-            if (IsTilemapSelected())
+            if (const std::optional<glm::vec2> world = ViewportToPlane(m_Canvas.ToViewport(ImGui::GetIO().MousePos)))
             {
-                const Entity selected = GetContext().SelectionContext.GetEntity();
-                const glm::ivec2 cell = selected.GetComponent<TilemapComponent>()
-                                                .LocalToCell(WorldToLocal(selected.GetWorldTransform(), world));
-                text = std::format("Cell {}, {}   {}", cell.x, cell.y, text);
+                text = std::format("X {:.2f}   Y {:.2f}   {}", world->x, world->y, text);
+
+                if (IsTilemapSelected())
+                {
+                    const Entity selected = GetContext().SelectionContext.GetEntity();
+                    const glm::ivec2 cell = selected.GetComponent<TilemapComponent>()
+                                                    .LocalToCell(WorldToLocal(selected.GetWorldTransform(), *world));
+                    text = std::format("Cell {}, {}   {}", cell.x, cell.y, text);
+                }
             }
         }
 

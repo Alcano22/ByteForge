@@ -1,5 +1,6 @@
 #include "Editor/Viewport/SceneGizmos.h"
 #include "Editor/Viewport/EditorCamera2D.h"
+#include "Editor/Viewport/EditorCamera3D.h"
 #include "Editor/Theme/EditorColors.h"
 
 #include <Engine/Renderer/LineRenderer.h>
@@ -24,6 +25,8 @@ namespace ByteForge::SceneGizmos
     {
         constexpr f32 MinLineSpacingPixels = 12.0f;
         constexpr i64 MaxLinesPerAxis = 1000;
+        constexpr i64 GridCells3D = 50;
+        constexpr i32 GridSegments3D = 16;
 
         constexpr f32 DashPixels = 6.0f;
         constexpr usize MaxDashesPerOutline = 200;
@@ -257,17 +260,57 @@ namespace ByteForge::SceneGizmos
         }
     }
 
-    void DrawColliders(LineRenderer& lines, Scene& scene, const EditorCamera2D& camera,
+    void DrawGrid(LineRenderer& lines, const EditorCamera3D& camera)
+    {
+        const glm::vec3 eye = camera.GetCamera().GetPosition();
+        const f32 height = std::max(std::abs(eye.y), 1.0f);
+        const f32 spacing = std::pow(10.0f, std::floor(std::log10(height)));
+        const f32 radius = spacing * static_cast<f32>(GridCells3D);
+
+        const auto centerX = static_cast<i64>(std::floor(eye.x / spacing));
+        const auto centerZ = static_cast<i64>(std::floor(eye.z / spacing));
+
+        const glm::vec4 axisColorX = EditorColors::GetVec4(EditorColor::AxisX);
+        const glm::vec4 axisColorZ = EditorColors::GetVec4(EditorColor::AxisZ);
+
+        const auto drawFading = [&](const glm::vec3& from, const glm::vec3& to, const glm::vec4& color)
+        {
+            for (i32 i = 0; i < GridSegments3D; ++i)
+            {
+                const glm::vec3 start = glm::mix(from, to, static_cast<f32>(i) / GridSegments3D);
+                const glm::vec3 end = glm::mix(from, to, static_cast<f32>(i + 1) / GridSegments3D);
+                const glm::vec3 middle = (start + end) * 0.5f;
+
+                const f32 distance = glm::distance(glm::vec2(middle.x, middle.z), glm::vec2(eye.x, eye.z));
+                const f32 fade = 1.0f - std::min(distance / radius, 1.0f);
+                if (fade <= 0.0f) continue;
+
+                lines.DrawLine(start, end, { color.r, color.g, color.b, color.a * fade });
+            }
+        };
+
+        for (i64 i = -GridCells3D; i <= GridCells3D; ++i)
+        {
+            const i64 indexX = centerX + i;
+            const f32 x = static_cast<f32>(indexX) * spacing;
+            drawFading({ x, 0.0f, eye.z - radius }, { x, 0.0f, eye.z + radius }, LineColor(indexX, axisColorZ));
+
+            const i64 indexZ = centerZ + i;
+            const f32 z = static_cast<f32>(indexZ) * spacing;
+            drawFading({ eye.x - radius, 0.0f, z }, { eye.x + radius, 0.0f, z }, LineColor(indexZ, axisColorX));
+        }
+    }
+
+    void DrawColliders(LineRenderer& lines, Scene& scene, const GizmoView& view,
                        const Entity selected, const ColliderVisibility visibility)
     {
         if (visibility == ColliderVisibility::Off) return;
 
-        const f32 unitsPerPixel = camera.GetWorldUnitsPerPixel();
         const ColliderPass pass{
-            .VisibleMin         = camera.GetVisibleMin(),
-            .VisibleMax         = camera.GetVisibleMax(),
-            .WorldUnitsPerPixel = unitsPerPixel,
-            .Dash               = unitsPerPixel * DashPixels,
+            .VisibleMin         = view.VisibleMin,
+            .VisibleMax         = view.VisibleMax,
+            .WorldUnitsPerPixel = view.WorldUnitsPerPixel,
+            .Dash               = view.WorldUnitsPerPixel * DashPixels,
             .Selected           = selected
         };
 

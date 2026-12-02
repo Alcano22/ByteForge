@@ -102,6 +102,7 @@ namespace ByteForge
             set(EditorColor::GridMajor,               { 1.0f, 1.0f, 1.0f, 0.12f });
             set(EditorColor::AxisX,                   { 0.86f, 0.33f, 0.33f, 0.7f });
             set(EditorColor::AxisY,                   { 0.45f, 0.78f, 0.35f, 0.7f });
+            set(EditorColor::AxisZ,                   { 0.33f, 0.52f, 0.92f, 0.7f });
             set(EditorColor::Selection,               { 1.0f, 0.62f, 0.15f, 1.0f });
             set(EditorColor::Collider,                { 0.35f, 0.95f, 0.45f, 0.9f });
 
@@ -144,6 +145,7 @@ namespace ByteForge
             set(EditorColor::GridMajor,       WithAlpha(palette.Text, dark ? 0.12f : 0.16f));
             set(EditorColor::AxisX,           { 0.86f, 0.33f, 0.33f, 0.7f });
             set(EditorColor::AxisY,           { 0.45f, 0.78f, 0.35f, 0.7f });
+            set(EditorColor::AxisZ,           { 0.33f, 0.52f, 0.92f, 0.7f });
             set(EditorColor::Selection,       selection);
             set(EditorColor::Collider,        dark ? ImVec4(0.35f, 0.95f, 0.45f, 0.9f)
                                                    : ImVec4(0.05f, 0.55f, 0.15f, 1.0f));

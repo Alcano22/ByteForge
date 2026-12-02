@@ -5,6 +5,7 @@
 #include "Engine/Scene/Physics2DWorld.h"
 #include "Engine/Scene/RaycastHit2D.h"
 #include "Engine/Scene/SceneSerializer.h"
+#include "Engine/Scene/SceneCamera.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Input/Input.h"
 #include "Engine/Assets/AssetRegistry.h"
@@ -113,18 +114,21 @@ namespace ByteForge
             glm::vec2 Max{ 0.0f };
         };
 
-        WorldRect GetVisibleRect(const Camera& camera)
+        WorldRect GetVisibleRect(const Camera& camera, const f32 planeZ)
         {
-            const glm::mat4 inverse = glm::inverse(camera.GetViewProjection());
+            constexpr f32 Unbounded = 1e30f;
 
             WorldRect rect{ glm::vec2(std::numeric_limits<f32>::max()), glm::vec2(std::numeric_limits<f32>::lowest()) };
             for (const glm::vec2 corner : { glm::vec2(-1.0f, -1.0f), glm::vec2(1.0f, -1.0f),
                                             glm::vec2(-1.0f, 1.0f), glm::vec2(1.0f, 1.0f) })
             {
-                const glm::vec4 world = inverse * glm::vec4(corner, 0.0f, 1.0f);
-                const glm::vec2 point = glm::vec2(world) / world.w;
-                rect.Min = glm::min(rect.Min, point);
-                rect.Max = glm::max(rect.Max, point);
+                const std::optional<glm::vec3> hit = IntersectPlaneZ(NdcPointToRay(camera, corner), planeZ,
+                                                                     camera.IsPerspective());
+                if (!hit)
+                    return { glm::vec2(-Unbounded), glm::vec2(Unbounded) };
+
+                rect.Min = glm::min(rect.Min, glm::vec2(*hit));
+                rect.Max = glm::max(rect.Max, glm::vec2(*hit));
             }
             return rect;
         }
@@ -564,15 +568,14 @@ namespace ByteForge
             return std::strong_order(a.World.Position.z, b.World.Position.z) < 0;
         });
 
-        const WorldRect visible = GetVisibleRect(camera);
-
         for (const SpriteDrawItem& item : queue)
         {
             const u32 pickingId = ToPickingId(item.Handle);
 
             if (item.IsTilemap)
             {
-                DrawTilemap(renderer, tilemaps.get<TilemapComponent>(item.Handle), item.World, visible, pickingId);
+                DrawTilemap(renderer, tilemaps.get<TilemapComponent>(item.Handle), item.World,
+                            GetVisibleRect(camera, item.World.Position.z), pickingId);
                 continue;
             }
 

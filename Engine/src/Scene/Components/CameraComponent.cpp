@@ -1,7 +1,12 @@
 #include "Engine/Scene/Components/CameraComponent.h"
+#include "Engine/Core/Log.h"
 #include "Scripting/ScriptValueJson.h"
 
+#include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
+
+#include <optional>
+#include <string>
 
 namespace ByteForge
 {
@@ -10,9 +15,13 @@ namespace ByteForge
     void CameraComponent::Write(const CameraComponent& component, nlohmann::json& json)
     {
         json["primary"]          = component.Primary;
+        json["projection"]       = std::string(magic_enum::enum_name(component.Projection));
         json["orthographicSize"] = component.OrthographicSize;
-        json["near"]             = component.Near;
-        json["far"]              = component.Far;
+        json["near"]             = component.OrthographicNear;
+        json["far"]              = component.OrthographicFar;
+        json["fieldOfView"]      = component.FieldOfView;
+        json["perspectiveNear"]  = component.PerspectiveNear;
+        json["perspectiveFar"]   = component.PerspectiveFar;
         json["clearColor"]       = ToJson(component.ClearColor);
         json["useFixedAspect"]   = component.UseFixedAspect;
         json["fixedAspect"]      = component.FixedAspect;
@@ -21,10 +30,25 @@ namespace ByteForge
     void CameraComponent::Read(CameraComponent& component, const nlohmann::json& json)
     {
         constexpr CameraComponent defaults;
-        component.Primary          = json.value("primary", defaults.Primary);
+        component.Primary = json.value("primary", defaults.Primary);
+
+        component.Projection = defaults.Projection;
+        if (const auto projection = json.find("projection"); projection != json.end() && projection->is_string())
+        {
+            const std::string name = projection->get<std::string>();
+            if (const std::optional<CameraProjection> parsed = magic_enum::enum_cast<CameraProjection>(name))
+                component.Projection = *parsed;
+            else
+                CORE_WARN("Camera: unknown projection '{}', using {}", name, magic_enum::enum_name(defaults.Projection));
+        }
+
         component.OrthographicSize = json.value("orthographicSize", defaults.OrthographicSize);
-        component.Near             = json.value("near", defaults.Near);
-        component.Far              = json.value("far", defaults.Far);
+        component.OrthographicNear = json.value("near", defaults.OrthographicNear);
+        component.OrthographicFar  = json.value("far", defaults.OrthographicFar);
+
+        component.FieldOfView     = json.value("fieldOfView", defaults.FieldOfView);
+        component.PerspectiveNear = json.value("perspectiveNear", defaults.PerspectiveNear);
+        component.PerspectiveFar  = json.value("perspectiveFar", defaults.PerspectiveFar);
 
         if (json.contains("clearColor"))
             component.ClearColor = ToVec4(json.at("clearColor"));

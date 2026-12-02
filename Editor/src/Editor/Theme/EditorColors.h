@@ -20,6 +20,7 @@ namespace ByteForge
         GridMajor,
         AxisX,
         AxisY,
+        AxisZ,
         Selection,
         Collider,
 

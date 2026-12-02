@@ -5,6 +5,7 @@
 #include <Engine/Renderer/UIRenderer.h>
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/Scene.h>
+#include <Engine/Scene/SceneCamera.h>
 
 #include <cmath>
 #include <ranges>
@@ -57,7 +58,10 @@ namespace ByteForge
             const glm::vec2 screen = glm::max(gameViewSize, glm::vec2(1.0f));
             const f32 aspect = settings.UseFixedAspect ? settings.FixedAspect : screen.x / screen.y;
 
-            const glm::vec2 halfExtent{ settings.OrthographicSize * aspect, settings.OrthographicSize };
+            const f32 halfHeight = settings.Projection == CameraProjection::Perspective
+                                 ? std::abs(transform.Position.z) * std::tan(glm::radians(settings.FieldOfView) * 0.5f)
+                                 : settings.OrthographicSize;
+            const glm::vec2 halfExtent{ halfHeight * aspect, halfHeight };
 
             const f32 angle = transform.GetRotation2D();
             const glm::vec2 right{ std::cos(angle), std::sin(angle) };

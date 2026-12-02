@@ -7,12 +7,24 @@
 
 namespace ByteForge
 {
+    enum class CameraProjection : u8
+    {
+        Orthographic,
+        Perspective
+    };
+
     struct CameraComponent
     {
         bool Primary = true;
+        CameraProjection Projection = CameraProjection::Orthographic;
+
         f32 OrthographicSize = 6.0f;
-        f32 Near = -1.0f;
-        f32 Far = 1.0f;
+        f32 OrthographicNear = -1.0f;
+        f32 OrthographicFar = 1.0f;
+
+        f32 FieldOfView = 60.0f;
+        f32 PerspectiveNear = 0.1f;
+        f32 PerspectiveFar = 1000.0f;
 
         glm::vec4 ClearColor{ 0.01f, 0.01f, 0.01f, 1.0f };
 
