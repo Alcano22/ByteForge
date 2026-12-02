@@ -76,7 +76,15 @@ namespace ByteForge::EditorUI
 
     void DrawSpriteImage(ImDrawList& drawList, const Sprite& sprite, const ImVec2& min, const ImVec2& max);
 
-    std::optional<u32> TileGrid(const TilesetData& tileset, std::optional<u32> selected, f32 thumbnailSize = 48.0f);
+    struct TileGridPick
+    {
+        usize First = 0;
+        usize Last = 0;
+        usize Columns = 1;
+    };
+
+    std::optional<TileGridPick> TileGrid(const TilesetData& tileset, std::span<const u32> highlighted,
+                                         f32 thumbnailSize = 48.0f);
 
     bool AssetReferenceField(const char* label, AssetType type, UUID& handle,
                              Selection& selection, const char* noneText = "None");

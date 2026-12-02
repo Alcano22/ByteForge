@@ -107,7 +107,6 @@ namespace ByteForge::EditorUI
 
         void DrawTilesetInspector(const AssetMetadata& metadata, EditorContext& context)
         {
-            constexpr f32 TileThumbnailSize = 48.0f;
             constexpr std::array TileCollisions{ TileCollision::None, TileCollision::Full };
 
             static UUID s_Tileset{ 0 };
@@ -152,8 +151,9 @@ namespace ByteForge::EditorUI
                 ImGui::EndDragDropTarget();
             }
 
-            if (const std::optional<u32> clicked = EditorUI::TileGrid(data, s_SelectedTile))
-                s_SelectedTile = *clicked;
+            const std::array<u32, 1> highlighted{ s_SelectedTile.value_or(0) };
+            if (const std::optional<EditorUI::TileGridPick> pick = EditorUI::TileGrid(data, highlighted))
+                s_SelectedTile = data.Tiles[pick->Last].Id;
 
             if (ImGui::Button("Open in Tile Palette"))
                 context.Open<TilePalettePanel>().ShowTileset(metadata.Handle);

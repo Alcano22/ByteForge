@@ -49,7 +49,7 @@ namespace ByteForge
         bool HandleTilePainting();
         void FinishTileStroke();
         void DrawTileCursor(const TilemapComponent& tilemap, const TransformComponent& world,
-                            glm::ivec2 cell, TileTool tool) const;
+                            glm::ivec2 cell, TileTool tool, bool erasing) const;
 
         void DrawStatusOverlay() const;
 
@@ -70,7 +70,9 @@ namespace ByteForge
         {
             UUID EntityId;
             nlohmann::json Before;
+            glm::ivec2 Origin{ 0 };
             std::optional<glm::ivec2> LastCell;
+            bool Erasing = false;
             bool Changed = false;
         };
 

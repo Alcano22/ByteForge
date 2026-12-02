@@ -8,7 +8,10 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <array>
+#include <utility>
+#include <vector>
 
 namespace ByteForge
 {
@@ -22,10 +25,38 @@ namespace ByteForge
         };
 
         constexpr std::array ToolButtons{
-            ToolButton{ TileTool::Paint, "Paint", "Paint the chosen tile (B), hold Shift to erase"              },
-            ToolButton{ TileTool::Erase, "Erase", "Erase tiles (D)"                                             },
-            ToolButton{ TileTool::Pick,  "Pick",  "Pick a tile from the map (I), or Alt + click while painting" }
+            ToolButton{ TileTool::Paint,     "Paint", "Paint the chosen tiles (B), hold Shift to erase"                     },
+            ToolButton{ TileTool::Erase,     "Erase", "Erase tiles (D)"                                                     },
+            ToolButton{ TileTool::BoxFill,   "Box",   "Drag a rectangle to fill (U), hold Shift to erase it"                },
+            ToolButton{ TileTool::FloodFill, "Fill",  "Fill connected cells of the same tile (G), hold Shift to erase them" },
+            ToolButton{ TileTool::Pick,      "Pick",  "Pick a tile from the map (I), or Alt + click while painting"         }
         };
+
+        void ApplyPick(TileBrush& brush, const TilesetData& data, const EditorUI::TileGridPick& pick)
+        {
+            const usize columns = pick.Columns;
+            const usize firstColumn = std::min(pick.First % columns, pick.Last % columns);
+            const usize lastColumn = std::max(pick.First % columns, pick.Last % columns);
+            const usize firstRow = std::min(pick.First / columns, pick.Last / columns);
+            const usize lastRow = std::max(pick.First / columns, pick.Last / columns);
+
+            const usize width = lastColumn - firstColumn + 1;
+            const usize height = lastRow - firstRow + 1;
+
+            std::vector<u32> tiles(width * height, 0);
+            for (usize row = firstRow; row <= lastRow; ++row)
+            {
+                for (usize column = firstColumn; column <= lastColumn; ++column)
+                {
+                    const usize index = row * columns + column;
+                    const usize brushRow = lastRow - row;
+                    tiles[brushRow * width + (column - firstColumn)] = index < data.Tiles.size() ? data.Tiles[index].Id : 0;
+                }
+            }
+
+            brush.Size = { static_cast<i32>(width), static_cast<i32>(height) };
+            brush.Tiles = std::move(tiles);
+        }
     }
 
     TilePalettePanel::TilePalettePanel(EditorContext& context)
@@ -40,7 +71,7 @@ namespace ByteForge
         if (brush.Tileset == tileset) return;
 
         brush.Tileset = tileset;
-        brush.Tile = 0;
+        brush.ClearTiles();
     }
 
     void TilePalettePanel::OnImGuiRender()
@@ -97,7 +128,7 @@ namespace ByteForge
         if (EditorUI::AssetReferenceField("Tileset", AssetType::Tileset, tileset, context.SelectionContext))
         {
             brush.Tileset = tileset;
-            brush.Tile = 0;
+            brush.ClearTiles();
         }
 
         if (!brush.Tileset.IsSet())
@@ -113,13 +144,17 @@ namespace ByteForge
             return;
         }
 
+        if (brush.Size != glm::ivec2(1))
+            ImGui::TextDisabled("Brush: %d x %d tiles", brush.Size.x, brush.Size.y);
+
         ImGui::BeginChild("##tiles");
 
-        const std::optional<u32> selected = brush.Tile != 0 ? std::optional<u32>(brush.Tile) : std::nullopt;
-        if (const std::optional<u32> clicked = EditorUI::TileGrid(data, selected))
+        if (const std::optional<EditorUI::TileGridPick> pick = EditorUI::TileGrid(data, brush.Tiles))
         {
-            brush.Tile = *clicked;
-            brush.Tool = TileTool::Paint;
+            ApplyPick(brush, data, *pick);
+
+            if (brush.Tool != TileTool::BoxFill && brush.Tool != TileTool::FloodFill)
+                brush.Tool = TileTool::Paint;
         }
 
         ImGui::EndChild();

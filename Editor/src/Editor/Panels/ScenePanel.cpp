@@ -7,10 +7,12 @@
 #include "Editor/Viewport/RectGizmo.h"
 #include "Editor/Theme/EditorColors.h"
 
+#include <Engine/Core/Log.h>
 #include <Engine/Renderer/LineRenderer.h>
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
 #include <Engine/Scene/SceneSerializer.h>
+#include <Engine/Scene/TilemapEditing.h>
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Assets/AssetRegistry.h>
 #include <Engine/ImGui/ImGuiWidgets.h>
@@ -87,10 +89,14 @@ namespace ByteForge
         };
 
         constexpr std::array TileTools{
-            TileToolInfo{ TileTool::Paint, "Paint", ImGuiKey_B, "B", "Paint the chosen tile, hold Shift to erase" },
-            TileToolInfo{ TileTool::Erase, "Erase", ImGuiKey_D, "D", "Erase tiles"                                },
-            TileToolInfo{ TileTool::Pick,  "Pick",  ImGuiKey_I, "I", "Pick a tile from the map, also Alt + click" }
+            TileToolInfo{ TileTool::Paint,     "Paint", ImGuiKey_B, "B", "Paint the chosen tiles, hold Shift to erase"                },
+            TileToolInfo{ TileTool::Erase,     "Erase", ImGuiKey_D, "D", "Erase tiles"                                                },
+            TileToolInfo{ TileTool::BoxFill,   "Box",   ImGuiKey_U, "U", "Drag a rectangle to fill, hold Shift to erase it"           },
+            TileToolInfo{ TileTool::FloodFill, "Fill",  ImGuiKey_G, "G", "Fill connected cells of the same tile, hold Shift to erase" },
+            TileToolInfo{ TileTool::Pick,      "Pick",  ImGuiKey_I, "I", "Pick a tile from the map, also Alt + click"                 }
         };
+
+        constexpr i32 MaxGhostCells = 1024;
 
         f32 SafeDivide(const f32 value, const f32 divisor)
         {
@@ -141,15 +147,17 @@ namespace ByteForge
             }
         }
 
-        Ref<Sprite> ResolveBrushSprite(const TileBrush& brush)
+        Ref<Sprite> ResolveTileSprite(const TileRef& tile)
         {
-            if (!brush.GetTile().IsSet()) return nullptr;
+            if (!tile.IsSet())
+                return nullptr;
 
-            const TileData* tile = AssetManager::LoadTileset(brush.Tileset)->FindTile(brush.Tile);
+            const TileData* data = AssetManager::LoadTileset(tile.Tileset)->FindTile(tile.Tile);
             AssetMetadata metadata;
-            if (tile == nullptr || !AssetRegistry::TryGetMetadata(tile->Sprite, metadata)) return nullptr;
+            if (data == nullptr || !AssetRegistry::TryGetMetadata(data->Sprite, metadata))
+                return nullptr;
 
-            Ref<Sprite> sprite = AssetManager::LoadSprite(tile->Sprite);
+            Ref<Sprite> sprite = AssetManager::LoadSprite(data->Sprite);
             return sprite->GetTextureAsset()->GetState() == AssetLoadState::Loaded ? sprite : nullptr;
         }
     }
@@ -564,15 +572,13 @@ namespace ByteForge
         const glm::ivec2 cell = tilemap.LocalToCell(WorldToLocal(world, mouseWorld));
 
         const ImGuiIO& io = ImGui::GetIO();
-        TileTool tool = brush.Tool;
-        if (io.KeyShift)
-            tool = TileTool::Erase;
-        else if (io.KeyAlt)
-            tool = TileTool::Pick;
+        const TileTool tool = io.KeyAlt && !m_TileStroke ? TileTool::Pick : brush.Tool;
+        const bool erasing = m_TileStroke ? m_TileStroke->Erasing
+                                          : tool == TileTool::Erase || (io.KeyShift && tool != TileTool::Pick);
 
         const bool overCanvas = m_Canvas.IsHovered() && !ImGui::IsAnyItemHovered();
-        if (overCanvas)
-            DrawTileCursor(tilemap, world, cell, tool);
+        if (overCanvas || m_TileStroke)
+            DrawTileCursor(tilemap, world, cell, tool, erasing);
 
         if (tool == TileTool::Pick)
         {
@@ -580,8 +586,7 @@ namespace ByteForge
             {
                 if (const TileRef picked = tilemap.GetTile(cell); picked.IsSet())
                 {
-                    brush.Tileset = picked.Tileset;
-                    brush.Tile = picked.Tile;
+                    brush.SetSingle(picked.Tileset, picked.Tile);
                     brush.Tool = TileTool::Paint;
                 }
             }
@@ -589,27 +594,52 @@ namespace ByteForge
         }
 
         if (overCanvas && !m_TileStroke && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-            m_TileStroke = TileStroke{ .EntityId = selected.GetUUID(), .Before = SceneSerializer::SerializeEntity(selected) };
-
-        if (m_TileStroke && ImGui::IsMouseDown(ImGuiMouseButton_Left))
         {
-            const TileRef tile = tool == TileTool::Erase ? TileRef{} : brush.GetTile();
+            m_TileStroke = TileStroke{
+                .EntityId = selected.GetUUID(),
+                .Before   = SceneSerializer::SerializeEntity(selected),
+                .Origin   = cell,
+                .Erasing  = erasing
+            };
 
-            if (tool == TileTool::Erase || tile.IsSet())
+            if (tool == TileTool::FloodFill)
             {
-                ForEachCellOnLine(m_TileStroke->LastCell.value_or(cell), cell, [&](const glm::ivec2 target)
-                {
-                    if (tilemap.GetTile(target) == tile) return;
-                    tilemap.SetTile(target, tile);
-                    m_TileStroke->Changed = true;
-                });
+                const Result<bool> filled = TilemapEditing::FloodFill(tilemap, brush.ToPattern(erasing), cell);
+                if (!filled)
+                    APP_WARN("Cannot fill from cell {}, {}: {}", cell.x, cell.y, filled.error());
+
+                m_TileStroke->Changed = filled && *filled;
+                FinishTileStroke();
+                return true;
             }
-            m_TileStroke->LastCell = cell;
         }
 
-        if (m_TileStroke && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
-            FinishTileStroke();
+        if (!m_TileStroke) return true;
 
+        const TilePattern pattern = brush.ToPattern(m_TileStroke->Erasing);
+
+        if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        {
+            if (tool == TileTool::BoxFill)
+            {
+                m_TileStroke->LastCell = cell;
+                return true;
+            }
+
+            ForEachCellOnLine(m_TileStroke->LastCell.value_or(cell), cell, [&](const glm::ivec2 target)
+            {
+                if (TilemapEditing::Stamp(tilemap, pattern, target, m_TileStroke->Origin))
+                    m_TileStroke->Changed = true;
+            });
+            m_TileStroke->LastCell = cell;
+            return true;
+        }
+
+        if (tool == TileTool::BoxFill && m_TileStroke->LastCell &&
+            TilemapEditing::FillRect(tilemap, pattern, m_TileStroke->Origin, *m_TileStroke->LastCell))
+            m_TileStroke->Changed = true;
+
+        FinishTileStroke();
         return true;
     }
 
@@ -630,38 +660,74 @@ namespace ByteForge
     }
 
     void ScenePanel::DrawTileCursor(const TilemapComponent& tilemap, const TransformComponent& world,
-                                    const glm::ivec2 cell, const TileTool tool) const
+                                    const glm::ivec2 cell, const TileTool tool, const bool erasing) const
     {
-        const glm::vec2 min = glm::vec2(cell) * tilemap.CellSize;
-        const glm::vec2 max = min + tilemap.CellSize;
+        const TileBrush& brush = GetContext().Brush;
+
+        glm::ivec2 first = cell;
+        glm::ivec2 last = cell;
+        glm::ivec2 anchor = cell;
+
+        if (tool == TileTool::Paint || tool == TileTool::Erase)
+        {
+            last = cell + brush.Size - 1;
+            anchor = m_TileStroke ? m_TileStroke->Origin : cell;
+        } else if (tool == TileTool::BoxFill && m_TileStroke)
+        {
+            first = glm::min(m_TileStroke->Origin, cell);
+            last = glm::max(m_TileStroke->Origin, cell);
+            anchor = first;
+        }
 
         const auto toScreen = [&](const glm::vec2 local)
         {
             return SceneUI::ToScreen(LocalToWorld(world, local), m_Camera, m_Canvas);
         };
 
-        const std::array<ImVec2, 4> corners{ toScreen(min), toScreen({ max.x, min.y }), toScreen(max),
-                                             toScreen({ min.x, max.y }) };
+        const auto cornersOf = [&](const glm::ivec2 min, const glm::ivec2 maxExclusive)
+        {
+            const glm::vec2 low = glm::vec2(min) * tilemap.CellSize;
+            const glm::vec2 high = glm::vec2(maxExclusive) * tilemap.CellSize;
+            return std::array<ImVec2, 4>{ toScreen(low), toScreen({ high.x, low.y }), toScreen(high),
+                                          toScreen({ low.x, high.y }) };
+        };
 
         ImDrawList& drawList = *ImGui::GetWindowDrawList();
 
-        if (tool == TileTool::Paint)
+        const glm::ivec2 extent = last - first + 1;
+        const bool ghosts = !erasing && tool != TileTool::Pick && tool != TileTool::FloodFill
+                         && extent.x * extent.y <= MaxGhostCells;
+
+        if (ghosts)
         {
-            if (const Ref<Sprite> sprite = ResolveBrushSprite(GetContext().Brush))
+            const TilePattern pattern = brush.ToPattern(false);
+            for (i32 y = first.y; y <= last.y; ++y)
             {
-                const glm::vec2 uvMin = sprite->GetUVMin();
-                const glm::vec2 uvMax = sprite->GetUVMax();
-                UI::DrawImageQuad(drawList, sprite->GetTexture(), corners,
-                                  { ImVec2(uvMin.x, uvMax.y), ImVec2(uvMax.x, uvMax.y),
-                                    ImVec2(uvMax.x, uvMin.y), ImVec2(uvMin.x, uvMin.y) },
-                                  IM_COL32(255, 255, 255, 150));
+                for (i32 x = first.x; x <= last.x; ++x)
+                {
+                    const glm::ivec2 target{ x, y };
+                    const std::optional<TileRef> tile = pattern.At(target - anchor);
+                    if (!tile) continue;
+
+                    const Ref<Sprite> sprite = ResolveTileSprite(*tile);
+                    if (!sprite) continue;
+
+                    const glm::vec2 uvMin = sprite->GetUVMin();
+                    const glm::vec2 uvMax = sprite->GetUVMax();
+                    UI::DrawImageQuad(drawList, sprite->GetTexture(), cornersOf(target, target + 1),
+                                      { ImVec2(uvMin.x, uvMax.y), ImVec2(uvMax.x, uvMax.y),
+                                        ImVec2(uvMax.x, uvMin.y), ImVec2(uvMin.x, uvMin.y) },
+                                      IM_COL32(255, 255, 255, 150));
+                }
             }
         }
 
-        const ImU32 color = tool == TileTool::Erase ? IM_COL32(255, 90, 90, 255)
-                          : tool == TileTool::Pick  ? IM_COL32(110, 190, 255, 255)
-                                                    : IM_COL32(255, 255, 255, 220);
-        drawList.AddPolyline(corners.data(), static_cast<i32>(corners.size()), color, ImDrawFlags_Closed, 1.5f);
+        const ImU32 color = erasing                ? IM_COL32(255, 90, 90, 255)
+                          : tool == TileTool::Pick ? IM_COL32(110, 190, 255, 255)
+                                                   : IM_COL32(255, 255, 255, 220);
+
+        const std::array<ImVec2, 4> outline = cornersOf(first, last + 1);
+        drawList.AddPolyline(outline.data(), static_cast<i32>(outline.size()), color, ImDrawFlags_Closed, 1.5f);
     }
 
     void ScenePanel::DrawStatusOverlay() const

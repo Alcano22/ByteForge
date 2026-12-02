@@ -100,6 +100,7 @@ add_library(Engine SHARED
         src/Scene/Scene.cpp
         src/Scene/SceneSerializer.cpp
         src/Scene/Physics2DWorld.cpp
+        src/Scene/TilemapEditing.cpp
         src/Scene/ComponentRegistry.cpp
         src/Scene/Components/TransformComponent.cpp
         src/Scene/Components/SpriteRendererComponent.cpp

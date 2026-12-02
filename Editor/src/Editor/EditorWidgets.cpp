@@ -719,13 +719,23 @@ namespace ByteForge::EditorUI
                       IM_COL32_WHITE, ImVec2(uvMin.x, uvMin.y), ImVec2(uvMax.x, uvMax.y));
     }
 
-    std::optional<u32> TileGrid(const TilesetData& tileset, const std::optional<u32> selected, const f32 thumbnailSize)
+    std::optional<TileGridPick> TileGrid(const TilesetData& tileset, const std::span<const u32> highlighted,
+                                         const f32 thumbnailSize)
     {
-        std::optional<u32> clicked;
+        static ImGuiID s_DragGrid = 0;
+        static usize s_DragStart = 0;
+        static usize s_DragCurrent = 0;
 
-        const f32 spacing = ImGui::GetStyle().ItemSpacing.x;
-        const usize columns = std::max<usize>(1, static_cast<usize>((ImGui::GetContentRegionAvail().x + spacing)
-                                                                  / (thumbnailSize + spacing)));
+        const ImGuiID gridId = ImGui::GetID("##tileGrid");
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const usize columns = std::max<usize>(1, static_cast<usize>((ImGui::GetContentRegionAvail().x + style.ItemSpacing.x)
+                                                                  / (thumbnailSize + style.ItemSpacing.x)));
+
+        const ImVec2 origin = ImGui::GetCursorScreenPos();
+        const ImVec2 pitch{ thumbnailSize + style.ItemSpacing.x, thumbnailSize + style.ItemSpacing.y };
+        const bool dragging = s_DragGrid == gridId;
+
+        ImDrawList& drawList = *ImGui::GetWindowDrawList();
 
         for (usize i = 0; i < tileset.Tiles.size(); ++i)
         {
@@ -737,39 +747,64 @@ namespace ByteForge::EditorUI
 
             const ImVec2 min = ImGui::GetCursorScreenPos();
             const ImVec2 max{ min.x + thumbnailSize, min.y + thumbnailSize };
-            if (ImGui::InvisibleButton("##tile", ImVec2(thumbnailSize, thumbnailSize)))
-                clicked = tile.Id;
+            ImGui::InvisibleButton("##tile", ImVec2(thumbnailSize, thumbnailSize));
+
+            if (ImGui::IsItemActivated())
+            {
+                s_DragGrid = gridId;
+                s_DragStart = i;
+                s_DragCurrent = i;
+            }
+
+            if (s_DragGrid == gridId && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
+                s_DragCurrent = i;
 
             AssetMetadata metadata;
             const bool known = AssetRegistry::TryGetMetadata(tile.Sprite, metadata);
-            ImGui::SetItemTooltip("%s", known ? metadata.GetDisplayName().c_str() : "Missing sprite");
+            if (!dragging)
+                ImGui::SetItemTooltip("%s", known ? metadata.GetDisplayName().c_str() : "Missing sprite");
 
-            ImDrawList& drawList = *ImGui::GetWindowDrawList();
             drawList.AddRectFilled(min, max, ImGui::GetColorU32(ImGuiCol_FrameBg), 3.0f);
 
             if (known)
             {
                 const Ref<Sprite> sprite = AssetManager::LoadSprite(tile.Sprite);
                 if (sprite->GetTextureAsset()->GetState() == AssetLoadState::Loaded)
-                {
-                    DrawSpriteImage(drawList, *sprite,
-                                    ImVec2(min.x + 3.0f, min.y + 3.0f), ImVec2(max.x - 3.0f, max.y - 3.0f));
-                }
+                    DrawSpriteImage(drawList, *sprite, ImVec2(min.x + 3.0f, min.y + 3.0f), ImVec2(max.x - 3.0f, max.y - 3.0f));
             }
 
             if (tile.Collision == TileCollision::Full)
-            {
                 drawList.AddTriangleFilled(ImVec2(max.x - 10.0f, max.y), max, ImVec2(max.x, max.y - 10.0f),
                                            ImGui::GetColorU32(ImGuiCol_PlotHistogram));
-            }
 
-            if (selected == tile.Id)
+            if (std::ranges::find(highlighted, tile.Id) != highlighted.end())
                 drawList.AddRect(min, max, ImGui::GetColorU32(ImGuiCol_NavHighlight), 3.0f, 0, 2.0f);
 
             ImGui::PopID();
         }
 
-        return clicked;
+        std::optional<TileGridPick> picked;
+        if (s_DragGrid == gridId)
+        {
+            const usize firstColumn = std::min(s_DragStart % columns, s_DragCurrent % columns);
+            const usize lastColumn = std::max(s_DragStart % columns, s_DragCurrent % columns);
+            const usize firstRow = std::min(s_DragStart / columns, s_DragCurrent / columns);
+            const usize lastRow = std::max(s_DragStart / columns, s_DragCurrent / columns);
+
+            const ImVec2 min{ origin.x + static_cast<f32>(firstColumn) * pitch.x - 2.0f,
+                              origin.y + static_cast<f32>(firstRow) * pitch.y - 2.0f };
+            const ImVec2 max{ origin.x + static_cast<f32>(lastColumn) * pitch.x + thumbnailSize + 2.0f,
+                              origin.y + static_cast<f32>(lastRow) * pitch.y + thumbnailSize + 2.0f };
+            drawList.AddRect(min, max, ImGui::GetColorU32(ImGuiCol_DragDropTarget), 4.0f, 0, 2.0f);
+
+            if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+            {
+                picked = TileGridPick{ s_DragStart, s_DragCurrent, columns };
+                s_DragGrid = 0;
+            }
+        }
+
+        return picked;
     }
 
     bool AssetReferenceField(const char* label, const AssetType type, UUID& handle,
