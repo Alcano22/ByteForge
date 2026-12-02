@@ -54,6 +54,7 @@ add_executable(Editor
         src/Editor/Panels/SettingsPanel.cpp
         src/Editor/Panels/InputActionsPanel.cpp
         src/Editor/Panels/SpriteEditorPanel.cpp
+        src/Editor/Panels/TilePalettePanel.cpp
         src/Editor/Settings/ProjectGeneralPage.cpp
         src/Editor/Settings/ThemeSettingsPage.cpp
         src/Editor/Settings/ToolingSettingsPage.cpp

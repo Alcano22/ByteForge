@@ -1,6 +1,7 @@
 #include "Editor/Inspectors/ComponentInspectors.h"
 #include "Editor/EditorContext.h"
 #include "Editor/EditorWidgets.h"
+#include "Editor/Panels/TilePalettePanel.h"
 
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Scene/ComponentRegistry.h>
@@ -90,6 +91,10 @@ namespace ByteForge
                                     tilemap.GetChunks().size(), size.x, size.y);
             } else
                 ImGui::TextDisabled("No tiles yet");
+
+            if (ImGui::Button("Open Tile Palette"))
+                context.Open<TilePalettePanel>();
+            ImGui::SameLine();
 
             ImGui::BeginDisabled(tilemap.IsEmpty());
             if (ImGui::Button("Clear All Tiles"))

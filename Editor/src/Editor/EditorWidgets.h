@@ -6,6 +6,7 @@
 #include <Engine/Assets/AssetType.h>
 #include <Engine/Assets/TextureAsset.h>
 #include <Engine/Assets/Sprite.h>
+#include <Engine/Assets/Tileset.h>
 #include <Engine/Scene/UUID.h>
 #include <Engine/Renderer/Texture2D.h>
 #include <Engine/Scripting/ScriptField.h>
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <format>
+#include <optional>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -73,6 +75,8 @@ namespace ByteForge::EditorUI
     bool SpriteAssetField(const char* label, Ref<Sprite>& sprite, Selection& selection);
 
     void DrawSpriteImage(ImDrawList& drawList, const Sprite& sprite, const ImVec2& min, const ImVec2& max);
+
+    std::optional<u32> TileGrid(const TilesetData& tileset, std::optional<u32> selected, f32 thumbnailSize = 48.0f);
 
     bool AssetReferenceField(const char* label, AssetType type, UUID& handle,
                              Selection& selection, const char* noneText = "None");

@@ -6,9 +6,12 @@
 #include "Editor/Viewport/SceneUI.h"
 #include "Editor/Viewport/TransformGizmo.h"
 #include "Editor/Viewport/ViewportCanvas.h"
+#include "Editor/Tilemap/TileBrush.h"
 
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/UUID.h>
+
+#include <nlohmann/json.hpp>
 
 #include <optional>
 
@@ -42,6 +45,12 @@ namespace ByteForge
         void CommitRectDrag(Entity entity);
         void CancelRectDrag();
 
+        [[nodiscard]] bool IsTilemapSelected() const;
+        bool HandleTilePainting();
+        void FinishTileStroke();
+        void DrawTileCursor(const TilemapComponent& tilemap, const TransformComponent& world,
+                            glm::ivec2 cell, TileTool tool) const;
+
         void DrawStatusOverlay() const;
 
     private:
@@ -57,6 +66,14 @@ namespace ByteForge
             RectTransformComponent Before;
         };
 
+        struct TileStroke
+        {
+            UUID EntityId;
+            nlohmann::json Before;
+            std::optional<glm::ivec2> LastCell;
+            bool Changed = false;
+        };
+
         ViewportCanvas m_Canvas;
         EditorCamera2D m_Camera;
         bool m_Panning = false;
@@ -69,5 +86,6 @@ namespace ByteForge
         bool m_ShowUI = true;
         UIFrame m_UIFrame;
         std::optional<RectDrag> m_RectDrag;
+        std::optional<TileStroke> m_TileStroke;
     };
 }

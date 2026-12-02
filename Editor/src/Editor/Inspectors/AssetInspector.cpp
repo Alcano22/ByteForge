@@ -6,6 +6,7 @@
 #include "Editor/Panels/AnimationClipPanel.h"
 #include "Editor/Panels/InputActionsPanel.h"
 #include "Editor/Panels/SpriteEditorPanel.h"
+#include "Editor/Panels/TilePalettePanel.h"
 #include "Editor/AssetPayload.h"
 
 #include <Engine/Core/Log.h>
@@ -104,7 +105,7 @@ namespace ByteForge::EditorUI
                 context.Open<SpriteEditorPanel>().OpenTexture(metadata.Parent, metadata.Handle);
         }
 
-        void DrawTilesetInspector(const AssetMetadata& metadata)
+        void DrawTilesetInspector(const AssetMetadata& metadata, EditorContext& context)
         {
             constexpr f32 TileThumbnailSize = 48.0f;
             constexpr std::array TileCollisions{ TileCollision::None, TileCollision::Full };
@@ -151,48 +152,11 @@ namespace ByteForge::EditorUI
                 ImGui::EndDragDropTarget();
             }
 
-            const f32 spacing = ImGui::GetStyle().ItemSpacing.x;
-            const usize columns = std::max<usize>(1, static_cast<usize>((ImGui::GetContentRegionAvail().x + spacing)
-                                                                       / (TileThumbnailSize + spacing)));
+            if (const std::optional<u32> clicked = EditorUI::TileGrid(data, s_SelectedTile))
+                s_SelectedTile = *clicked;
 
-            for (usize i = 0; i < data.Tiles.size(); ++i)
-            {
-                const TileData& tile = data.Tiles[i];
-                if (i % columns != 0)
-                    ImGui::SameLine();
-
-                ImGui::PushID(static_cast<i32>(tile.Id));
-
-                const ImVec2 min = ImGui::GetCursorScreenPos();
-                const ImVec2 max{ min.x + TileThumbnailSize, min.y + TileThumbnailSize };
-                if (ImGui::InvisibleButton("##tile", ImVec2(TileThumbnailSize, TileThumbnailSize)))
-                    s_SelectedTile = tile.Id;
-
-                const Ref<Sprite> sprite = AssetManager::LoadSprite(tile.Sprite);
-
-                AssetMetadata spriteMetadata;
-                ImGui::SetItemTooltip("%s", AssetRegistry::TryGetMetadata(tile.Sprite, spriteMetadata)
-                                          ? spriteMetadata.GetDisplayName().c_str() : "Missing sprite");
-
-                ImDrawList& drawList = *ImGui::GetWindowDrawList();
-                drawList.AddRectFilled(min, max, ImGui::GetColorU32(ImGuiCol_FrameBg), 3.0f);
-                if (sprite->GetTextureAsset()->GetState() == AssetLoadState::Loaded)
-                {
-                    EditorUI::DrawSpriteImage(drawList, *sprite, ImVec2(min.x + 3.0f, min.y + 3.0f),
-                                              ImVec2(max.x - 3.0f, max.y - 3.0f));
-                }
-
-                if (tile.Collision == TileCollision::Full)
-                {
-                    drawList.AddTriangleFilled(ImVec2(max.x - 10.0f, max.y), max, ImVec2(max.x, max.y - 10.0f),
-                                               ImGui::GetColorU32(ImGuiCol_PlotHistogram));
-                }
-
-                if (s_SelectedTile == tile.Id)
-                    drawList.AddRect(min, max, ImGui::GetColorU32(ImGuiCol_NavHighlight), 3.0f, 0, 2.0f);
-
-                ImGui::PopID();
-            }
+            if (ImGui::Button("Open in Tile Palette"))
+                context.Open<TilePalettePanel>().ShowTileset(metadata.Handle);
 
             const auto selected = s_SelectedTile
                                 ? std::ranges::find(data.Tiles, *s_SelectedTile, &TileData::Id)
@@ -647,7 +611,7 @@ namespace ByteForge::EditorUI
             case AssetType::InputActions: DrawInputActionsInspector(metadata, context); break;
             case AssetType::Material:     DrawMaterialInspector(metadata, context);     break;
             case AssetType::Sprite:       DrawSpriteInspector(metadata, context);       break;
-            case AssetType::Tileset:      DrawTilesetInspector(metadata);               break;
+            case AssetType::Tileset:      DrawTilesetInspector(metadata, context);      break;
             case AssetType::None:                                                       break;
         }
     }

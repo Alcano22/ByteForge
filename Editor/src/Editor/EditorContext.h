@@ -15,6 +15,7 @@
 #include "Editor/Theme/ThemeManager.h"
 #include "Editor/Tooling/CodeEditorLauncher.h"
 #include "Editor/Commands/CommandHistory.h"
+#include "Editor/Tilemap/TileBrush.h"
 
 #include <Engine/Core/Core.h>
 #include <Engine/Core/Timestep.h>
@@ -187,6 +188,7 @@ namespace ByteForge
         ExportTask Export;
         Selection SelectionContext;
         CommandHistory History;
+        TileBrush Brush;
         SceneState State = SceneState::Edit;
         EditorIcons Icons;
         EditorFonts Fonts;

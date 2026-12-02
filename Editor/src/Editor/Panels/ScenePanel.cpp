@@ -11,11 +11,15 @@
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
 #include <Engine/Scene/SceneSerializer.h>
+#include <Engine/Assets/AssetManager.h>
+#include <Engine/Assets/AssetRegistry.h>
+#include <Engine/ImGui/ImGuiWidgets.h>
 
 #include <imgui.h>
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <format>
 #include <string>
 #include <utility>
@@ -71,6 +75,82 @@ namespace ByteForge
             return ImGui::IsMouseClicked(ImGuiMouseButton_Left) ||
                    ImGui::IsMouseClicked(ImGuiMouseButton_Right) ||
                    ImGui::IsMouseClicked(ImGuiMouseButton_Middle);
+        }
+
+        struct TileToolInfo
+        {
+            TileTool Tool;
+            const char* Name;
+            ImGuiKey Key;
+            const char* KeyName;
+            const char* Tooltip;
+        };
+
+        constexpr std::array TileTools{
+            TileToolInfo{ TileTool::Paint, "Paint", ImGuiKey_B, "B", "Paint the chosen tile, hold Shift to erase" },
+            TileToolInfo{ TileTool::Erase, "Erase", ImGuiKey_D, "D", "Erase tiles"                                },
+            TileToolInfo{ TileTool::Pick,  "Pick",  ImGuiKey_I, "I", "Pick a tile from the map, also Alt + click" }
+        };
+
+        f32 SafeDivide(const f32 value, const f32 divisor)
+        {
+            return std::abs(divisor) < 1e-6f ? 0.0f : value / divisor;
+        }
+
+        glm::vec2 LocalToWorld(const TransformComponent& world, const glm::vec2 local)
+        {
+            const glm::vec2 scaled = local * world.Scale;
+            const f32 cosine = std::cos(world.Rotation);
+            const f32 sine = std::sin(world.Rotation);
+            return glm::vec2(world.Position) + glm::vec2(cosine * scaled.x - sine * scaled.y,
+                                                         sine * scaled.x + cosine * scaled.y);
+        }
+
+        glm::vec2 WorldToLocal(const TransformComponent& world, const glm::vec2 point)
+        {
+            const glm::vec2 offset = point - glm::vec2(world.Position);
+            const f32 cosine = std::cos(world.Rotation);
+            const f32 sine = std::sin(world.Rotation);
+            const glm::vec2 unrotated{ cosine * offset.x + sine * offset.y, -sine * offset.x + cosine * offset.y };
+            return { SafeDivide(unrotated.x, world.Scale.x), SafeDivide(unrotated.y, world.Scale.y) };
+        }
+
+        template<typename F>
+        void ForEachCellOnLine(glm::ivec2 from, const glm::ivec2 to, F&& visit)
+        {
+            const glm::ivec2 delta = glm::abs(to - from);
+            const glm::ivec2 step{ from.x < to.x ? 1 : -1, from.y < to.y ? 1 : -1 };
+            i32 error = delta.x - delta.y;
+
+            while (true)
+            {
+                visit(from);
+                if (from == to) return;
+
+                const i32 doubled = error * 2;
+                if (doubled > -delta.y)
+                {
+                    error -= delta.y;
+                    from.x += step.x;
+                }
+                if (doubled < delta.x)
+                {
+                    error += delta.x;
+                    from.y += step.y;
+                }
+            }
+        }
+
+        Ref<Sprite> ResolveBrushSprite(const TileBrush& brush)
+        {
+            if (!brush.GetTile().IsSet()) return nullptr;
+
+            const TileData* tile = AssetManager::LoadTileset(brush.Tileset)->FindTile(brush.Tile);
+            AssetMetadata metadata;
+            if (tile == nullptr || !AssetRegistry::TryGetMetadata(tile->Sprite, metadata)) return nullptr;
+
+            Ref<Sprite> sprite = AssetManager::LoadSprite(tile->Sprite);
+            return sprite->GetTextureAsset()->GetState() == AssetLoadState::Loaded ? sprite : nullptr;
         }
     }
 
@@ -137,12 +217,14 @@ namespace ByteForge
                 SceneUI::DrawOutlines(*GetContext().ActiveScene, m_UIFrame, m_Camera, m_Canvas);
 
             DrawToolOverlay();
-            const bool gizmoOwnsPointer = DrawTransformGizmo();
+
+            const bool painting = HandleTilePainting();
+            const bool gizmoOwnsPointer = !painting && DrawTransformGizmo();
 
             HandleNavigation();
             HandleToolShortcuts();
 
-            if (!gizmoOwnsPointer)
+            if (!painting && !gizmoOwnsPointer)
                 HandleSelection();
 
             DrawStatusOverlay();
@@ -180,12 +262,29 @@ namespace ByteForge
 
     void ScenePanel::HandleToolShortcuts()
     {
-        if (m_Drag || m_RectDrag) return;
+        if (m_Drag || m_RectDrag || m_TileStroke) return;
+
+        TileBrush& brush = GetContext().Brush;
 
         for (const ToolInfo& tool : Tools)
         {
             if (ImGui::Shortcut(tool.Key))
+            {
                 m_Tool = tool.Tool;
+                brush.Tool = TileTool::None;
+            }
+        }
+
+        if (IsTilemapSelected())
+        {
+            for (const TileToolInfo& tool : TileTools)
+            {
+                if (ImGui::Shortcut(tool.Key))
+                    brush.Tool = tool.Tool;
+            }
+
+            if (brush.IsActive() && ImGui::Shortcut(ImGuiKey_Escape))
+                brush.Tool = TileTool::None;
         }
 
         if (ImGui::Shortcut(SpaceToggleKey))
@@ -265,17 +364,45 @@ namespace ByteForge
         const ImVec2 min = m_Canvas.GetScreenMin();
         ImGui::SetCursorScreenPos(ImVec2(min.x + OverlayMargin, min.y + OverlayMargin));
 
-        const EditorIcons& icons = GetContext().Icons;
+        EditorContext& context = GetContext();
+        const EditorIcons& icons = context.Icons;
+        TileBrush& brush = context.Brush;
+        const bool tilemapSelected = IsTilemapSelected();
 
         for (const ToolInfo& tool : Tools)
         {
             ImGui::PushID(tool.Name);
-            if (EditorUI::IconButton("##tool", icons.Get(tool.Icon), m_Tool == tool.Tool) && !m_Drag)
+            const bool active = m_Tool == tool.Tool && !(tilemapSelected && brush.IsActive());
+            if (EditorUI::IconButton("##tool", icons.Get(tool.Icon), active) && !m_Drag)
+            {
                 m_Tool = tool.Tool;
+                brush.Tool = TileTool::None;
+            }
             ImGui::PopID();
 
             ImGui::SetItemTooltip("%s (%s)", tool.Name, tool.KeyName);
             ImGui::SameLine();
+        }
+
+        if (tilemapSelected)
+        {
+            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 3.0f);
+
+            for (const TileToolInfo& tool : TileTools)
+            {
+                const bool active = brush.Tool == tool.Tool;
+                if (active)
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+
+                if (ImGui::Button(tool.Name))
+                    brush.Tool = active ? TileTool::None : tool.Tool;
+
+                if (active)
+                    ImGui::PopStyleColor();
+
+                ImGui::SetItemTooltip("%s (%s)", tool.Tooltip, tool.KeyName);
+                ImGui::SameLine();
+            }
         }
 
         ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x *  3.0f);
@@ -410,6 +537,133 @@ namespace ByteForge
         m_RectDrag.reset();
     }
 
+    bool ScenePanel::IsTilemapSelected() const
+    {
+        const EditorContext& context = GetContext();
+        const Entity selected = context.SelectionContext.GetEntity();
+        return context.IsEditing() && selected.IsValid() && selected.HasComponent<TilemapComponent>();
+    }
+
+    bool ScenePanel::HandleTilePainting()
+    {
+        EditorContext& context = GetContext();
+        TileBrush& brush = context.Brush;
+
+        if (!IsTilemapSelected() || !brush.IsActive())
+        {
+            if (m_TileStroke)
+                FinishTileStroke();
+            return false;
+        }
+
+        const Entity selected = context.SelectionContext.GetEntity();
+        auto& tilemap = selected.GetComponent<TilemapComponent>();
+        const TransformComponent world = selected.GetWorldTransform();
+
+        const glm::vec2 mouseWorld = m_Camera.ViewportToWorld(m_Canvas.ToViewport(ImGui::GetIO().MousePos));
+        const glm::ivec2 cell = tilemap.LocalToCell(WorldToLocal(world, mouseWorld));
+
+        const ImGuiIO& io = ImGui::GetIO();
+        TileTool tool = brush.Tool;
+        if (io.KeyShift)
+            tool = TileTool::Erase;
+        else if (io.KeyAlt)
+            tool = TileTool::Pick;
+
+        const bool overCanvas = m_Canvas.IsHovered() && !ImGui::IsAnyItemHovered();
+        if (overCanvas)
+            DrawTileCursor(tilemap, world, cell, tool);
+
+        if (tool == TileTool::Pick)
+        {
+            if (overCanvas && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            {
+                if (const TileRef picked = tilemap.GetTile(cell); picked.IsSet())
+                {
+                    brush.Tileset = picked.Tileset;
+                    brush.Tile = picked.Tile;
+                    brush.Tool = TileTool::Paint;
+                }
+            }
+            return true;
+        }
+
+        if (overCanvas && !m_TileStroke && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            m_TileStroke = TileStroke{ .EntityId = selected.GetUUID(), .Before = SceneSerializer::SerializeEntity(selected) };
+
+        if (m_TileStroke && ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        {
+            const TileRef tile = tool == TileTool::Erase ? TileRef{} : brush.GetTile();
+
+            if (tool == TileTool::Erase || tile.IsSet())
+            {
+                ForEachCellOnLine(m_TileStroke->LastCell.value_or(cell), cell, [&](const glm::ivec2 target)
+                {
+                    if (tilemap.GetTile(target) == tile) return;
+                    tilemap.SetTile(target, tile);
+                    m_TileStroke->Changed = true;
+                });
+            }
+            m_TileStroke->LastCell = cell;
+        }
+
+        if (m_TileStroke && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+            FinishTileStroke();
+
+        return true;
+    }
+
+    void ScenePanel::FinishTileStroke()
+    {
+        const TileStroke stroke = std::move(*m_TileStroke);
+        m_TileStroke.reset();
+
+        EditorContext& context = GetContext();
+        if (!stroke.Changed || context.ActiveScene == nullptr) return;
+
+        const Entity entity = context.ActiveScene->FindEntityByUUID(stroke.EntityId);
+        if (!entity.IsValid()) return;
+
+        context.History.Record(MakeScope<ModifyEntityCommand>(*context.ActiveScene,
+                                                              std::format("Paint Tiles on '{}'", entity.GetTag()),
+                                                              stroke.Before, SceneSerializer::SerializeEntity(entity)));
+    }
+
+    void ScenePanel::DrawTileCursor(const TilemapComponent& tilemap, const TransformComponent& world,
+                                    const glm::ivec2 cell, const TileTool tool) const
+    {
+        const glm::vec2 min = glm::vec2(cell) * tilemap.CellSize;
+        const glm::vec2 max = min + tilemap.CellSize;
+
+        const auto toScreen = [&](const glm::vec2 local)
+        {
+            return SceneUI::ToScreen(LocalToWorld(world, local), m_Camera, m_Canvas);
+        };
+
+        const std::array<ImVec2, 4> corners{ toScreen(min), toScreen({ max.x, min.y }), toScreen(max),
+                                             toScreen({ min.x, max.y }) };
+
+        ImDrawList& drawList = *ImGui::GetWindowDrawList();
+
+        if (tool == TileTool::Paint)
+        {
+            if (const Ref<Sprite> sprite = ResolveBrushSprite(GetContext().Brush))
+            {
+                const glm::vec2 uvMin = sprite->GetUVMin();
+                const glm::vec2 uvMax = sprite->GetUVMax();
+                UI::DrawImageQuad(drawList, sprite->GetTexture(), corners,
+                                  { ImVec2(uvMin.x, uvMax.y), ImVec2(uvMax.x, uvMax.y),
+                                    ImVec2(uvMax.x, uvMin.y), ImVec2(uvMin.x, uvMin.y) },
+                                  IM_COL32(255, 255, 255, 150));
+            }
+        }
+
+        const ImU32 color = tool == TileTool::Erase ? IM_COL32(255, 90, 90, 255)
+                          : tool == TileTool::Pick  ? IM_COL32(110, 190, 255, 255)
+                                                    : IM_COL32(255, 255, 255, 220);
+        drawList.AddPolyline(corners.data(), static_cast<i32>(corners.size()), color, ImDrawFlags_Closed, 1.5f);
+    }
+
     void ScenePanel::DrawStatusOverlay() const
     {
         std::string text = std::format("Zoom {:.0f}%", m_Camera.GetZoom() * 100.0f);
@@ -418,6 +672,14 @@ namespace ByteForge
         {
             const glm::vec2 world = m_Camera.ViewportToWorld(m_Canvas.ToViewport(ImGui::GetIO().MousePos));
             text = std::format("X {:.2f}   Y {:.2f}   {}", world.x, world.y, text);
+
+            if (IsTilemapSelected())
+            {
+                const Entity selected = GetContext().SelectionContext.GetEntity();
+                const glm::ivec2 cell = selected.GetComponent<TilemapComponent>()
+                                                .LocalToCell(WorldToLocal(selected.GetWorldTransform(), world));
+                text = std::format("Cell {}, {}   {}", cell.x, cell.y, text);
+            }
         }
 
         const ImVec2 min = m_Canvas.GetScreenMin();

@@ -719,6 +719,59 @@ namespace ByteForge::EditorUI
                       IM_COL32_WHITE, ImVec2(uvMin.x, uvMin.y), ImVec2(uvMax.x, uvMax.y));
     }
 
+    std::optional<u32> TileGrid(const TilesetData& tileset, const std::optional<u32> selected, const f32 thumbnailSize)
+    {
+        std::optional<u32> clicked;
+
+        const f32 spacing = ImGui::GetStyle().ItemSpacing.x;
+        const usize columns = std::max<usize>(1, static_cast<usize>((ImGui::GetContentRegionAvail().x + spacing)
+                                                                  / (thumbnailSize + spacing)));
+
+        for (usize i = 0; i < tileset.Tiles.size(); ++i)
+        {
+            const TileData& tile = tileset.Tiles[i];
+            if (i % columns != 0)
+                ImGui::SameLine();
+
+            ImGui::PushID(static_cast<i32>(tile.Id));
+
+            const ImVec2 min = ImGui::GetCursorScreenPos();
+            const ImVec2 max{ min.x + thumbnailSize, min.y + thumbnailSize };
+            if (ImGui::InvisibleButton("##tile", ImVec2(thumbnailSize, thumbnailSize)))
+                clicked = tile.Id;
+
+            AssetMetadata metadata;
+            const bool known = AssetRegistry::TryGetMetadata(tile.Sprite, metadata);
+            ImGui::SetItemTooltip("%s", known ? metadata.GetDisplayName().c_str() : "Missing sprite");
+
+            ImDrawList& drawList = *ImGui::GetWindowDrawList();
+            drawList.AddRectFilled(min, max, ImGui::GetColorU32(ImGuiCol_FrameBg), 3.0f);
+
+            if (known)
+            {
+                const Ref<Sprite> sprite = AssetManager::LoadSprite(tile.Sprite);
+                if (sprite->GetTextureAsset()->GetState() == AssetLoadState::Loaded)
+                {
+                    DrawSpriteImage(drawList, *sprite,
+                                    ImVec2(min.x + 3.0f, min.y + 3.0f), ImVec2(max.x - 3.0f, max.y - 3.0f));
+                }
+            }
+
+            if (tile.Collision == TileCollision::Full)
+            {
+                drawList.AddTriangleFilled(ImVec2(max.x - 10.0f, max.y), max, ImVec2(max.x, max.y - 10.0f),
+                                           ImGui::GetColorU32(ImGuiCol_PlotHistogram));
+            }
+
+            if (selected == tile.Id)
+                drawList.AddRect(min, max, ImGui::GetColorU32(ImGuiCol_NavHighlight), 3.0f, 0, 2.0f);
+
+            ImGui::PopID();
+        }
+
+        return clicked;
+    }
+
     bool AssetReferenceField(const char* label, const AssetType type, UUID& handle,
                              Selection& selection, const char* noneText)
     {

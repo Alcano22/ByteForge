@@ -63,4 +63,13 @@ namespace ByteForge::UI
         const ScopedSamplerFilter filter(drawList, texture->GetFilter());
         drawList.AddImage(ImGuiRenderer::Get().GetTextureId(texture), min, max, uvMin, uvMax, tint);
     }
+
+    void DrawImageQuad(ImDrawList& drawList, const Ref<Texture2D>& texture,
+                       const std::array<ImVec2, 4>& corners, const std::array<ImVec2, 4>& uvs, const ImU32 tint)
+    {
+        const ScopedSamplerFilter filter(drawList, texture->GetFilter());
+        drawList.AddImageQuad(ImGuiRenderer::Get().GetTextureId(texture),
+                              corners[0], corners[1], corners[2], corners[3],
+                              uvs[0], uvs[1], uvs[2], uvs[3], tint);
+    }
 }

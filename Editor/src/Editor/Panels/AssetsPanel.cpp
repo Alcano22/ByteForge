@@ -3,6 +3,7 @@
 #include "Editor/Panels/AnimationClipPanel.h"
 #include "Editor/Panels/InputActionsPanel.h"
 #include "Editor/Panels/SpriteEditorPanel.h"
+#include "Editor/Panels/TilePalettePanel.h"
 #include "Editor/EditorContext.h"
 #include "Editor/EditorWidgets.h"
 #include "Editor/AssetPayload.h"
@@ -1257,6 +1258,8 @@ namespace ByteForge
             GetContext().Open<SpriteEditorPanel>().OpenTexture(*entry.Handle);
         else if (entry.Type == AssetType::Sprite && entry.Owner)
             GetContext().Open<SpriteEditorPanel>().OpenTexture(*entry.Owner, entry.Handle);
+        else if (entry.Type == AssetType::Tileset && entry.Handle)
+            GetContext().Open<TilePalettePanel>().ShowTileset(*entry.Handle);
     }
 
     Ref<Texture2D> AssetsPanel::GetThumbnail(Entry& entry)
