@@ -7,6 +7,7 @@
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
+#include <Engine/Scene/TilemapCollision.h>
 
 #include <glm/glm.hpp>
 
@@ -196,6 +197,32 @@ namespace ByteForge::SceneGizmos
             DrawOutline(lines, std::span(points.data(), segments), GetColliderColor(entity, pass),
                         collider.IsSensor ? pass.Dash : 0.0f);
         }
+
+        void DrawTilemapCollider(LineRenderer& lines, const Entity entity, const TilemapCollider2DComponent& collider,
+                                 const ColliderPass& pass)
+        {
+            const auto* tilemap = entity.TryGetComponent<TilemapComponent>();
+            if (tilemap == nullptr) return;
+
+            const BodyFrame body = GetBodyFrame(entity);
+            const glm::vec4 color = GetColliderColor(entity, pass);
+
+            for (const BoxColliderGeometry& box : GetTilemapColliderBoxes(*tilemap, body.Scale))
+            {
+                if (lines.GetRemainingLines() <= MaxLinesPerCollider + ReservedLines) return;
+                if (!IsVisible(body.ToWorld(box.Center), glm::length(box.HalfExtents), pass)) continue;
+
+                const glm::vec2 half = box.HalfExtents;
+                const std::array<glm::vec2, 4> corners{
+                    body.ToWorld(box.Center + glm::vec2(-half.x, -half.y)),
+                    body.ToWorld(box.Center + glm::vec2( half.x, -half.y)),
+                    body.ToWorld(box.Center + glm::vec2( half.x,  half.y)),
+                    body.ToWorld(box.Center + glm::vec2(-half.x,  half.y))
+                };
+
+                DrawOutline(lines, corners, color, collider.IsSensor ? pass.Dash : 0.0f);
+            }
+        }
     }
 
     void DrawGrid(LineRenderer& lines, const EditorCamera2D& camera)
@@ -253,6 +280,8 @@ namespace ByteForge::SceneGizmos
                 DrawBoxCollider(lines, selected, *box, pass);
             if (const auto* circle = selected.TryGetComponent<CircleCollider2DComponent>(); circle != nullptr && hasBudget())
                 DrawCircleCollider(lines, selected, *circle, pass);
+            if (const auto* tiles = selected.TryGetComponent<TilemapCollider2DComponent>())
+                DrawTilemapCollider(lines, selected, *tiles, pass);
             return;
         }
 
@@ -266,6 +295,11 @@ namespace ByteForge::SceneGizmos
         {
             if (hasBudget())
                 DrawCircleCollider(lines, entity, collider, pass);
+        });
+
+        scene.Each<TilemapCollider2DComponent>([&](const Entity entity, const TilemapCollider2DComponent& collider)
+        {
+            DrawTilemapCollider(lines, entity, collider, pass);
         });
     }
 

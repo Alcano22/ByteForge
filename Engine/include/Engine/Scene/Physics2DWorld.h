@@ -39,6 +39,7 @@ namespace ByteForge
         void CreateBody(Entity entity) const;
 
         void ApplyScaleChanges(Scene& scene) const;
+        void ApplyTilemapChanges(Scene& scene) const;
 
         void SyncTransforms(Scene& scene) const;
 

@@ -101,6 +101,7 @@ add_library(Engine SHARED
         src/Scene/SceneSerializer.cpp
         src/Scene/Physics2DWorld.cpp
         src/Scene/TilemapEditing.cpp
+        src/Scene/TilemapCollision.cpp
         src/Scene/ComponentRegistry.cpp
         src/Scene/Components/TransformComponent.cpp
         src/Scene/Components/SpriteRendererComponent.cpp
@@ -120,6 +121,7 @@ add_library(Engine SHARED
         src/Scene/Components/TextComponent.cpp
         src/Scene/Components/Light2DComponent.cpp
         src/Scene/Components/TilemapComponent.cpp
+        src/Scene/Components/TilemapCollider2DComponent.cpp
         src/UI/GameUI.cpp
         src/Assets/AssetManager.cpp
         src/Assets/AssetType.cpp

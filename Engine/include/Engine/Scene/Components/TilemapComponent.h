@@ -66,6 +66,7 @@ namespace ByteForge
         BYTEFORGE_API void Clear();
 
         [[nodiscard]] bool IsEmpty() const { return m_Chunks.empty(); }
+        [[nodiscard]] u64 GetRevision() const { return m_Revision; }
         [[nodiscard]] BYTEFORGE_API usize GetTileCount() const;
         [[nodiscard]] BYTEFORGE_API std::optional<CellBounds> GetBounds() const;
 
@@ -107,5 +108,6 @@ namespace ByteForge
     private:
         ChunkMap m_Chunks;
         std::vector<TileRef> m_Palette;
+        u64 m_Revision = 0;
     };
 }

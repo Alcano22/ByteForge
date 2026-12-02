@@ -6,6 +6,7 @@
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Scene/ComponentRegistry.h>
 #include <Engine/Scene/Components.h>
+#include <Engine/Scene/TilemapCollision.h>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -243,6 +244,32 @@ namespace ByteForge
 
             if (changed && entity.GetScene().IsRunning())
                 entity.GetScene().RebuildRuntimeBody(entity);
+        }
+
+        void DrawTilemapCollider2D(TilemapCollider2DComponent& collider, const Entity entity, EditorContext& context)
+        {
+            const bool changed = DrawColliderSettings(collider.Density, collider.IsSensor,
+                                                      collider.Material, context.SelectionContext);
+            if (changed && entity.GetScene().IsRunning())
+                entity.GetScene().RebuildRuntimeBody(entity);
+
+            ImGui::Spacing();
+
+            if (const auto* tilemap = entity.TryGetComponent<TilemapComponent>())
+            {
+                const std::vector<CellRect> rects = MergeCollidingCells(*tilemap, IsCollidingTile);
+
+                usize cells = 0;
+                for (const CellRect& rect : rects)
+                    cells += static_cast<usize>(rect.Size.x) * static_cast<usize>(rect.Size.y);
+
+                ImGui::TextDisabled("%zu colliding tiles merged into %zu boxes", cells, rects.size());
+                ImGui::SetItemTooltip("Tiles collide when their tileset sets Collision to Full");
+            } else
+                EditorUI::ErrorText("Needs a Tilemap on the same entity");
+
+            if (!entity.HasComponent<Rigidbody2DComponent>())
+                ImGui::TextDisabled("Add a Rigidbody 2D (usually Static) so it takes part in physics");
         }
 
         void DrawAudioSource(AudioSourceComponent& source, const Entity entity, EditorContext& context)
@@ -593,6 +620,7 @@ namespace ByteForge
             Inspect<Rigidbody2DComponent, DrawRigidbody2D>("Rigidbody 2D", EditorIcon::ComponentRigidbody),
             Inspect<BoxCollider2DComponent, DrawBoxCollider2D>("Box Collider 2D", EditorIcon::ComponentBoxCollider),
             Inspect<CircleCollider2DComponent, DrawCircleCollider2D>("Circle Collider 2D", EditorIcon::ComponentCircleCollider),
+            Inspect<TilemapCollider2DComponent, DrawTilemapCollider2D>("Tilemap Collider 2D", EditorIcon::ComponentBoxCollider),
             Inspect<AudioSourceComponent, DrawAudioSource>("Audio Source", EditorIcon::ComponentAudioSource),
             Inspect<AnimatorComponent, DrawAnimator>("Animator", EditorIcon::FileAnimationClip),
             Inspect<RectTransformComponent, DrawRectTransform>("Rect Transform", EditorIcon::ComponentTransform, false),

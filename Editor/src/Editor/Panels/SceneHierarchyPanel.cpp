@@ -400,6 +400,16 @@ namespace ByteForge
         if (ImGui::MenuItem("Tilemap"))
             context.CreateEntity("Tilemap", [](const Entity entity) { entity.AddComponent<TilemapComponent>(); });
 
+        if (ImGui::MenuItem("Tilemap with Collider"))
+        {
+            context.CreateEntity("Tilemap", [](const Entity entity)
+            {
+                entity.AddComponent<TilemapComponent>();
+                entity.AddComponent<Rigidbody2DComponent>().Type = Rigidbody2DComponent::BodyType::Static;
+                entity.AddComponent<TilemapCollider2DComponent>();
+            });
+        }
+
         if (ImGui::MenuItem("Camera"))
             context.CreateEntity("Camera", [](const Entity entity) { entity.AddComponent<CameraComponent>(); });
 

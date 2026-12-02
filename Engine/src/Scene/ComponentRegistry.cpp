@@ -66,7 +66,8 @@ namespace ByteForge
             Describe<ButtonComponent>("button"),
             Describe<TextComponent>("text"),
             Describe<Light2DComponent>("light2D"),
-            Describe<TilemapComponent>("tilemap")
+            Describe<TilemapComponent>("tilemap"),
+            Describe<TilemapCollider2DComponent>("tilemapCollider2D")
         };
 
         constexpr bool HasUniqueKeys()

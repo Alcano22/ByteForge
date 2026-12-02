@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <tuple>
 
@@ -32,6 +33,12 @@ namespace ByteForge
             const glm::ivec2 chunk{ FloorDiv(cell.x, TilemapChunk::Size), FloorDiv(cell.y, TilemapChunk::Size) };
             const glm::ivec2 local = cell - chunk * TilemapChunk::Size;
             return { chunk, static_cast<usize>(local.y * TilemapChunk::Size + local.x) };
+        }
+
+        u64 NextRevision()
+        {
+            static std::atomic<u64> s_Revision{ 0 };
+            return ++s_Revision;
         }
     }
 
@@ -61,9 +68,12 @@ namespace ByteForge
         TilemapChunk& chunk = m_Chunks[address.Chunk];
 
         u16& slot = chunk.Cells[address.Index];
+        if (slot == value) return;
+
         if (slot == 0)
             ++chunk.Used;
         slot = value;
+        m_Revision = NextRevision();
     }
 
     void TilemapComponent::EraseTile(const glm::ivec2 cell)
@@ -78,12 +88,17 @@ namespace ByteForge
         slot = 0;
         if (--it->second.Used == 0)
             m_Chunks.erase(it);
+
+        m_Revision = NextRevision();
     }
 
     void TilemapComponent::Clear()
     {
+        if (m_Chunks.empty() && m_Palette.empty()) return;
+
         m_Chunks.clear();
         m_Palette.clear();
+        m_Revision = NextRevision();
     }
 
     usize TilemapComponent::GetTileCount() const

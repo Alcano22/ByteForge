@@ -4,6 +4,7 @@
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Scene.h"
 #include "Engine/Scene/RaycastHit2D.h"
+#include "Engine/Scene/TilemapCollision.h"
 
 #include <entt/entt.hpp>
 
@@ -169,6 +170,23 @@ namespace ByteForge
             const b2Circle circle = MakeCircle(GetColliderGeometry(collider, transform.Scale));
             b2CreateCircleShape(body, &shapeDef, &circle);
         }
+
+        if (auto* collider = entity.TryGetComponent<TilemapCollider2DComponent>())
+        {
+            if (const auto* tilemap = entity.TryGetComponent<TilemapComponent>())
+            {
+                const b2ShapeDef shapeDef = MakeShapeDef(collider->Density, collider->IsSensor,
+                                                         ResolveMaterial(collider->Material, rigidbody), rigidbody);
+
+                for (const BoxColliderGeometry& geometry : GetTilemapColliderBoxes(*tilemap, transform.Scale))
+                {
+                    const b2Polygon box = MakeBox(geometry);
+                    b2CreatePolygonShape(body, &shapeDef, &box);
+                }
+
+                collider->m_BuiltRevision = tilemap->GetRevision();
+            }
+        }
     }
 
     void Physics2DWorld::OnRigidbodyDestroyed(entt::registry& registry, const entt::entity handle) const
@@ -242,7 +260,7 @@ namespace ByteForge
 
     void Physics2DWorld::ApplyScaleChanges(Scene& scene) const
     {
-        scene.Each<Rigidbody2DComponent>([](const Entity entity, Rigidbody2DComponent& rigidbody)
+        scene.Each<Rigidbody2DComponent>([this](const Entity entity, Rigidbody2DComponent& rigidbody)
         {
             if (rigidbody.m_RuntimeBodyId == 0) return;
 
@@ -250,13 +268,34 @@ namespace ByteForge
             if (scale == rigidbody.m_RuntimeScale) return;
 
             rigidbody.m_RuntimeScale = scale;
+
+            if (entity.HasComponent<TilemapCollider2DComponent>())
+            {
+                RebuildBody(entity);
+                return;
+            }
+
             ResizeShapes(entity, b2LoadBodyId(rigidbody.m_RuntimeBodyId), scale);
+        });
+    }
+
+    void Physics2DWorld::ApplyTilemapChanges(Scene& scene) const
+    {
+        scene.Each<TilemapCollider2DComponent>([this](const Entity entity, const TilemapCollider2DComponent& collider)
+        {
+            const auto* tilemap = entity.TryGetComponent<TilemapComponent>();
+            const auto* rigidbody = entity.TryGetComponent<Rigidbody2DComponent>();
+            if (tilemap == nullptr || rigidbody == nullptr || rigidbody->m_RuntimeBodyId == 0) return;
+
+            if (collider.m_BuiltRevision != tilemap->GetRevision())
+                RebuildBody(entity);
         });
     }
 
     void Physics2DWorld::Step(const f32 ts, Scene& scene)
     {
         ApplyScaleChanges(scene);
+        ApplyTilemapChanges(scene);
 
         m_Accumulator += ts;
 
