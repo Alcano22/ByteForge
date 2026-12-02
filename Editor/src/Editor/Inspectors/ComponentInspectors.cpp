@@ -32,18 +32,46 @@ namespace ByteForge
         template<typename T>
         void ResetComponent(T& component) { component = T{}; }
 
-        void DrawTransform(TransformComponent& transform, const Entity entity, EditorContext&)
+        class EulerAngleCache
         {
-            bool changed = ImGui::DragFloat3("Position", glm::value_ptr(transform.Position), 0.1f);
-
-            f32 rotationDeg = glm::degrees(transform.Rotation);
-            if (ImGui::DragFloat("Rotation", &rotationDeg, 0.5f))
+        public:
+            [[nodiscard]] glm::vec3 Get(const UUID entity, const glm::quat& rotation)
             {
-                transform.Rotation = glm::radians(rotationDeg);
-                changed = true;
+                if (entity != m_Entity || rotation != m_Rotation)
+                    Set(entity, rotation, glm::degrees(glm::eulerAngles(rotation)));
+
+                return m_Degrees;
             }
 
-            changed |= ImGui::DragFloat2("Scale", glm::value_ptr(transform.Scale), 0.1f);
+            void Set(const UUID entity, const glm::quat& rotation, const glm::vec3& degrees)
+            {
+                m_Entity = entity;
+                m_Rotation = rotation;
+                m_Degrees = degrees;
+            }
+
+        private:
+            UUID m_Entity{ 0 };
+            glm::quat m_Rotation{ 1.0f, 0.0f, 0.0f, 0.0f };
+            glm::vec3 m_Degrees{ 0.0f };
+        };
+
+        void DrawTransform(TransformComponent& transform, const Entity entity, EditorContext&)
+        {
+            static EulerAngleCache s_EulerAngles;
+
+            bool changed = ImGui::DragFloat3("Position", glm::value_ptr(transform.Position), 0.1f);
+
+            glm::vec3 degrees = s_EulerAngles.Get(entity.GetUUID(), transform.Rotation);
+            if (ImGui::DragFloat3("Rotation", glm::value_ptr(degrees), 0.5f))
+            {
+                transform.Rotation = glm::quat(glm::radians(degrees));
+                s_EulerAngles.Set(entity.GetUUID(), transform.Rotation, degrees);
+                changed = true;
+            }
+            ImGui::SetItemTooltip("Euler angles in degrees, 2D objects only use Z");
+
+            changed |= ImGui::DragFloat3("Scale", glm::value_ptr(transform.Scale), 0.1f);
 
             if (changed && entity.GetScene().IsRunning())
                 entity.GetScene().SyncRuntimeBodies(entity);

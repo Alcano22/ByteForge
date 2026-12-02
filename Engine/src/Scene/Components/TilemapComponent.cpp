@@ -146,19 +146,22 @@ namespace ByteForge
 
     glm::ivec2 TilemapComponent::WorldToCell(const TransformComponent& world, const glm::vec2 point) const
     {
+        const glm::vec2 scale = world.GetScale2D();
+        const f32 angle = world.GetRotation2D();
         const glm::vec2 offset = point - glm::vec2(world.Position);
-        const f32 cosine = std::cos(world.Rotation);
-        const f32 sine = std::sin(world.Rotation);
+        const f32 cosine = std::cos(angle);
+        const f32 sine = std::sin(angle);
 
         const glm::vec2 unrotated{ cosine * offset.x + sine * offset.y, -sine * offset.x + cosine * offset.y };
-        return LocalToCell({ SafeDivide(unrotated.x, world.Scale.x), SafeDivide(unrotated.y, world.Scale.y) });
+        return LocalToCell({ SafeDivide(unrotated.x, scale.x), SafeDivide(unrotated.y, scale.y) });
     }
 
     glm::vec2 TilemapComponent::CellToWorld(const TransformComponent& world, const glm::ivec2 cell) const
     {
-        const glm::vec2 local = GetCellCenter(cell) * world.Scale;
-        const f32 cosine = std::cos(world.Rotation);
-        const f32 sine = std::sin(world.Rotation);
+        const glm::vec2 local = GetCellCenter(cell) * world.GetScale2D();
+        const f32 angle = world.GetRotation2D();
+        const f32 cosine = std::cos(angle);
+        const f32 sine = std::sin(angle);
 
         return glm::vec2(world.Position)
              + glm::vec2(cosine * local.x - sine * local.y, sine * local.x + cosine * local.y);

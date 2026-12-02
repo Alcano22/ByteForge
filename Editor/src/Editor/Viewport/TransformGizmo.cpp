@@ -65,15 +65,13 @@ namespace ByteForge::TransformGizmo
         glm::mat4 ToMatrix(const TransformComponent& transform)
         {
             return glm::translate(glm::mat4(1.0f), transform.Position)
-                 * glm::rotate(glm::mat4(1.0f), transform.Rotation, glm::vec3(0.0f, 0.0f, 1.0f))
-                 * glm::scale(glm::mat4(1.0f), glm::vec3(NonZero(transform.Scale.x), NonZero(transform.Scale.y), 1.0f));
+                 * glm::mat4_cast(transform.Rotation)
+                 * glm::scale(glm::mat4(1.0f), glm::vec3(NonZero(transform.Scale.x), NonZero(transform.Scale.y),
+                                                         NonZero(transform.Scale.z)));
         }
 
         void ApplyMatrix(const glm::mat4& matrix, const TransformTool tool, TransformComponent& transform)
         {
-            const glm::vec2 axisX(matrix[0]);
-            const glm::vec2 axisY(matrix[1]);
-
             switch (tool)
             {
                 case TransformTool::Move:
@@ -83,16 +81,19 @@ namespace ByteForge::TransformGizmo
 
                 case TransformTool::Rotate:
                 {
+                    const glm::vec2 axisX(matrix[0]);
                     const glm::vec2 direction = transform.Scale.x < 0.0f ? -axisX : axisX;
                     const f32 angle = std::atan2(direction.y, direction.x);
+                    const f32 delta = std::remainder(angle - transform.GetRotation2D(), glm::two_pi<f32>());
 
-                    transform.Rotation += std::remainder(angle - transform.Rotation, glm::two_pi<f32>());
+                    transform.Rotation = glm::normalize(glm::angleAxis(delta, glm::vec3(0.0f, 0.0f, 1.0f)) * transform.Rotation);
                     break;
                 }
 
                 case TransformTool::Scale:
-                    transform.Scale = { std::copysign(glm::length(axisX), transform.Scale.x),
-                                        std::copysign(glm::length(axisY), transform.Scale.y) };
+                    transform.Scale = { std::copysign(glm::length(glm::vec3(matrix[0])), transform.Scale.x),
+                                        std::copysign(glm::length(glm::vec3(matrix[1])), transform.Scale.y),
+                                        transform.Scale.z };
                     break;
             }
         }

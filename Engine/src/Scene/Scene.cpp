@@ -80,38 +80,29 @@ namespace ByteForge
 
         TransformComponent ComposeTransforms(const TransformComponent& parentWorld, const TransformComponent& local)
         {
-            const f32 cosine = std::cos(parentWorld.Rotation);
-            const f32 sine = std::sin(parentWorld.Rotation);
-            const glm::vec2 scaled = glm::vec2(local.Position) * parentWorld.Scale;
-
             TransformComponent world;
-            world.Position = {
-                parentWorld.Position.x + cosine * scaled.x - sine * scaled.y,
-                parentWorld.Position.y + sine * scaled.x + cosine * scaled.y,
-                parentWorld.Position.z + local.Position.z
-            };
-            world.Rotation = parentWorld.Rotation + local.Rotation;
+            world.Position = parentWorld.Position + parentWorld.Rotation * (parentWorld.Scale * local.Position);
+            world.Rotation = glm::normalize(parentWorld.Rotation * local.Rotation);
             world.Scale = parentWorld.Scale * local.Scale;
             return world;
         }
 
         TransformComponent MakeLocalTransform(const TransformComponent& parentWorld, const TransformComponent& world)
         {
-            const glm::vec2 offset = glm::vec2(world.Position) - glm::vec2(parentWorld.Position);
-            const f32 cosine = std::cos(-parentWorld.Rotation);
-            const f32 sine = std::sin(-parentWorld.Rotation);
-            const glm::vec2 unrotated{ cosine * offset.x - sine * offset.y, sine * offset.x + cosine * offset.y };
+            const glm::quat inverse = glm::conjugate(parentWorld.Rotation);
+            const glm::vec3 unrotated = inverse * (world.Position - parentWorld.Position);
 
             TransformComponent local;
             local.Position = {
                 SafeDivide(unrotated.x, parentWorld.Scale.x),
                 SafeDivide(unrotated.y, parentWorld.Scale.y),
-                world.Position.z - parentWorld.Position.z
+                SafeDivide(unrotated.z, parentWorld.Scale.z)
             };
-            local.Rotation = world.Rotation - parentWorld.Rotation;
+            local.Rotation = glm::normalize(inverse * world.Rotation);
             local.Scale = {
                 SafeDivide(world.Scale.x, parentWorld.Scale.x),
-                SafeDivide(world.Scale.y, parentWorld.Scale.y)
+                SafeDivide(world.Scale.y, parentWorld.Scale.y),
+                SafeDivide(world.Scale.z, parentWorld.Scale.z)
             };
             return local;
         }
@@ -164,15 +155,17 @@ namespace ByteForge
         {
             if (tilemap.IsEmpty()) return;
 
-            const f32 cosine = std::cos(world.Rotation);
-            const f32 sine = std::sin(world.Rotation);
+            const f32 angle = world.GetRotation2D();
+            const glm::vec2 scale = world.GetScale2D();
+            const f32 cosine = std::cos(angle);
+            const f32 sine = std::sin(angle);
             const glm::vec2 origin(world.Position);
 
             const auto toLocal = [&](const glm::vec2 point)
             {
                 const glm::vec2 offset = point - origin;
                 const glm::vec2 unrotated{ cosine * offset.x + sine * offset.y, -sine * offset.x + cosine * offset.y };
-                return glm::vec2(SafeDivide(unrotated.x, world.Scale.x), SafeDivide(unrotated.y, world.Scale.y));
+                return glm::vec2(SafeDivide(unrotated.x, scale.x), SafeDivide(unrotated.y, scale.y));
             };
 
             glm::vec2 localMin(std::numeric_limits<f32>::max());
@@ -191,7 +184,7 @@ namespace ByteForge
             for (const TileRef& ref : palette)
                 resolved.push_back(ResolveTile(ref));
 
-            const glm::vec2 quadSize = tilemap.CellSize * world.Scale;
+            const glm::vec2 quadSize = tilemap.CellSize * scale;
             const glm::vec2 chunkExtent = tilemap.CellSize * static_cast<f32>(TilemapChunk::Size);
 
             for (const auto& [coord, chunk] : tilemap.GetChunks())
@@ -209,12 +202,12 @@ namespace ByteForge
 
                     const ResolvedTile& tile = *resolved[value - 1];
                     const glm::ivec2 cell = coord * TilemapChunk::Size + TilemapComponent::LocalCell(i);
-                    const glm::vec2 local = tilemap.GetCellCenter(cell) * world.Scale;
+                    const glm::vec2 local = tilemap.GetCellCenter(cell) * scale;
                     const glm::vec3 center{ origin.x + cosine * local.x - sine * local.y,
                                             origin.y + sine * local.x + cosine * local.y,
                                             world.Position.z };
 
-                    renderer.DrawRotatedQuad(center, quadSize, world.Rotation, tile.Texture, tile.UVMin, tile.UVMax,
+                    renderer.DrawRotatedQuad(center, quadSize, angle, tile.Texture, tile.UVMin, tile.UVMax,
                                              tilemap.Color, tilemap.Material, pickingId);
                 }
             }
@@ -512,11 +505,12 @@ namespace ByteForge
             const auto& light = m_Registry.get<Light2DComponent>(handle);
             const TransformComponent world = GetWorldTransform(Entity(handle, this));
             const bool spot = light.Type == Light2DType::Spot;
+            const f32 angle = world.GetRotation2D();
 
             lights.push_back({
                 .Global      = light.Type == Light2DType::Global,
                 .Position    = glm::vec2(world.Position),
-                .Direction   = { std::cos(world.Rotation), std::sin(world.Rotation) },
+                .Direction   = { std::cos(angle), std::sin(angle) },
                 .Color       = light.Color,
                 .Intensity   = light.Intensity,
                 .Radius      = light.Radius,
@@ -591,7 +585,7 @@ namespace ByteForge
 
             const SpriteQuad quad = spriteRenderer.GetWorldQuad(item.World);
 
-            renderer.DrawRotatedQuad(quad.Center, quad.Size, item.World.Rotation, texture,
+            renderer.DrawRotatedQuad(quad.Center, quad.Size, item.World.GetRotation2D(), texture,
                                      uvMin, uvMax, spriteRenderer.Color, spriteRenderer.Material, pickingId);
         }
 
@@ -680,7 +674,7 @@ namespace ByteForge
             rigidbody != nullptr && rigidbody->HasRuntimeBody())
         {
             const TransformComponent world = root.GetWorldTransform();
-            rigidbody->Teleport({ world.Position.x, world.Position.y }, world.Rotation);
+            rigidbody->Teleport({ world.Position.x, world.Position.y }, world.GetRotation2D());
         }
 
         for (const Entity child : GetChildren(root))

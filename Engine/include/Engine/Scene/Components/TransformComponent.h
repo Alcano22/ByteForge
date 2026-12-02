@@ -3,15 +3,39 @@
 #include "Engine/Core/Core.h"
 
 #include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <nlohmann/json_fwd.hpp>
+
+#include <cmath>
 
 namespace ByteForge
 {
     struct TransformComponent
     {
         glm::vec3 Position{ 0.0f };
-        f32 Rotation = 0.0f;
-        glm::vec2 Scale{ 1.0f };
+        glm::quat Rotation{ 1.0f, 0.0f, 0.0f, 0.0f };
+        glm::vec3 Scale{ 1.0f };
+
+        [[nodiscard]] f32 GetRotation2D() const
+        {
+            const glm::vec3 axis = Rotation * glm::vec3(1.0f, 0.0f, 0.0f);
+            return std::atan2(axis.y, axis.x);
+        }
+
+        void SetRotation2D(const f32 radians)
+        {
+            Rotation = glm::angleAxis(radians, glm::vec3(0.0f, 0.0f, 1.0f));
+        }
+
+        [[nodiscard]] glm::vec2 GetScale2D() const { return glm::vec2(Scale); }
+
+        [[nodiscard]] glm::mat4 GetMatrix() const
+        {
+            return glm::translate(glm::mat4(1.0f), Position)
+                 * glm::mat4_cast(Rotation)
+                 * glm::scale(glm::mat4(1.0f), Scale);
+        }
 
         bool operator==(const TransformComponent&) const = default;
 

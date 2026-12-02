@@ -32,8 +32,8 @@ namespace
         {
             auto& transform = Player.GetComponent<TransformComponent>();
             transform.Position = { 1.0f, 2.0f, 0.5f };
-            transform.Rotation = 0.5f;
-            transform.Scale = { 2.0f, 2.0f };
+            transform.SetRotation2D(0.5f);
+            transform.Scale = { 2.0f, 2.0f, 1.0f };
 
             auto& sprite = Player.AddComponent<SpriteRendererComponent>();
             sprite.Color = Red;
@@ -119,7 +119,7 @@ TEST_CASE("A child's world transform includes its parent's", "[scene][hierarchy]
 
     auto& parentTransform = parent.GetComponent<TransformComponent>();
     parentTransform.Position = { 10.0f, 0.0f, 0.0f };
-    parentTransform.Scale = { 2.0f, 2.0f };
+    parentTransform.Scale = { 2.0f, 2.0f, 1.0f };
 
     child.GetComponent<TransformComponent>().Position = { 1.0f, 0.0f, 0.0f };
     child.SetParent(parent, false);
@@ -127,7 +127,7 @@ TEST_CASE("A child's world transform includes its parent's", "[scene][hierarchy]
     const TransformComponent world = child.GetWorldTransform();
     CHECK(world.Position.x == 12.0f);
     CHECK(world.Position.y == 0.0f);
-    CHECK(world.Scale == glm::vec2(2.0f, 2.0f));
+    CHECK(world.Scale == glm::vec3(2.0f, 2.0f, 1.0f));
 }
 
 TEST_CASE("Reparenting keeps the world transform by default", "[scene][hierarchy]")

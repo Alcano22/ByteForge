@@ -51,7 +51,7 @@ TEST_CASE("A centered pivot puts the quad on the entity position", "[assets][spr
 {
     TransformComponent transform;
     transform.Position = { 3.0f, 4.0f, 1.0f };
-    transform.Scale = { 2.0f, 2.0f };
+    transform.Scale = { 2.0f, 2.0f, 1.0f };
 
     const SpriteQuad quad = QuadOf(MakeAssetSprite(glm::vec2(0.5f)), transform);
     CheckNear(quad.Center, { 3.0f, 4.0f, 1.0f });
@@ -67,7 +67,7 @@ TEST_CASE("A bottom pivot lifts the quad by half its height", "[assets][sprites]
 TEST_CASE("The pivot offset turns with the entity", "[assets][sprites]")
 {
     TransformComponent transform;
-    transform.Rotation = glm::half_pi<f32>();
+    transform.SetRotation2D(glm::half_pi<f32>());
 
     const SpriteQuad quad = QuadOf(MakeAssetSprite({ 0.5f, 0.0f }), transform);
     CheckNear(quad.Center, { -0.5f, 0.0f, 0.0f });
@@ -76,7 +76,7 @@ TEST_CASE("The pivot offset turns with the entity", "[assets][sprites]")
 TEST_CASE("A sprite renderer without a sprite draws one unit times its scale", "[assets][sprites]")
 {
     TransformComponent transform;
-    transform.Scale = { 3.0f, 2.0f };
+    transform.Scale = { 3.0f, 2.0f, 1.0f };
 
     CHECK(QuadOf(nullptr, transform).Size == glm::vec2(3.0f, 2.0f));
 }

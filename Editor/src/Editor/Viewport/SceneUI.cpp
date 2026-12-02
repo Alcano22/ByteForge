@@ -59,7 +59,8 @@ namespace ByteForge
 
             const glm::vec2 halfExtent{ settings.OrthographicSize * aspect, settings.OrthographicSize };
 
-            const glm::vec2 right{ std::cos(transform.Rotation), std::sin(transform.Rotation) };
+            const f32 angle = transform.GetRotation2D();
+            const glm::vec2 right{ std::cos(angle), std::sin(angle) };
             const glm::vec2 up{ -right.y, right.x };
             const glm::vec2 worldPerPixel = halfExtent * 2.0f / screen;
 

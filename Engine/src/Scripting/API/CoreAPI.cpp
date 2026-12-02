@@ -193,26 +193,26 @@ namespace ByteForge
 
         f32 TransformGetRotation(const ScriptCallContext& context, const EntityRef entity)
         {
-            return GetWorld(context, entity).Rotation;
+            return GetWorld(context, entity).GetRotation2D();
         }
 
         void TransformSetRotation(const ScriptCallContext& context, const EntityRef entity, const f32 rotation)
         {
             TransformComponent world = GetWorld(context, entity);
-            world.Rotation = rotation;
+            world.SetRotation2D(rotation);
             SetWorld(context, entity, world);
             TeleportBodyToTransform(context, entity);
         }
 
         glm::vec2 TransformGetScale(const ScriptCallContext& context, const EntityRef entity)
         {
-            return GetWorld(context, entity).Scale;
+            return GetWorld(context, entity).GetScale2D();
         }
 
         void TransformSetScale(const ScriptCallContext& context, const EntityRef entity, const glm::vec2& scale)
         {
             TransformComponent world = GetWorld(context, entity);
-            world.Scale = scale;
+            world.Scale = glm::vec3(scale, world.Scale.z);
             SetWorld(context, entity, world);
         }
 
@@ -230,23 +230,24 @@ namespace ByteForge
 
         f32 TransformGetLocalRotation(const ScriptCallContext& context, const EntityRef entity)
         {
-            return context.Require<TransformComponent>(entity).Rotation;
+            return context.Require<TransformComponent>(entity).GetRotation2D();
         }
 
         void TransformSetLocalRotation(const ScriptCallContext& context, const EntityRef entity, const f32 rotation)
         {
-            context.Require<TransformComponent>(entity).Rotation = rotation;
+            context.Require<TransformComponent>(entity).SetRotation2D(rotation);
             TeleportBodyToTransform(context, entity);
         }
 
         glm::vec2 TransformGetLocalScale(const ScriptCallContext& context, const EntityRef entity)
         {
-            return context.Require<TransformComponent>(entity).Scale;
+            return context.Require<TransformComponent>(entity).GetScale2D();
         }
 
         void TransformSetLocalScale(const ScriptCallContext& context, const EntityRef entity, const glm::vec2& scale)
         {
-            context.Require<TransformComponent>(entity).Scale = scale;
+            auto& transform = context.Require<TransformComponent>(entity);
+            transform.Scale = glm::vec3(scale, transform.Scale.z);
         }
 
         bool SpriteRendererExists(const ScriptCallContext& context, const EntityRef entity)

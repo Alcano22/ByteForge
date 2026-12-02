@@ -138,18 +138,19 @@ namespace ByteForge
         if (rigidbody.m_RuntimeBodyId != 0) return;
 
         const TransformComponent transform = entity.GetWorldTransform();
+        const glm::vec2 scale = transform.GetScale2D();
 
         b2BodyDef bodyDef = b2DefaultBodyDef();
         bodyDef.type = ToBox2DBodyType(rigidbody.Type);
         bodyDef.position = { transform.Position.x, transform.Position.y };
-        bodyDef.rotation = b2MakeRot(transform.Rotation);
+        bodyDef.rotation = b2MakeRot(transform.GetRotation2D());
         bodyDef.fixedRotation = rigidbody.FixedRotation;
         bodyDef.gravityScale = rigidbody.GravityScale;
         bodyDef.userData = PackEntity(entity.m_Handle);
 
         const b2BodyId body = b2CreateBody(m_World, &bodyDef);
         rigidbody.m_RuntimeBodyId = b2StoreBodyId(body);
-        rigidbody.m_RuntimeScale = transform.Scale;
+        rigidbody.m_RuntimeScale = scale;
 
         if (entity.HasComponent<BoxCollider2DComponent>())
         {
@@ -157,7 +158,7 @@ namespace ByteForge
             const b2ShapeDef shapeDef = MakeShapeDef(collider.Density, collider.IsSensor,
                                                      ResolveMaterial(collider.Material, rigidbody), rigidbody);
 
-            const b2Polygon box = MakeBox(GetColliderGeometry(collider, transform.Scale));
+            const b2Polygon box = MakeBox(GetColliderGeometry(collider, scale));
             b2CreatePolygonShape(body, &shapeDef, &box);
         }
 
@@ -167,7 +168,7 @@ namespace ByteForge
             const b2ShapeDef shapeDef = MakeShapeDef(collider.Density, collider.IsSensor,
                                                      ResolveMaterial(collider.Material, rigidbody), rigidbody);
 
-            const b2Circle circle = MakeCircle(GetColliderGeometry(collider, transform.Scale));
+            const b2Circle circle = MakeCircle(GetColliderGeometry(collider, scale));
             b2CreateCircleShape(body, &shapeDef, &circle);
         }
 
@@ -178,7 +179,7 @@ namespace ByteForge
                 const b2ShapeDef shapeDef = MakeShapeDef(collider->Density, collider->IsSensor,
                                                          ResolveMaterial(collider->Material, rigidbody), rigidbody);
 
-                for (const BoxColliderGeometry& geometry : GetTilemapColliderBoxes(*tilemap, transform.Scale))
+                for (const BoxColliderGeometry& geometry : GetTilemapColliderBoxes(*tilemap, scale))
                 {
                     const b2Polygon box = MakeBox(geometry);
                     b2CreatePolygonShape(body, &shapeDef, &box);
@@ -264,7 +265,7 @@ namespace ByteForge
         {
             if (rigidbody.m_RuntimeBodyId == 0) return;
 
-            const glm::vec2 scale = entity.GetWorldTransform().Scale;
+            const glm::vec2 scale = entity.GetWorldTransform().GetScale2D();
             if (scale == rigidbody.m_RuntimeScale) return;
 
             rigidbody.m_RuntimeScale = scale;
@@ -345,7 +346,7 @@ namespace ByteForge
             TransformComponent world = entity.GetWorldTransform();
             world.Position.x = position.x;
             world.Position.y = position.y;
-            world.Rotation = b2Rot_GetAngle(b2Body_GetRotation(body));
+            world.SetRotation2D(b2Rot_GetAngle(b2Body_GetRotation(body)));
             scene.SetWorldTransform(entity, world);
         }
     }

@@ -13,12 +13,13 @@ namespace ByteForge
 
     SpriteQuad SpriteRendererComponent::GetWorldQuad(const TransformComponent& world) const
     {
-        const glm::vec2 size = (Sprite ? Sprite->GetWorldSize() : glm::vec2(1.0f)) * world.Scale;
+        const glm::vec2 size = (Sprite ? Sprite->GetWorldSize() : glm::vec2(1.0f)) * world.GetScale2D();
         const glm::vec2 pivot = Sprite ? Sprite->GetPivot() : glm::vec2(0.5f);
 
         const glm::vec2 offset = (glm::vec2(0.5f) - pivot) * size;
-        const f32 cosine = std::cos(world.Rotation);
-        const f32 sine = std::sin(world.Rotation);
+        const f32 angle = world.GetRotation2D();
+        const f32 cosine = std::cos(angle);
+        const f32 sine = std::sin(angle);
 
         return {
             .Center = world.Position + glm::vec3(cosine * offset.x - sine * offset.y,

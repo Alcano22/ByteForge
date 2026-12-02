@@ -105,20 +105,23 @@ namespace ByteForge
 
         glm::vec2 LocalToWorld(const TransformComponent& world, const glm::vec2 local)
         {
-            const glm::vec2 scaled = local * world.Scale;
-            const f32 cosine = std::cos(world.Rotation);
-            const f32 sine = std::sin(world.Rotation);
+            const glm::vec2 scaled = local * world.GetScale2D();
+            const f32 angle = world.GetRotation2D();
+            const f32 cosine = std::cos(angle);
+            const f32 sine = std::sin(angle);
             return glm::vec2(world.Position) + glm::vec2(cosine * scaled.x - sine * scaled.y,
                                                          sine * scaled.x + cosine * scaled.y);
         }
 
         glm::vec2 WorldToLocal(const TransformComponent& world, const glm::vec2 point)
         {
+            const glm::vec2 scale = world.GetScale2D();
             const glm::vec2 offset = point - glm::vec2(world.Position);
-            const f32 cosine = std::cos(world.Rotation);
-            const f32 sine = std::sin(world.Rotation);
+            const f32 angle = world.GetRotation2D();
+            const f32 cosine = std::cos(angle);
+            const f32 sine = std::sin(angle);
             const glm::vec2 unrotated{ cosine * offset.x + sine * offset.y, -sine * offset.x + cosine * offset.y };
-            return { SafeDivide(unrotated.x, world.Scale.x), SafeDivide(unrotated.y, world.Scale.y) };
+            return { SafeDivide(unrotated.x, scale.x), SafeDivide(unrotated.y, scale.y) };
         }
 
         template<typename F>
@@ -363,7 +366,7 @@ namespace ByteForge
         }
 
         const TransformComponent transform = selected.GetWorldTransform();
-        const glm::vec2 extent = glm::abs(transform.Scale);
+        const glm::vec2 extent = glm::abs(transform.GetScale2D());
         m_Camera.Focus(glm::vec2(transform.Position), std::max({ extent.x, extent.y, 1.0f }) * FocusPadding);
     }
 

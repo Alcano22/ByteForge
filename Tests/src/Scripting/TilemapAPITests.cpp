@@ -117,8 +117,8 @@ TEST_CASE_METHOD(TilemapAPIFixture, "World points map to cells through the entit
 {
     auto& transform = m_Entity.GetComponent<TransformComponent>();
     transform.Position = { 10.0f, 0.0f, 0.0f };
-    transform.Rotation = glm::half_pi<f32>();
-    transform.Scale = { 2.0f, 2.0f };
+    transform.SetRotation2D(glm::half_pi<f32>());
+    transform.Scale = { 2.0f, 2.0f, 1.0f };
 
     CHECK(CallAs<glm::vec2>("Tilemap.WorldToCell", { Map(), glm::vec2(9.0f, 3.0f) }) == glm::vec2(1.0f, 0.0f));
 

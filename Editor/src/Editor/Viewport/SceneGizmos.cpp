@@ -69,11 +69,12 @@ namespace ByteForge::SceneGizmos
         BodyFrame GetBodyFrame(const Entity entity)
         {
             const TransformComponent world = entity.GetWorldTransform();
+            const f32 angle = world.GetRotation2D();
             return {
                 .Position = glm::vec2(world.Position),
-                .Scale    = world.Scale,
-                .Cos      = std::cos(world.Rotation),
-                .Sin      = std::sin(world.Rotation)
+                .Scale    = world.GetScale2D(),
+                .Cos      = std::cos(angle),
+                .Sin      = std::sin(angle)
             };
         }
 
@@ -306,7 +307,7 @@ namespace ByteForge::SceneGizmos
     void DrawSelection(LineRenderer& lines, const Entity entity)
     {
         const TransformComponent transform = entity.GetWorldTransform();
-        lines.DrawRect(transform.Position, glm::abs(transform.Scale), transform.Rotation,
+        lines.DrawRect(transform.Position, glm::abs(transform.GetScale2D()), transform.GetRotation2D(),
                        EditorColors::GetVec4(EditorColor::Selection));
     }
 }

@@ -11,6 +11,7 @@ add_executable(ByteForgeTests
         src/Core/DotNetLocatorTests.cpp
         src/Core/StringUtilsTests.cpp
         src/Scene/UUIDTests.cpp
+        src/Scene/TransformTests.cpp
         src/Scene/SceneTests.cpp
         src/Scene/SpriteRendererTests.cpp
         src/Scene/Light2DTests.cpp

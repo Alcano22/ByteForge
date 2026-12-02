@@ -13,7 +13,7 @@ namespace ByteForge
                                                             const f32 aspectRatio)
     {
         OrthographicCamera camera(settings.OrthographicSize, aspectRatio, settings.Near, settings.Far);
-        camera.SetOrientation(glm::angleAxis(transform.Rotation, glm::vec3(0.0f, 0.0f, 1.0f)));
+        camera.SetOrientation(transform.Rotation);
         camera.SetPosition(transform.Position);
         return camera;
     }
