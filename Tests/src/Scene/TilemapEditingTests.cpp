@@ -73,7 +73,8 @@ TEST_CASE("A rectangle fills from its lower left corner whatever the drag direct
     CHECK(tilemap.GetTileCount() == 24);
     CHECK(tilemap.GetTile({ -2, -1 }) == Grass);
     CHECK(tilemap.GetTile({ -1, 0 }) == Sand);
-    CHECK(tilemap.GetTile({ 3, 2 }) == Stone);
+    CHECK(tilemap.GetTile({ 3, 2 }) == Sand);
+    CHECK(tilemap.GetTile({ 3, -1 }) == Stone);
 }
 
 TEST_CASE("An eraser rectangle clears every cell in it", "[scene][tilemap]")
