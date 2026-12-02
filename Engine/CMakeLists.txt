@@ -185,6 +185,7 @@ add_library(Engine SHARED
         src/Scripting/API/TimeAPI.cpp
         src/Scripting/API/RandomAPI.cpp
         src/Scripting/API/StringAPI.cpp
+        src/Scripting/API/TilemapAPI.cpp
         src/Scripting/CSharp/DotNetHost.cpp
         src/Scripting/CSharp/CSharpScriptBackend.cpp
         src/Scripting/CSharp/ScriptGlue.cpp

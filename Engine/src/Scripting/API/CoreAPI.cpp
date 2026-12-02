@@ -1,4 +1,5 @@
 #include "Scripting/API/CoreAPI.h"
+#include "Scripting/API/TilemapAPI.h"
 
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Prefab.h"
@@ -577,5 +578,7 @@ namespace ByteForge
         api.Register<&InputGetMouseWorldPosition>("Input.GetMouseWorldPosition", "Get Mouse World Position", Pure);
         api.Register<&InputGetMouseDelta>("Input.GetMouseDelta", "Get Mouse Delta", Pure);
         api.Register<&InputGetScrollDelta>("Input.GetScrollDelta", "Get Scroll Delta", Pure);
+
+        RegisterTilemapAPI(api);
     }
 }

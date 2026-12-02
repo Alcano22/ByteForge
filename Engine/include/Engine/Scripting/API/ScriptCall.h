@@ -36,6 +36,7 @@ namespace ByteForge
     using AudioClipHandle = AssetHandle<AssetType::AudioClip>;
     using PrefabHandle    = AssetHandle<AssetType::Prefab>;
     using SceneHandle     = AssetHandle<AssetType::Scene>;
+    using TilesetHandle   = AssetHandle<AssetType::Tileset>;
 
     struct BYTEFORGE_API ScriptCallContext
     {

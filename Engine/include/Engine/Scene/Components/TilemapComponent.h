@@ -2,6 +2,7 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Scene/UUID.h"
+#include "Engine/Scene/Components/TransformComponent.h"
 #include "Engine/Assets/MaterialAsset.h"
 
 #include <glm/glm.hpp>
@@ -72,6 +73,9 @@ namespace ByteForge
 
         [[nodiscard]] BYTEFORGE_API glm::ivec2 LocalToCell(glm::vec2 local) const;
         [[nodiscard]] BYTEFORGE_API glm::vec2 GetCellCenter(glm::ivec2 cell) const;
+
+        [[nodiscard]] BYTEFORGE_API glm::ivec2 WorldToCell(const TransformComponent& world, glm::vec2 point) const;
+        [[nodiscard]] BYTEFORGE_API glm::vec2 CellToWorld(const TransformComponent& world, glm::ivec2 cell) const;
 
         [[nodiscard]] const ChunkMap& GetChunks() const { return m_Chunks; }
         [[nodiscard]] std::span<const TileRef> GetPalette() const { return m_Palette; }

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <limits>
 #include <tuple>
 
@@ -21,6 +22,11 @@ namespace ByteForge
             glm::ivec2 Chunk{ 0 };
             usize Index = 0;
         };
+
+        f32 SafeDivide(const f32 value, const f32 divisor)
+        {
+            return std::abs(divisor) < 1e-6f ? 0.0f : value / divisor;
+        }
 
         i32 FloorDiv(const i32 value, const i32 divisor)
         {
@@ -136,6 +142,26 @@ namespace ByteForge
     glm::vec2 TilemapComponent::GetCellCenter(const glm::ivec2 cell) const
     {
         return (glm::vec2(cell) + 0.5f) * CellSize;
+    }
+
+    glm::ivec2 TilemapComponent::WorldToCell(const TransformComponent& world, const glm::vec2 point) const
+    {
+        const glm::vec2 offset = point - glm::vec2(world.Position);
+        const f32 cosine = std::cos(world.Rotation);
+        const f32 sine = std::sin(world.Rotation);
+
+        const glm::vec2 unrotated{ cosine * offset.x + sine * offset.y, -sine * offset.x + cosine * offset.y };
+        return LocalToCell({ SafeDivide(unrotated.x, world.Scale.x), SafeDivide(unrotated.y, world.Scale.y) });
+    }
+
+    glm::vec2 TilemapComponent::CellToWorld(const TransformComponent& world, const glm::ivec2 cell) const
+    {
+        const glm::vec2 local = GetCellCenter(cell) * world.Scale;
+        const f32 cosine = std::cos(world.Rotation);
+        const f32 sine = std::sin(world.Rotation);
+
+        return glm::vec2(world.Position)
+             + glm::vec2(cosine * local.x - sine * local.y, sine * local.x + cosine * local.y);
     }
 
     u16 TilemapComponent::FindOrAddPaletteEntry(const TileRef& tile)

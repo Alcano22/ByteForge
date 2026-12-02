@@ -36,6 +36,22 @@ internal static unsafe class ScriptAPI
     private static uint s_SpriteRendererGetSortingLayer;
     private static uint s_SpriteRendererSetSortingLayer;
 
+    private static uint s_TilemapExists;
+    private static uint s_TilemapGetTileCount;
+    private static uint s_TilemapHasTile;
+    private static uint s_TilemapGetTileset;
+    private static uint s_TilemapGetTile;
+    private static uint s_TilemapSetTile;
+    private static uint s_TilemapEraseTile;
+    private static uint s_TilemapFillRect;
+    private static uint s_TilemapEraseRect;
+    private static uint s_TilemapFloodFill;
+    private static uint s_TilemapClear;
+    private static uint s_TilemapWorldToCell;
+    private static uint s_TilemapCellToWorld;
+    private static uint s_TilesetGetTileCount;
+    private static uint s_TilesetGetTileId;
+
     private static uint s_TextExists;
     private static uint s_TextGetValue;
     private static uint s_TextSetValue;
@@ -132,125 +148,141 @@ internal static unsafe class ScriptAPI
     {
         bool complete = true;
 
-        s_EntityIsValid                   = Resolve("Entity.IsValid",                   "(Entity)->Bool",                       ref complete);
-        s_EntityGetName                   = Resolve("Entity.GetName",                   "(Entity)->String",                     ref complete);
-        s_EntityCreate                    = Resolve("Entity.Create",                    "(String)->Entity",                     ref complete);
-        s_EntityInstantiate               = Resolve("Entity.Instantiate",               "(Entity)->Entity",                     ref complete);
-        s_EntityFindByName                = Resolve("Entity.FindByName",                "(String)->Entity",                     ref complete);
-        s_EntityDestroy                   = Resolve("Entity.Destroy",                   "(Entity)->Void",                       ref complete);
-        s_EntityGetParent                 = Resolve("Entity.GetParent",                 "(Entity)->Entity",                     ref complete);
-        s_EntitySetParent                 = Resolve("Entity.SetParent",                 "(Entity,Entity,Bool)->Void",           ref complete);
-        s_EntityGetChildCount             = Resolve("Entity.GetChildCount",             "(Entity)->Int",                        ref complete);
-        s_EntityGetChild                  = Resolve("Entity.GetChild",                  "(Entity,Int)->Entity",                 ref complete);
+        s_EntityIsValid                   = Resolve("Entity.IsValid",                   "(Entity)->Bool",                                   ref complete);
+        s_EntityGetName                   = Resolve("Entity.GetName",                   "(Entity)->String",                                 ref complete);
+        s_EntityCreate                    = Resolve("Entity.Create",                    "(String)->Entity",                                 ref complete);
+        s_EntityInstantiate               = Resolve("Entity.Instantiate",               "(Entity)->Entity",                                 ref complete);
+        s_EntityFindByName                = Resolve("Entity.FindByName",                "(String)->Entity",                                 ref complete);
+        s_EntityDestroy                   = Resolve("Entity.Destroy",                   "(Entity)->Void",                                   ref complete);
+        s_EntityGetParent                 = Resolve("Entity.GetParent",                 "(Entity)->Entity",                                 ref complete);
+        s_EntitySetParent                 = Resolve("Entity.SetParent",                 "(Entity,Entity,Bool)->Void",                       ref complete);
+        s_EntityGetChildCount             = Resolve("Entity.GetChildCount",             "(Entity)->Int",                                    ref complete);
+        s_EntityGetChild                  = Resolve("Entity.GetChild",                  "(Entity,Int)->Entity",                             ref complete);
 
-        s_TransformGetPosition            = Resolve("Transform.GetPosition",            "(Entity)->Vector3",                    ref complete);
-        s_TransformSetPosition            = Resolve("Transform.SetPosition",            "(Entity,Vector3)->Void",               ref complete);
-        s_TransformGetRotation            = Resolve("Transform.GetRotation",            "(Entity)->Float",                      ref complete);
-        s_TransformSetRotation            = Resolve("Transform.SetRotation",            "(Entity,Float)->Void",                 ref complete);
-        s_TransformGetScale               = Resolve("Transform.GetScale",               "(Entity)->Vector2",                    ref complete);
-        s_TransformSetScale               = Resolve("Transform.SetScale",               "(Entity,Vector2)->Void",               ref complete);
-        s_TransformGetLocalPosition       = Resolve("Transform.GetLocalPosition",       "(Entity)->Vector3",                    ref complete);
-        s_TransformSetLocalPosition       = Resolve("Transform.SetLocalPosition",       "(Entity,Vector3)->Void",               ref complete);
-        s_TransformGetLocalRotation       = Resolve("Transform.GetLocalRotation",       "(Entity)->Float",                      ref complete);
-        s_TransformSetLocalRotation       = Resolve("Transform.SetLocalRotation",       "(Entity,Float)->Void",                 ref complete);
-        s_TransformGetLocalScale          = Resolve("Transform.GetLocalScale",          "(Entity)->Vector2",                    ref complete);
-        s_TransformSetLocalScale          = Resolve("Transform.SetLocalScale",          "(Entity,Vector2)->Void",               ref complete);
+        s_TransformGetPosition            = Resolve("Transform.GetPosition",            "(Entity)->Vector3",                                ref complete);
+        s_TransformSetPosition            = Resolve("Transform.SetPosition",            "(Entity,Vector3)->Void",                           ref complete);
+        s_TransformGetRotation            = Resolve("Transform.GetRotation",            "(Entity)->Float",                                  ref complete);
+        s_TransformSetRotation            = Resolve("Transform.SetRotation",            "(Entity,Float)->Void",                             ref complete);
+        s_TransformGetScale               = Resolve("Transform.GetScale",               "(Entity)->Vector2",                                ref complete);
+        s_TransformSetScale               = Resolve("Transform.SetScale",               "(Entity,Vector2)->Void",                           ref complete);
+        s_TransformGetLocalPosition       = Resolve("Transform.GetLocalPosition",       "(Entity)->Vector3",                                ref complete);
+        s_TransformSetLocalPosition       = Resolve("Transform.SetLocalPosition",       "(Entity,Vector3)->Void",                           ref complete);
+        s_TransformGetLocalRotation       = Resolve("Transform.GetLocalRotation",       "(Entity)->Float",                                  ref complete);
+        s_TransformSetLocalRotation       = Resolve("Transform.SetLocalRotation",       "(Entity,Float)->Void",                             ref complete);
+        s_TransformGetLocalScale          = Resolve("Transform.GetLocalScale",          "(Entity)->Vector2",                                ref complete);
+        s_TransformSetLocalScale          = Resolve("Transform.SetLocalScale",          "(Entity,Vector2)->Void",                           ref complete);
 
-        s_SpriteRendererExists            = Resolve("SpriteRenderer.Exists",            "(Entity)->Bool",                       ref complete);
-        s_SpriteRendererGetSortingLayer   = Resolve("SpriteRenderer.GetSortingLayer",   "(Entity)->Int",                        ref complete);
-        s_SpriteRendererSetSortingLayer   = Resolve("SpriteRenderer.SetSortingLayer",   "(Entity,Int)->Void",                   ref complete);
+        s_SpriteRendererExists            = Resolve("SpriteRenderer.Exists",            "(Entity)->Bool",                                   ref complete);
+        s_SpriteRendererGetSortingLayer   = Resolve("SpriteRenderer.GetSortingLayer",   "(Entity)->Int",                                    ref complete);
+        s_SpriteRendererSetSortingLayer   = Resolve("SpriteRenderer.SetSortingLayer",   "(Entity,Int)->Void",                               ref complete);
 
-        s_TextExists                      = Resolve("Text.Exists",                      "(Entity)->Bool",                       ref complete);
-        s_TextGetValue                    = Resolve("Text.GetValue",                    "(Entity)->String",                     ref complete);
-        s_TextSetValue                    = Resolve("Text.SetValue",                    "(Entity,String)->Void",                ref complete);
-        s_TextGetColor                    = Resolve("Text.GetColor",                    "(Entity)->Vector4",                    ref complete);
-        s_TextSetColor                    = Resolve("Text.SetColor",                    "(Entity,Vector4)->Void",               ref complete);
-        s_TextGetFontSize                 = Resolve("Text.GetFontSize",                 "(Entity)->Float",                      ref complete);
-        s_TextSetFontSize                 = Resolve("Text.SetFontSize",                 "(Entity,Float)->Void",                 ref complete);
+        s_TilemapExists                   = Resolve("Tilemap.Exists",                   "(Entity)->Bool",                                   ref complete);
+        s_TilemapGetTileCount             = Resolve("Tilemap.GetTileCount",             "(Entity)->Int",                                    ref complete);
+        s_TilemapHasTile                  = Resolve("Tilemap.HasTile",                  "(Entity,Int,Int)->Bool",                           ref complete);
+        s_TilemapGetTileset               = Resolve("Tilemap.GetTileset",               "(Entity,Int,Int)->Asset:Tileset",                  ref complete);
+        s_TilemapGetTile                  = Resolve("Tilemap.GetTile",                  "(Entity,Int,Int)->Int",                            ref complete);
+        s_TilemapSetTile                  = Resolve("Tilemap.SetTile",                  "(Entity,Int,Int,Asset:Tileset,Int)->Void",         ref complete);
+        s_TilemapEraseTile                = Resolve("Tilemap.EraseTile",                "(Entity,Int,Int)->Void",                           ref complete);
+        s_TilemapFillRect                 = Resolve("Tilemap.FillRect",                 "(Entity,Int,Int,Int,Int,Asset:Tileset,Int)->Void", ref complete);
+        s_TilemapEraseRect                = Resolve("Tilemap.EraseRect",                "(Entity,Int,Int,Int,Int)->Void",                   ref complete);
+        s_TilemapFloodFill                = Resolve("Tilemap.FloodFill",                "(Entity,Int,Int,Asset:Tileset,Int)->Bool",         ref complete);
+        s_TilemapClear                    = Resolve("Tilemap.Clear",                    "(Entity)->Void",                                   ref complete);
+        s_TilemapWorldToCell              = Resolve("Tilemap.WorldToCell",              "(Entity,Vector2)->Vector2",                        ref complete);
+        s_TilemapCellToWorld              = Resolve("Tilemap.CellToWorld",              "(Entity,Int,Int)->Vector2",                        ref complete);
+        s_TilesetGetTileCount             = Resolve("Tileset.GetTileCount",             "(Asset:Tileset)->Int",                             ref complete);
+        s_TilesetGetTileId                = Resolve("Tileset.GetTileId",                "(Asset:Tileset,Int)->Int",                         ref complete);
 
-        s_Rigidbody2DExists               = Resolve("Rigidbody2D.Exists",               "(Entity)->Bool",                       ref complete);
-        s_Rigidbody2DGetLinearVelocity    = Resolve("Rigidbody2D.GetLinearVelocity",    "(Entity)->Vector2",                    ref complete);
-        s_Rigidbody2DSetLinearVelocity    = Resolve("Rigidbody2D.SetLinearVelocity",    "(Entity,Vector2)->Void",               ref complete);
-        s_Rigidbody2DApplyForce           = Resolve("Rigidbody2D.ApplyForce",           "(Entity,Vector2)->Void",               ref complete);
-        s_Rigidbody2DApplyImpulse         = Resolve("Rigidbody2D.ApplyImpulse",         "(Entity,Vector2)->Void",               ref complete);
+        s_TextExists                      = Resolve("Text.Exists",                      "(Entity)->Bool",                                   ref complete);
+        s_TextGetValue                    = Resolve("Text.GetValue",                    "(Entity)->String",                                 ref complete);
+        s_TextSetValue                    = Resolve("Text.SetValue",                    "(Entity,String)->Void",                            ref complete);
+        s_TextGetColor                    = Resolve("Text.GetColor",                    "(Entity)->Vector4",                                ref complete);
+        s_TextSetColor                    = Resolve("Text.SetColor",                    "(Entity,Vector4)->Void",                           ref complete);
+        s_TextGetFontSize                 = Resolve("Text.GetFontSize",                 "(Entity)->Float",                                  ref complete);
+        s_TextSetFontSize                 = Resolve("Text.SetFontSize",                 "(Entity,Float)->Void",                             ref complete);
 
-        s_PhysicsRaycast                  = Resolve("Physics.Raycast",                  "(Vector2,Vector2,Float,Int)->Entity",  ref complete);
-        s_PhysicsRaycastPoint             = Resolve("Physics.RaycastPoint",             "(Vector2,Vector2,Float,Int)->Vector2", ref complete);
-        s_PhysicsRaycastNormal            = Resolve("Physics.RaycastNormal",            "(Vector2,Vector2,Float,Int)->Vector2", ref complete);
-        s_PhysicsRaycastDistance          = Resolve("Physics.RaycastDistance",          "(Vector2,Vector2,Float,Int)->Float",   ref complete);
+        s_Rigidbody2DExists               = Resolve("Rigidbody2D.Exists",               "(Entity)->Bool",                                   ref complete);
+        s_Rigidbody2DGetLinearVelocity    = Resolve("Rigidbody2D.GetLinearVelocity",    "(Entity)->Vector2",                                ref complete);
+        s_Rigidbody2DSetLinearVelocity    = Resolve("Rigidbody2D.SetLinearVelocity",    "(Entity,Vector2)->Void",                           ref complete);
+        s_Rigidbody2DApplyForce           = Resolve("Rigidbody2D.ApplyForce",           "(Entity,Vector2)->Void",                           ref complete);
+        s_Rigidbody2DApplyImpulse         = Resolve("Rigidbody2D.ApplyImpulse",         "(Entity,Vector2)->Void",                           ref complete);
 
-        s_AudioSourceExists               = Resolve("AudioSource.Exists",               "(Entity)->Bool",                       ref complete);
-        s_AudioSourcePlay                 = Resolve("AudioSource.Play",                 "(Entity)->Void",                       ref complete);
-        s_AudioSourceStop                 = Resolve("AudioSource.Stop",                 "(Entity)->Void",                       ref complete);
-        s_AudioSourceIsPlaying            = Resolve("AudioSource.IsPlaying",            "(Entity)->Bool",                       ref complete);
-        s_AudioPlayOneShot                = Resolve("Audio.PlayOneShot",                "(Asset:AudioClip)->Void",              ref complete);
+        s_PhysicsRaycast                  = Resolve("Physics.Raycast",                  "(Vector2,Vector2,Float,Int)->Entity",              ref complete);
+        s_PhysicsRaycastPoint             = Resolve("Physics.RaycastPoint",             "(Vector2,Vector2,Float,Int)->Vector2",             ref complete);
+        s_PhysicsRaycastNormal            = Resolve("Physics.RaycastNormal",            "(Vector2,Vector2,Float,Int)->Vector2",             ref complete);
+        s_PhysicsRaycastDistance          = Resolve("Physics.RaycastDistance",          "(Vector2,Vector2,Float,Int)->Float",               ref complete);
 
-        s_AnimatorExists                  = Resolve("Animator.Exists",                  "(Entity)->Bool",                       ref complete);
-        s_AnimatorPlay                    = Resolve("Animator.Play",                    "(Entity,String,Bool)->Void",           ref complete);
-        s_AnimatorStop                    = Resolve("Animator.Stop",                    "(Entity)->Void",                       ref complete);
-        s_AnimatorIsPlaying               = Resolve("Animator.IsPlaying",               "(Entity)->Bool",                       ref complete);
-        s_AnimatorGetState                = Resolve("Animator.GetState",                "(Entity)->String",                     ref complete);
-        s_AnimatorGetNormalizedTime       = Resolve("Animator.GetNormalizedTime",       "(Entity)->Float",                      ref complete);
-        s_AnimatorGetSpeed                = Resolve("Animator.GetSpeed",                "(Entity)->Float",                      ref complete);
-        s_AnimatorSetSpeed                = Resolve("Animator.SetSpeed",                "(Entity,Float)->Void",                 ref complete);
+        s_AudioSourceExists               = Resolve("AudioSource.Exists",               "(Entity)->Bool",                                   ref complete);
+        s_AudioSourcePlay                 = Resolve("AudioSource.Play",                 "(Entity)->Void",                                   ref complete);
+        s_AudioSourceStop                 = Resolve("AudioSource.Stop",                 "(Entity)->Void",                                   ref complete);
+        s_AudioSourceIsPlaying            = Resolve("AudioSource.IsPlaying",            "(Entity)->Bool",                                   ref complete);
+        s_AudioPlayOneShot                = Resolve("Audio.PlayOneShot",                "(Asset:AudioClip)->Void",                          ref complete);
 
-        s_PrefabInstantiate               = Resolve("Prefab.Instantiate",               "(Asset:Prefab)->Entity",               ref complete);
-        s_PrefabInstantiateAt             = Resolve("Prefab.InstantiateAt",             "(Asset:Prefab,Vector2)->Entity",       ref complete);
-        s_PrefabInstantiateAsChild        = Resolve("Prefab.InstantiateAsChild",        "(Asset:Prefab,Entity)->Entity",        ref complete);
+        s_AnimatorExists                  = Resolve("Animator.Exists",                  "(Entity)->Bool",                                   ref complete);
+        s_AnimatorPlay                    = Resolve("Animator.Play",                    "(Entity,String,Bool)->Void",                       ref complete);
+        s_AnimatorStop                    = Resolve("Animator.Stop",                    "(Entity)->Void",                                   ref complete);
+        s_AnimatorIsPlaying               = Resolve("Animator.IsPlaying",               "(Entity)->Bool",                                   ref complete);
+        s_AnimatorGetState                = Resolve("Animator.GetState",                "(Entity)->String",                                 ref complete);
+        s_AnimatorGetNormalizedTime       = Resolve("Animator.GetNormalizedTime",       "(Entity)->Float",                                  ref complete);
+        s_AnimatorGetSpeed                = Resolve("Animator.GetSpeed",                "(Entity)->Float",                                  ref complete);
+        s_AnimatorSetSpeed                = Resolve("Animator.SetSpeed",                "(Entity,Float)->Void",                             ref complete);
 
-        s_SceneLoad                       = Resolve("Scene.Load",                       "(Asset:Scene)->Void",                  ref complete);
-        s_SceneLoadByName                 = Resolve("Scene.LoadByName",                 "(String)->Void",                       ref complete);
+        s_PrefabInstantiate               = Resolve("Prefab.Instantiate",               "(Asset:Prefab)->Entity",                           ref complete);
+        s_PrefabInstantiateAt             = Resolve("Prefab.InstantiateAt",             "(Asset:Prefab,Vector2)->Entity",                   ref complete);
+        s_PrefabInstantiateAsChild        = Resolve("Prefab.InstantiateAsChild",        "(Asset:Prefab,Entity)->Entity",                    ref complete);
 
-        s_InputIsKeyDown                  = Resolve("Input.IsKeyDown",                  "(Int)->Bool",                          ref complete);
-        s_InputIsKeyPressed               = Resolve("Input.IsKeyPressed",               "(Int)->Bool",                          ref complete);
-        s_InputIsKeyReleased              = Resolve("Input.IsKeyReleased",              "(Int)->Bool",                          ref complete);
-        s_InputIsMouseButtonDown          = Resolve("Input.IsMouseButtonDown",          "(Int)->Bool",                          ref complete);
-        s_InputIsMouseButtonPressed       = Resolve("Input.IsMouseButtonPressed",       "(Int)->Bool",                          ref complete);
-        s_InputIsMouseButtonReleased      = Resolve("Input.IsMouseButtonReleased",      "(Int)->Bool",                          ref complete);
-        s_InputGetMousePosition           = Resolve("Input.GetMousePosition",           "()->Vector2",                          ref complete);
-        s_InputGetMouseWorldPosition      = Resolve("Input.GetMouseWorldPosition",      "()->Vector2",                          ref complete);
-        s_InputGetMouseDelta              = Resolve("Input.GetMouseDelta",              "()->Vector2",                          ref complete);
-        s_InputGetScrollDelta             = Resolve("Input.GetScrollDelta",             "()->Vector2",                          ref complete);
+        s_SceneLoad                       = Resolve("Scene.Load",                       "(Asset:Scene)->Void",                              ref complete);
+        s_SceneLoadByName                 = Resolve("Scene.LoadByName",                 "(String)->Void",                                   ref complete);
 
-        s_InputActionExists               = Resolve("InputAction.Exists",               "(String)->Bool",                       ref complete);
-        s_InputActionIsDown               = Resolve("InputAction.IsDown",               "(String)->Bool",                       ref complete);
-        s_InputActionWasPressed           = Resolve("InputAction.WasPressed",           "(String)->Bool",                       ref complete);
-        s_InputActionWasReleased          = Resolve("InputAction.WasReleased",          "(String)->Bool",                       ref complete);
-        s_InputActionReadValue            = Resolve("InputAction.ReadValue",            "(String)->Vector2",                    ref complete);
-        s_InputActionsEnableMap           = Resolve("InputActions.EnableMap",           "(String)->Void",                       ref complete);
-        s_InputActionsDisableMap          = Resolve("InputActions.DisableMap",          "(String)->Void",                       ref complete);
-        s_InputActionsIsMapEnabled        = Resolve("InputActions.IsMapEnabled",        "(String)->Bool",                       ref complete);
+        s_InputIsKeyDown                  = Resolve("Input.IsKeyDown",                  "(Int)->Bool",                                      ref complete);
+        s_InputIsKeyPressed               = Resolve("Input.IsKeyPressed",               "(Int)->Bool",                                      ref complete);
+        s_InputIsKeyReleased              = Resolve("Input.IsKeyReleased",              "(Int)->Bool",                                      ref complete);
+        s_InputIsMouseButtonDown          = Resolve("Input.IsMouseButtonDown",          "(Int)->Bool",                                      ref complete);
+        s_InputIsMouseButtonPressed       = Resolve("Input.IsMouseButtonPressed",       "(Int)->Bool",                                      ref complete);
+        s_InputIsMouseButtonReleased      = Resolve("Input.IsMouseButtonReleased",      "(Int)->Bool",                                      ref complete);
+        s_InputGetMousePosition           = Resolve("Input.GetMousePosition",           "()->Vector2",                                      ref complete);
+        s_InputGetMouseWorldPosition      = Resolve("Input.GetMouseWorldPosition",      "()->Vector2",                                      ref complete);
+        s_InputGetMouseDelta              = Resolve("Input.GetMouseDelta",              "()->Vector2",                                      ref complete);
+        s_InputGetScrollDelta             = Resolve("Input.GetScrollDelta",             "()->Vector2",                                      ref complete);
 
-        s_GamepadIsConnected              = Resolve("Gamepad.IsConnected",              "(Int)->Bool",                          ref complete);
-        s_GamepadGetName                  = Resolve("Gamepad.GetName",                  "(Int)->String",                        ref complete);
-        s_GamepadGetType                  = Resolve("Gamepad.GetType",                  "(Int)->Int",                           ref complete);
-        s_GamepadIsButtonDown             = Resolve("Gamepad.IsButtonDown",             "(Int,Int)->Bool",                      ref complete);
-        s_GamepadIsButtonPressed          = Resolve("Gamepad.IsButtonPressed",          "(Int,Int)->Bool",                      ref complete);
-        s_GamepadIsButtonReleased         = Resolve("Gamepad.IsButtonReleased",         "(Int,Int)->Bool",                      ref complete);
-        s_GamepadGetAxis                  = Resolve("Gamepad.GetAxis",                  "(Int,Int)->Float",                     ref complete);
-        s_GamepadIsTouchDown              = Resolve("Gamepad.IsTouchDown",              "(Int,Int)->Bool",                      ref complete);
-        s_GamepadIsTouchPressed           = Resolve("Gamepad.IsTouchPressed",           "(Int,Int)->Bool",                      ref complete);
-        s_GamepadIsTouchReleased          = Resolve("Gamepad.IsTouchReleased",          "(Int,Int)->Bool",                      ref complete);
-        s_GamepadGetTouchPosition         = Resolve("Gamepad.GetTouchPosition",         "(Int,Int)->Vector2",                   ref complete);
-        s_GamepadGetTouchDelta            = Resolve("Gamepad.GetTouchDelta",            "(Int,Int)->Vector2",                   ref complete);
-        s_GamepadGetTouchPressure         = Resolve("Gamepad.GetTouchPressure",         "(Int,Int)->Float",                     ref complete);
-        s_GamepadGetAngularVelocity       = Resolve("Gamepad.GetAngularVelocity",       "(Int)->Vector3",                       ref complete);
-        s_GamepadGetRotationDelta         = Resolve("Gamepad.GetRotationDelta",         "(Int)->Vector3",                       ref complete);
-        s_GamepadGetAcceleration          = Resolve("Gamepad.GetAcceleration",          "(Int)->Vector3",                       ref complete);
-        s_GamepadSupportsRumble           = Resolve("Gamepad.SupportsRumble",           "(Int)->Bool",                          ref complete);
-        s_GamepadSupportsTriggerRumble    = Resolve("Gamepad.SupportsTriggerRumble",    "(Int)->Bool",                          ref complete);
-        s_GamepadSupportsLed              = Resolve("Gamepad.SupportsLed",              "(Int)->Bool",                          ref complete);
-        s_GamepadSupportsAdaptiveTriggers = Resolve("Gamepad.SupportsAdaptiveTriggers", "(Int)->Bool",                          ref complete);
-        s_GamepadSupportsTouchpad         = Resolve("Gamepad.SupportsTouchpad",         "(Int)->Bool",                          ref complete);
-        s_GamepadSupportsGyro             = Resolve("Gamepad.SupportsGyro",             "(Int)->Bool",                          ref complete);
-        s_GamepadSupportsAccelerometer    = Resolve("Gamepad.SupportsAccelerometer",    "(Int)->Bool",                          ref complete);
-        s_GamepadRumble                   = Resolve("Gamepad.Rumble",                   "(Int,Float,Float,Float)->Bool",        ref complete);
-        s_GamepadRumbleTriggers           = Resolve("Gamepad.RumbleTriggers",           "(Int,Float,Float,Float)->Bool",        ref complete);
-        s_GamepadSetLed                   = Resolve("Gamepad.SetLed",                   "(Int,Vector3)->Bool",                  ref complete);
-        s_GamepadSetTriggerOff            = Resolve("Gamepad.SetTriggerOff",            "(Int,Int)->Bool",                      ref complete);
-        s_GamepadSetTriggerFeedback       = Resolve("Gamepad.SetTriggerFeedback",       "(Int,Int,Int,Int)->Bool",              ref complete);
-        s_GamepadSetTriggerWeapon         = Resolve("Gamepad.SetTriggerWeapon",         "(Int,Int,Int,Int,Int)->Bool",          ref complete);
-        s_GamepadSetTriggerVibration      = Resolve("Gamepad.SetTriggerVibration",      "(Int,Int,Int,Int,Int)->Bool",          ref complete);
+        s_InputActionExists               = Resolve("InputAction.Exists",               "(String)->Bool",                                   ref complete);
+        s_InputActionIsDown               = Resolve("InputAction.IsDown",               "(String)->Bool",                                   ref complete);
+        s_InputActionWasPressed           = Resolve("InputAction.WasPressed",           "(String)->Bool",                                   ref complete);
+        s_InputActionWasReleased          = Resolve("InputAction.WasReleased",          "(String)->Bool",                                   ref complete);
+        s_InputActionReadValue            = Resolve("InputAction.ReadValue",            "(String)->Vector2",                                ref complete);
+        s_InputActionsEnableMap           = Resolve("InputActions.EnableMap",           "(String)->Void",                                   ref complete);
+        s_InputActionsDisableMap          = Resolve("InputActions.DisableMap",          "(String)->Void",                                   ref complete);
+        s_InputActionsIsMapEnabled        = Resolve("InputActions.IsMapEnabled",        "(String)->Bool",                                   ref complete);
+
+        s_GamepadIsConnected              = Resolve("Gamepad.IsConnected",              "(Int)->Bool",                                      ref complete);
+        s_GamepadGetName                  = Resolve("Gamepad.GetName",                  "(Int)->String",                                    ref complete);
+        s_GamepadGetType                  = Resolve("Gamepad.GetType",                  "(Int)->Int",                                       ref complete);
+        s_GamepadIsButtonDown             = Resolve("Gamepad.IsButtonDown",             "(Int,Int)->Bool",                                  ref complete);
+        s_GamepadIsButtonPressed          = Resolve("Gamepad.IsButtonPressed",          "(Int,Int)->Bool",                                  ref complete);
+        s_GamepadIsButtonReleased         = Resolve("Gamepad.IsButtonReleased",         "(Int,Int)->Bool",                                  ref complete);
+        s_GamepadGetAxis                  = Resolve("Gamepad.GetAxis",                  "(Int,Int)->Float",                                 ref complete);
+        s_GamepadIsTouchDown              = Resolve("Gamepad.IsTouchDown",              "(Int,Int)->Bool",                                  ref complete);
+        s_GamepadIsTouchPressed           = Resolve("Gamepad.IsTouchPressed",           "(Int,Int)->Bool",                                  ref complete);
+        s_GamepadIsTouchReleased          = Resolve("Gamepad.IsTouchReleased",          "(Int,Int)->Bool",                                  ref complete);
+        s_GamepadGetTouchPosition         = Resolve("Gamepad.GetTouchPosition",         "(Int,Int)->Vector2",                               ref complete);
+        s_GamepadGetTouchDelta            = Resolve("Gamepad.GetTouchDelta",            "(Int,Int)->Vector2",                               ref complete);
+        s_GamepadGetTouchPressure         = Resolve("Gamepad.GetTouchPressure",         "(Int,Int)->Float",                                 ref complete);
+        s_GamepadGetAngularVelocity       = Resolve("Gamepad.GetAngularVelocity",       "(Int)->Vector3",                                   ref complete);
+        s_GamepadGetRotationDelta         = Resolve("Gamepad.GetRotationDelta",         "(Int)->Vector3",                                   ref complete);
+        s_GamepadGetAcceleration          = Resolve("Gamepad.GetAcceleration",          "(Int)->Vector3",                                   ref complete);
+        s_GamepadSupportsRumble           = Resolve("Gamepad.SupportsRumble",           "(Int)->Bool",                                      ref complete);
+        s_GamepadSupportsTriggerRumble    = Resolve("Gamepad.SupportsTriggerRumble",    "(Int)->Bool",                                      ref complete);
+        s_GamepadSupportsLed              = Resolve("Gamepad.SupportsLed",              "(Int)->Bool",                                      ref complete);
+        s_GamepadSupportsAdaptiveTriggers = Resolve("Gamepad.SupportsAdaptiveTriggers", "(Int)->Bool",                                      ref complete);
+        s_GamepadSupportsTouchpad         = Resolve("Gamepad.SupportsTouchpad",         "(Int)->Bool",                                      ref complete);
+        s_GamepadSupportsGyro             = Resolve("Gamepad.SupportsGyro",             "(Int)->Bool",                                      ref complete);
+        s_GamepadSupportsAccelerometer    = Resolve("Gamepad.SupportsAccelerometer",    "(Int)->Bool",                                      ref complete);
+        s_GamepadRumble                   = Resolve("Gamepad.Rumble",                   "(Int,Float,Float,Float)->Bool",                    ref complete);
+        s_GamepadRumbleTriggers           = Resolve("Gamepad.RumbleTriggers",           "(Int,Float,Float,Float)->Bool",                    ref complete);
+        s_GamepadSetLed                   = Resolve("Gamepad.SetLed",                   "(Int,Vector3)->Bool",                              ref complete);
+        s_GamepadSetTriggerOff            = Resolve("Gamepad.SetTriggerOff",            "(Int,Int)->Bool",                                  ref complete);
+        s_GamepadSetTriggerFeedback       = Resolve("Gamepad.SetTriggerFeedback",       "(Int,Int,Int,Int)->Bool",                          ref complete);
+        s_GamepadSetTriggerWeapon         = Resolve("Gamepad.SetTriggerWeapon",         "(Int,Int,Int,Int,Int)->Bool",                      ref complete);
+        s_GamepadSetTriggerVibration      = Resolve("Gamepad.SetTriggerVibration",      "(Int,Int,Int,Int,Int)->Bool",                      ref complete);
 
         return complete;
     }
@@ -336,6 +368,64 @@ internal static unsafe class ScriptAPI
 
     public static void SpriteRenderer_SetSortingLayer(ulong entity, int layer) =>
         Call(s_SpriteRendererSetSortingLayer, new APIValue { Handle = entity }, new APIValue { Int = layer });
+
+    // Tilemap
+
+    public static bool Tilemap_Exists(ulong entity) =>
+        Call(s_TilemapExists, EntityValue(entity)).Bool != 0;
+
+    public static int Tilemap_GetTileCount(ulong entity) =>
+        Call(s_TilemapGetTileCount, EntityValue(entity)).Int;
+
+    public static bool Tilemap_HasTile(ulong entity, int x, int y) =>
+        Call(s_TilemapHasTile, EntityValue(entity), IntValue(x), IntValue(y)).Bool != 0;
+
+    public static Tileset? Tilemap_GetTileset(ulong entity, int x, int y)
+    {
+        ulong handle = Call(s_TilemapGetTileset, EntityValue(entity), IntValue(x), IntValue(y)).Handle;
+        return handle != 0 ? new Tileset(handle) : null;
+    }
+
+    public static int Tilemap_GetTile(ulong entity, int x, int y) =>
+        Call(s_TilemapGetTile, EntityValue(entity), IntValue(x), IntValue(y)).Int;
+
+    public static void Tilemap_SetTile(ulong entity, int x, int y, Tileset tileset, int tile) =>
+        Call(s_TilemapSetTile, EntityValue(entity), IntValue(x), IntValue(y), TilesetValue(tileset), IntValue(tile));
+
+    public static void Tilemap_EraseTile(ulong entity, int x, int y) =>
+        Call(s_TilemapEraseTile, EntityValue(entity), IntValue(x), IntValue(y));
+
+    public static void Tilemap_FillRect(ulong entity, Vector2Int from, Vector2Int to, Tileset tileset, int tile) =>
+        Call(s_TilemapFillRect, EntityValue(entity), IntValue(from.X), IntValue(from.Y), IntValue(to.X), IntValue(to.Y),
+             TilesetValue(tileset), IntValue(tile));
+
+    public static void Tilemap_EraseRect(ulong entity, Vector2Int from, Vector2Int to) =>
+        Call(s_TilemapEraseRect, EntityValue(entity), IntValue(from.X), IntValue(from.Y), IntValue(to.X), IntValue(to.Y));
+
+    public static bool Tilemap_FloodFill(ulong entity, int x, int y, Tileset tileset, int tile) =>
+        Call(s_TilemapFloodFill, EntityValue(entity), IntValue(x), IntValue(y), TilesetValue(tileset), IntValue(tile)).Bool != 0;
+
+    public static void Tilemap_Clear(ulong entity) =>
+        Call(s_TilemapClear, EntityValue(entity));
+
+    public static Vector2 Tilemap_WorldToCell(ulong entity, Vector2 world) =>
+        Call(s_TilemapWorldToCell, EntityValue(entity), new APIValue { Vector2 = world }).Vector2;
+
+    public static Vector2 Tilemap_CellToWorld(ulong entity, int x, int y) =>
+        Call(s_TilemapCellToWorld, EntityValue(entity), IntValue(x), IntValue(y)).Vector2;
+
+    // Tileset
+
+    public static int Tileset_GetTileCount(Tileset tileset) =>
+        Call(s_TilesetGetTileCount, TilesetValue(tileset)).Int;
+
+    public static int Tileset_GetTileId(Tileset tileset, int index) =>
+        Call(s_TilesetGetTileId, TilesetValue(tileset), IntValue(index)).Int;
+
+    private static APIValue EntityValue(ulong entity) => new() { Handle = entity };
+    private static APIValue IntValue(int value) => new() { Int = value };
+    private static APIValue TilesetValue(Tileset? tileset) =>
+        new() { Handle = tileset?.Handle ?? 0, AssetType = (byte)AssetType.Tileset };
 
     // Text
 

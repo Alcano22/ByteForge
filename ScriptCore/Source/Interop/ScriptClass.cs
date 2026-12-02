@@ -45,7 +45,8 @@ internal sealed unsafe class ScriptField(FieldInfo info, ScriptFieldType type, A
     {
         [typeof(SceneAsset)] = AssetType.Scene,
         [typeof(AudioClip)]  = AssetType.AudioClip,
-        [typeof(Prefab)]     = AssetType.Prefab
+        [typeof(Prefab)]     = AssetType.Prefab,
+        [typeof(Tileset)]    = AssetType.Tileset
     };
 
     private readonly byte[]? _componentTypeName =

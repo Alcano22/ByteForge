@@ -14,7 +14,9 @@ public enum AssetType : byte
     AnimatorController,
     Font,
     InputActions,
-    Material
+    Material,
+    Sprite,
+    Tileset
 }
 
 public abstract class Asset
@@ -39,6 +41,7 @@ public abstract class Asset
             AssetType.Scene     => new SceneAsset(handle),
             AssetType.AudioClip => new AudioClip(handle),
             AssetType.Prefab    => new Prefab(handle),
+            AssetType.Tileset   => new Tileset(handle),
             _ => null
         };
     }
