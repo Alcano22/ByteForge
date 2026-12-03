@@ -1,14 +1,9 @@
+#ifndef BYTEFORGE_SPRITE_HLSL
+#define BYTEFORGE_SPRITE_HLSL
+
 #include "ByteForge/Scene.hlsl"
 
-[[vk::binding(0, 1)]] Texture2D u_Texture;
-[[vk::binding(1, 1)]] SamplerState u_TextureSampler;
-
-[[vk::binding(2, 1)]] cbuffer MaterialUBO
-{
-    float4 u_Tint;
-};
-
-struct VSInput
+struct SpriteVertexInput
 {
     float3 Position : POSITION;
     float2 UV       : TEXCOORD0;
@@ -16,7 +11,7 @@ struct VSInput
     uint   EntityId : ENTITYID;
 };
 
-struct VSOutput
+struct SpriteVertexOutput
 {
     float4 Position               : SV_Position;
     float2 UV                     : TEXCOORD0;
@@ -25,9 +20,9 @@ struct VSOutput
     float2 WorldPosition          : TEXCOORD1;
 };
 
-VSOutput VSMain(VSInput input)
+SpriteVertexOutput SpriteVertex(SpriteVertexInput input)
 {
-    VSOutput output;
+    SpriteVertexOutput output;
     output.Position      = mul(u_ViewProjection, float4(input.Position, 1.0));
     output.UV            = input.UV;
     output.Color         = input.Color;
@@ -36,9 +31,7 @@ VSOutput VSMain(VSInput input)
     return output;
 }
 
-#ifdef LIT
-
-float3 LightAt(float2 position)
+float3 Light2DAt(float2 position)
 {
     float3 light = u_AmbientColor.rgb;
 
@@ -60,42 +53,32 @@ float3 LightAt(float2 position)
     return light;
 }
 
-#endif
-
-float4 ShadeQuad(VSOutput input)
-{
-    float4 color = u_Texture.Sample(u_TextureSampler, input.UV) * input.Color * u_Tint;
-
-#ifdef LIT
-    color.rgb *= LightAt(input.WorldPosition);
-#endif
-
-    return color;
-}
-
 #ifdef ENTITY_ID
 
-struct PSOutput
-{
-    float4 Color    : SV_Target0;
-    uint   EntityId : SV_Target1;
-};
-
-PSOutput PSMain(VSOutput input)
-{
-    PSOutput output;
-    output.Color = ShadeQuad(input);
-    if (output.Color.a < 0.01) discard;
-
-    output.EntityId = input.EntityId;
-    return output;
-}
+#define BYTEFORGE_SPRITE_FRAGMENT(shade)                  \
+    struct PSOutput                                       \
+    {                                                     \
+        float4 Color    : SV_Target0;                     \
+        uint   EntityId : SV_Target1;                     \
+    };                                                    \
+                                                          \
+    PSOutput PSMain(SpriteVertexOutput input)             \
+    {                                                     \
+        PSOutput output;                                  \
+        output.Color = shade(input);                      \
+        if (output.Color.a < 0.01) discard;               \
+        output.EntityId = input.EntityId;                 \
+        return output;                                    \
+    }
 
 #else
 
-float4 PSMain(VSOutput input) : SV_Target
-{
-    return ShadeQuad(input);
-}
+#define BYTEFORGE_SPRITE_FRAGMENT(shade)                  \
+    float4 PSMain(SpriteVertexOutput input) : SV_Target   \
+    {                                                     \
+        return shade(input);                              \
+    }
+
+#endif
 
 #endif

@@ -45,6 +45,7 @@ namespace ByteForge
         std::unordered_map<UUID, Ref<InputActionsAsset>> s_InputActions;
         std::unordered_map<UUID, Ref<MaterialAsset>> s_Materials;
         std::unordered_map<UUID, Ref<ShaderAsset>> s_Shaders;
+        Ref<MaterialAsset> s_DefaultMaterial;
         std::unordered_map<UUID, Ref<TilesetAsset>> s_Tilesets;
         std::unordered_map<UUID, Ref<FontAsset>> s_Fonts;
         std::unordered_map<UUID, Ref<const ModelData>> s_Models;
@@ -714,15 +715,19 @@ namespace ByteForge
 
         auto asset = MakeRef<MaterialAsset>(handle, std::move(data));
         s_Materials.emplace(handle, asset);
+
+        ResolveMaterial(*asset);
         return asset;
     }
 
     void AssetManager::SetMaterial(const UUID handle, MaterialData data)
     {
-        LoadMaterial(handle)->SetData(std::move(data));
+        const Ref<MaterialAsset> material = LoadMaterial(handle);
+        material->SetData(std::move(data));
+        ResolveMaterial(*material);
     }
 
-    bool AssetManager::SaveMaterial(UUID handle)
+    bool AssetManager::SaveMaterial(const UUID handle)
     {
         const auto it = s_Materials.find(handle);
         AssetMetadata metadata;
@@ -753,6 +758,30 @@ namespace ByteForge
         return AssetRegistry::Import(relativePath);
     }
 
+    const Ref<MaterialAsset>& AssetManager::GetDefaultMaterial()
+    {
+        if (!s_DefaultMaterial)
+        {
+            s_DefaultMaterial = MakeRef<MaterialAsset>(UUID(0), MaterialData{});
+            ResolveMaterial(*s_DefaultMaterial);
+        }
+        return s_DefaultMaterial;
+    }
+
+    void AssetManager::ResolveMaterial(MaterialAsset& material)
+    {
+        const MaterialData& data = material.m_Data;
+        material.m_Shader = data.Shader.IsSet() ? LoadShader(data.Shader) : nullptr;
+
+        material.m_Textures.clear();
+        for (const auto& [name, value] : data.Parameters)
+        {
+            const auto* texture = std::get_if<MaterialTexture>(&value);
+            if (texture != nullptr && texture->Handle.IsSet())
+                material.m_Textures.try_emplace(texture->Handle, LoadTexture2D(texture->Handle));
+        }
+    }
+
     Ref<ShaderAsset> AssetManager::LoadShader(const UUID handle)
     {
         if (const auto it = s_Shaders.find(handle); it != s_Shaders.end())
@@ -760,6 +789,14 @@ namespace ByteForge
 
         auto asset = MakeRef<ShaderAsset>(handle);
         s_Shaders.emplace(handle, asset);
+
+        if (const BuiltInShader* builtIn = FindBuiltInShader(handle))
+        {
+            asset->ApplyCompileResult(CompileBuiltInShaderAsset(*builtIn));
+            if (asset->GetState() == ShaderAssetState::Failed)
+                CORE_ERROR("Built-in shader '{}' cannot be used:\n{}", builtIn->File, asset->GetError());
+            return asset;
+        }
 
         AssetMetadata metadata;
         if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Shader)
@@ -872,6 +909,13 @@ namespace ByteForge
 
     void AssetManager::Reload(const UUID handle)
     {
+        if (const BuiltInShader* builtIn = FindBuiltInShader(handle))
+        {
+            if (const auto it = s_Shaders.find(handle); it != s_Shaders.end())
+                it->second->ApplyCompileResult(CompileBuiltInShaderAsset(*builtIn));
+            return;
+        }
+
         AssetMetadata metadata;
         if (!AssetRegistry::TryGetMetadata(handle, metadata)) return;
 
@@ -930,8 +974,10 @@ namespace ByteForge
         if (const auto it = s_Materials.find(handle); it != s_Materials.end())
         {
             if (auto material = ReadMaterial(handle))
+            {
                 it->second->SetData(std::move(*material));
-            else
+                ResolveMaterial(*it->second);
+            } else
                 CORE_ERROR("AssetManager: cannot reload '{}': {}", ToGenericUtf8(metadata.Path), material.error());
         }
 
@@ -1029,6 +1075,7 @@ namespace ByteForge
         s_InputActions.clear();
         s_Materials.clear();
         s_Shaders.clear();
+        s_DefaultMaterial.reset();
         s_Tilesets.clear();
         s_PendingFonts.clear();
         s_Fonts.clear();

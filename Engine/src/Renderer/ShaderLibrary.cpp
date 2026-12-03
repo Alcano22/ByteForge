@@ -26,6 +26,8 @@ namespace ByteForge
                                stage == ShaderStage::Vertex ? "vs" : "ps");
         }
 
+        std::string MakeSourceEntry(const std::string_view file) { return std::format("sources/{}", file); }
+
         Result<> AddStage(PakWriter& writer, const ShaderVariant& variant,
                           const ShaderStage stage, const std::vector<u32>& words)
         {
@@ -33,17 +35,20 @@ namespace ByteForge
         }
     }
 
-    std::span<const ShaderVariant> ShaderLibrary::GetBuiltinVariants()
+    std::span<const ShaderVariant> ShaderLibrary::GetBuiltInVariants()
     {
-        static const std::array<ShaderVariant, 8> variants{{
-            { .File = "Renderer2D.hlsl", .Defines = {}                     },
-            { .File = "Renderer2D.hlsl", .Defines = { "ENTITY_ID" }        },
-            { .File = "Renderer2D.hlsl", .Defines = { "LIT" }              },
-            { .File = "Renderer2D.hlsl", .Defines = { "ENTITY_ID", "LIT" } },
-            { .File = "UI.hlsl",         .Defines = {}                     },
-            { .File = "UI.hlsl",         .Defines = { "ENTITY_ID" }        },
-            { .File = "Line.hlsl",       .Defines = {}                     },
-            { .File = "Mesh.hlsl",       .Defines = {}                     }
+        static const std::array<ShaderVariant, 11> variants{{
+            { .File = "SpriteUnlit.hlsl", .Defines = {}              },
+            { .File = "SpriteUnlit.hlsl", .Defines = { "ENTITY_ID" } },
+            { .File = "SpriteLit.hlsl",   .Defines = {}              },
+            { .File = "SpriteLit.hlsl",   .Defines = { "ENTITY_ID" } },
+            { .File = "SpriteError.hlsl", .Defines = {}              },
+            { .File = "SpriteError.hlsl", .Defines = { "ENTITY_ID" } },
+            { .File = "UI.hlsl",          .Defines = {}              },
+            { .File = "UI.hlsl",          .Defines = { "ENTITY_ID" } },
+            { .File = "Line.hlsl",        .Defines = {}              },
+            { .File = "Mesh.hlsl",        .Defines = {}              },
+            { .File = "Tonemap.hlsl",     .Defines = {}              }
         }};
         return variants;
     }
@@ -51,7 +56,9 @@ namespace ByteForge
     Result<usize> ShaderLibrary::Precompile(PakWriter& writer)
     {
         usize stages = 0;
-        for (const ShaderVariant& variant : GetBuiltinVariants())
+        std::vector<std::string> sources;
+
+        for (const ShaderVariant& variant : GetBuiltInVariants())
         {
             const fs::path path = GetBuiltInShaderPath(variant.File);
 
@@ -80,6 +87,13 @@ namespace ByteForge
                 return Unexpected(added.error());
 
             stages += 2;
+
+            if (!std::ranges::contains(sources, variant.File))
+            {
+                if (const auto added = writer.Add(MakeSourceEntry(variant.File), *code); !added)
+                    return Unexpected(added.error());
+                sources.push_back(variant.File);
+            }
         }
         return stages;
     }
@@ -153,5 +167,15 @@ namespace ByteForge
             return Unexpected("'{}' is not valid SPIR-V (wrong magic number)", name);
 
         return words;
+    }
+
+    Result<std::string> ShaderLibrary::ReadSource(const std::string_view file)
+    {
+        const Result<std::vector<std::byte>> bytes = s_Archive ? s_Archive->Read(MakeSourceEntry(file))
+                                                               : ReadBinaryFile(GetBuiltInShaderPath(file));
+        if (!bytes)
+            return Unexpected(bytes.error());
+
+        return std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size());
     }
 }

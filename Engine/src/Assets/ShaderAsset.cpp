@@ -14,9 +14,10 @@
 #include <array>
 #include <cctype>
 #include <charconv>
+#include <cmath>
+#include <exception>
 #include <format>
 #include <functional>
-#include <exception>
 #include <system_error>
 #include <utility>
 
@@ -109,10 +110,28 @@ namespace ByteForge
             return std::nullopt;
         }
 
+        std::optional<BlendMode> ParseBlend(const std::string_view name)
+        {
+            static constexpr std::array<std::pair<std::string_view, BlendMode>, 4> modes{{
+                { "Opaque",   BlendMode::None     },
+                { "Alpha",    BlendMode::Alpha    },
+                { "Additive", BlendMode::Additive },
+                { "Multiply", BlendMode::Multiply }
+            }};
+
+            for (const auto& [modeName, mode] : modes)
+            {
+                if (EqualsIgnoreCase(modeName, name))
+                    return mode;
+            }
+            return std::nullopt;
+        }
+
         struct ParseState
         {
             ShaderSourceInfo Info;
             bool HasDomain = false;
+            bool HasBlend = false;
         };
 
         Result<bool> ReadAnnotations(const std::string_view text, const usize line,
@@ -146,6 +165,21 @@ namespace ByteForge
 
                     state.Info.Domain = *domain;
                     state.HasDomain = true;
+                } else if (key == "blend")
+                {
+                    if (state.HasBlend)
+                        return Unexpected("line {}: the file already has a @blend", line);
+
+                    const std::string_view name = ReadIdentifier(text, i);
+                    const std::optional<BlendMode> blend = ParseBlend(name);
+                    if (!blend)
+                    {
+                        return Unexpected("line {}: unknown blend mode '{}', use Opaque, Alpha, Additive or Multiply",
+                                          line, name);
+                    }
+
+                    state.Info.Blend = *blend;
+                    state.HasBlend = true;
                 } else if (key == "color")
                 {
                     target.Color = true;
@@ -159,15 +193,41 @@ namespace ByteForge
                     const std::string_view inside = text.substr(i + 1, close - i - 1);
                     const usize comma = inside.find(',');
                     const std::optional<f32> min = comma == std::string_view::npos ? std::nullopt
-                                                                                    : ReadFloat(inside.substr(0, comma));
+                                                                                   : ReadFloat(inside.substr(0, comma));
                     const std::optional<f32> max = comma == std::string_view::npos ? std::nullopt
-                                                                                    : ReadFloat(inside.substr(comma + 1));
+                                                                                   : ReadFloat(inside.substr(comma + 1));
                     if (!min || !max)
                         return Unexpected("line {}: write @range(min, max) with two numbers", line);
                     if (!(*min < *max))
                         return Unexpected("line {}: @range needs min below max", line);
 
                     target.Range = glm::vec2(*min, *max);
+                    any = true;
+                    i = close + 1;
+                } else if (key == "default")
+                {
+                    const usize close = text.find(')', i);
+                    if (i >= text.size() || text[i] != '(' || close == std::string_view::npos)
+                        return Unexpected("line {}: write @default(value, ...)", line);
+
+                    std::vector<f32> values;
+                    std::string_view inside = text.substr(i + 1, close - i - 1);
+                    while (true)
+                    {
+                        const usize comma = inside.find(',');
+                        const std::optional<f32> value = ReadFloat(inside.substr(0, comma));
+                        if (!value)
+                            return Unexpected("line {}: @default takes 1 to 4 numbers", line);
+
+                        values.push_back(*value);
+                        if (comma == std::string_view::npos) break;
+                        inside.remove_prefix(comma + 1);
+                    }
+
+                    if (values.size() > 4)
+                        return Unexpected("line {}: @default takes 1 to 4 numbers", line);
+
+                    target.Default = std::move(values);
                     any = true;
                     i = close + 1;
                 } else if (key == "tooltip" || key == "name")
@@ -229,6 +289,68 @@ namespace ByteForge
             }
         }
 
+        fs::path NormalizePath(const fs::path& path)
+        {
+            std::error_code error;
+            fs::path canonical = fs::weakly_canonical(path, error);
+            return error ? path.lexically_normal() : canonical;
+        }
+
+        u32 ComponentCount(const ShaderProperty& property)
+        {
+            switch (property.Type)
+            {
+                case ShaderPropertyType::Float:
+                case ShaderPropertyType::Int:     return 1;
+                case ShaderPropertyType::Vector2: return 2;
+                case ShaderPropertyType::Vector3: return 3;
+                case ShaderPropertyType::Vector4: return 4;
+                case ShaderPropertyType::Color:   return property.HasAlpha ? 4 : 3;
+                case ShaderPropertyType::Texture: return 0;
+            }
+            return 0;
+        }
+
+        ShaderCompileResult BuildShaderAsset(const std::string_view code, ShaderVariantFactory variants)
+        {
+            ShaderCompileResult result;
+
+            const Result<ShaderSourceInfo> info = ParseShaderSource(code);
+            if (!info)
+            {
+                result.Error = info.error();
+                return result;
+            }
+
+            result.Domain = info->Domain;
+            result.Blend = info->Blend;
+            if (info->Domain == ShaderDomain::None)
+            {
+                result.State = ShaderAssetState::Include;
+                return result;
+            }
+
+            Result<Ref<Shader>> program = variants({});
+            if (!program)
+            {
+                result.Error = program.error();
+                return result;
+            }
+
+            Result<std::vector<ShaderProperty>> properties = BuildShaderProperties((*program)->GetMaterialLayout(), *info);
+            if (!properties)
+            {
+                result.Error = properties.error();
+                return result;
+            }
+
+            result.Program = std::move(*program);
+            result.Properties = std::move(*properties);
+            result.Variants = std::move(variants);
+            result.State = ShaderAssetState::Compiled;
+            return result;
+        }
+
         using ProgramFactory = std::function<Result<Ref<Shader>>()>;
 
         ShaderCompileResult BuildShaderAsset(const std::string_view code, const ProgramFactory& createProgram)
@@ -271,74 +393,28 @@ namespace ByteForge
 
         constexpr std::string_view SpriteTemplate = R"hlsl(// @domain Sprite
 
-#include "ByteForge/Scene.hlsl"
+#include "ByteForge/Sprite.hlsl"
 
 [[vk::binding(0, 1)]] Texture2D u_Texture;
 [[vk::binding(1, 1)]] SamplerState u_TextureSampler;
 
 [[vk::binding(2, 1)]] cbuffer MaterialUBO
 {
-    // @color @tooltip Multiplied with the sprite's texture and color
+    // @color @default(1, 1, 1, 1) @tooltip Multiplied with the sprite's texture and color
     float4 u_Tint;
 };
 
-struct VSInput
+SpriteVertexOutput VSMain(SpriteVertexInput input)
 {
-    float3 Position : POSITION;
-    float2 UV       : TEXCOORD0;
-    float4 Color    : COLOR;
-    uint   EntityId : ENTITYID;
-};
-
-struct VSOutput
-{
-    float4 Position               : SV_Position;
-    float2 UV                     : TEXCOORD0;
-    float4 Color                  : COLOR;
-    nointerpolation uint EntityId : ENTITYID;
-};
-
-VSOutput VSMain(VSInput input)
-{
-    VSOutput output;
-    output.Position = mul(u_ViewProjection, float4(input.Position, 1.0));
-    output.UV       = input.UV;
-    output.Color    = input.Color;
-    output.EntityId = input.EntityId;
-    return output;
+    return SpriteVertex(input);
 }
 
-float4 Shade(VSOutput input)
+float4 Shade(SpriteVertexOutput input)
 {
     return u_Texture.Sample(u_TextureSampler, input.UV) * input.Color * u_Tint;
 }
 
-#ifdef ENTITY_ID
-
-struct PSOutput
-{
-    float4 Color    : SV_Target0;
-    uint   EntityId : SV_Target1;
-};
-
-PSOutput PSMain(VSOutput input)
-{
-    PSOutput output;
-    output.Color = Shade(input);
-    if (output.Color.a < 0.01) discard;
-
-    output.EntityId = input.EntityId;
-    return output;
-}
-
-#else
-
-float4 PSMain(VSOutput input) : SV_Target
-{
-    return Shade(input);
-}
-
-#endif
+BYTEFORGE_SPRITE_FRAGMENT(Shade)
 )hlsl";
 
         constexpr std::string_view IncludeTemplate = R"hlsl(// Shared shader code. Files without an @domain annotation are not compiled on their own;
@@ -550,6 +626,25 @@ float4 PSMain(VSOutput input) : SV_Target
                 property.Range = annotations->Range;
             }
 
+            if (annotations != nullptr && !annotations->Default.empty())
+            {
+                const u32 components = ComponentCount(property);
+                if (annotations->Default.size() != components)
+                {
+                    return Unexpected("'{}': @default needs {} number(s) for a {}", value.Name, components,
+                                      magic_enum::enum_name(property.Type));
+                }
+
+                for (u32 i = 0; i < components; ++i)
+                    property.Default[static_cast<glm::length_t>(i)] = annotations->Default[i];
+
+                if (property.Type == ShaderPropertyType::Int && std::trunc(property.Default.x) != property.Default.x)
+                    return Unexpected("'{}': an int @default must be a whole number", value.Name);
+            } else if (property.Type == ShaderPropertyType::Color)
+                property.Default = glm::vec4(1.0f);
+            else if (property.Range)
+                property.Default.x = property.Range->x;
+
             properties.push_back(std::move(property));
         }
 
@@ -558,7 +653,7 @@ float4 PSMain(VSOutput input) : SV_Target
             if (skipped(texture)) continue;
 
             const ShaderAnnotations* annotations = annotationsOf(texture);
-            if (annotations != nullptr && (annotations->Color || annotations->Range))
+            if (annotations != nullptr && (annotations->Color || annotations->Range || !annotations->Default.empty()))
                 return Unexpected("'{}': textures only take @name and @tooltip", texture);
 
             ShaderProperty property = makeProperty(texture, annotations);
@@ -582,20 +677,26 @@ float4 PSMain(VSOutput input) : SV_Target
 
     ShaderCompileResult CompileShaderAsset(const fs::path& path, std::string code)
     {
-        const std::vector<fs::path> includeDirectories{ GetBuiltInShaderDirectory() };
+        std::vector<fs::path> includeDirectories{ GetBuiltInShaderDirectory() };
+        std::vector<fs::path> includes = ResolveShaderIncludes(path, code, includeDirectories);
 
-        ShaderCompileResult result = BuildShaderAsset(code, [&]() -> Result<Ref<Shader>>
+        ShaderVariantFactory variants = [path, code, includeDirectories](const std::span<const std::string> defines)
+            -> Result<Ref<Shader>>
         {
             try
             {
-                return Shader::CreateFromSource(path, code, { .IncludeDirectories = includeDirectories });
+                return Shader::CreateFromSource(path, code, {
+                    .Defines            = std::vector<std::string>(defines.begin(), defines.end()),
+                    .IncludeDirectories = includeDirectories
+                });
             } catch (const std::exception& e)
             {
                 return Unexpected(e.what());
             }
-        });
+        };
 
-        result.Includes = ResolveShaderIncludes(path, code, includeDirectories);
+        ShaderCompileResult result = BuildShaderAsset(code, std::move(variants));
+        result.Includes = std::move(includes);
         return result;
     }
 
@@ -663,16 +764,17 @@ float4 PSMain(VSOutput input) : SV_Target
 
     ShaderCompileResult LoadPrecompiledShaderAsset(const UUID handle, const fs::path& path, const std::string_view code)
     {
-        return BuildShaderAsset(code, [&]() -> Result<Ref<Shader>>
+        ShaderVariantFactory variants = [handle, path](const std::span<const std::string> defines) -> Result<Ref<Shader>>
         {
             ShaderBinaries binaries;
             for (const ShaderStage stage : { ShaderStage::Vertex, ShaderStage::Fragment })
             {
-                const std::string entry = GetShaderAssetEntry(handle, {}, stage);
+                const std::string entry = GetShaderAssetEntry(handle, defines, stage);
 
                 const Result<std::vector<std::byte>> bytes = AssetRegistry::ReadFile(entry);
                 if (!bytes)
-                    return Unexpected("the shader was not precompiled, export the game again ({})", bytes.error());
+                    return Unexpected("variant '{}' was not precompiled ({})",
+                                      ShaderLibrary::MakeVariantName(defines), bytes.error());
 
                 Result<std::vector<u32>> words = ShaderLibrary::ParseSpirv(*bytes, entry);
                 if (!words)
@@ -688,7 +790,65 @@ float4 PSMain(VSOutput input) : SV_Target
             {
                 return Unexpected(e.what());
             }
-        });
+        };
+
+        return BuildShaderAsset(code, std::move(variants));
+    }
+
+    std::span<const BuiltInShader> GetBuiltInShaders()
+    {
+        static constexpr std::array<BuiltInShader, 2> shaders{{
+            { SpriteUnlitShaderId, "SpriteUnlit.hlsl", "Sprite Unlit",
+              "Draws the sprite as it is, lights have no effect on it" },
+            { SpriteLitShaderId,   "SpriteLit.hlsl",   "Sprite Lit",
+              "Lit by the scene's ambient color and its 2D lights" }
+        }};
+        return shaders;
+    }
+
+    const BuiltInShader* FindBuiltInShader(const UUID handle)
+    {
+        for (const BuiltInShader& shader : GetBuiltInShaders())
+        {
+            if (shader.Handle == handle)
+                return &shader;
+        }
+        return nullptr;
+    }
+
+    ShaderCompileResult CompileBuiltInShaderAsset(const BuiltInShader& shader)
+    {
+        const fs::path path = GetBuiltInShaderPath(shader.File);
+
+        const Result<std::string> code = ShaderLibrary::ReadSource(shader.File);
+        if (!code)
+        {
+            ShaderCompileResult failed;
+            failed.Error = code.error();
+            return failed;
+        }
+
+        ShaderVariantFactory variants = [path](const std::span<const std::string> defines) -> Result<Ref<Shader>>
+        {
+            try
+            {
+                return Shader::Load(path, std::vector<std::string>(defines.begin(), defines.end()));
+            } catch (const std::exception& e)
+            {
+                return Unexpected(e.what());
+            }
+        };
+
+        ShaderCompileResult result = BuildShaderAsset(*code, std::move(variants));
+
+        if (!ShaderLibrary::IsMounted())
+        {
+            const std::vector<fs::path> includeDirectories{ GetBuiltInShaderDirectory() };
+            result.Includes = ResolveShaderIncludes(path, *code, includeDirectories);
+            result.Includes.push_back(NormalizePath(path));
+        }
+
+        return result;
     }
 
     void ShaderAsset::ApplyCompileResult(ShaderCompileResult result)
@@ -701,7 +861,30 @@ float4 PSMain(VSOutput input) : SV_Target
         if (result.State == ShaderAssetState::Failed) return;
 
         m_Domain = result.Domain;
+        m_Blend = result.Blend;
         m_Program = std::move(result.Program);
         m_Properties = std::move(result.Properties);
+        m_Variants = std::move(result.Variants);
+        m_VariantCache.clear();
+    }
+
+    Result<Ref<Shader> > ShaderAsset::GetVariant(const std::span<const std::string> defines)
+    {
+        if (!m_Program)
+            return Unexpected(m_Error.empty() ? std::string("the shader has no working version") : m_Error);
+
+        if (defines.empty())
+            return m_Program;
+
+        std::string name = ShaderLibrary::MakeVariantName(defines);
+        if (const auto it = m_VariantCache.find(name); it != m_VariantCache.end())
+            return it->second;
+
+        Result<Ref<Shader>> variant = Unexpected("this shader cannot build variants");
+        if (m_Variants)
+            variant = m_Variants(defines);
+
+        m_VariantCache.emplace(std::move(name), variant);
+        return variant;
     }
 }

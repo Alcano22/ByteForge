@@ -8,6 +8,7 @@
 #include "Engine/Renderer/Light2D.h"
 #include "Engine/Renderer/Material.h"
 #include "Engine/Renderer/Mesh.h"
+#include "Engine/Renderer/Shader.h"
 #include "Engine/Renderer/Pipeline.h"
 #include "Engine/Renderer/Texture2D.h"
 #include "Engine/Renderer/SubTexture2D.h"
@@ -96,14 +97,24 @@ namespace ByteForge
 
         void Flush();
 
-        [[nodiscard]] Ref<Pipeline> CreatePipeline(bool lit) const;
         void CreateBuffers(u32 capacity);
         [[nodiscard]] bool Grow();
+
+        struct DrawShader
+        {
+            Ref<Shader> Program;
+            Ref<Pipeline> Pipeline;
+            bool IsError = false;
+        };
+
+        [[nodiscard]] DrawShader ResolveShader(const MaterialAsset& asset);
+        [[nodiscard]] Ref<Pipeline> CreatePipeline(const Ref<Shader>& program, BlendMode blend) const;
+        void ReportShaderProblem(const MaterialAsset& asset, std::string_view problem);
 
         [[nodiscard]] Ref<Material> GetMaterial(const Ref<MaterialAsset>& asset, const Ref<Texture2D>& texture);
         void EvictUnusedMaterials();
 
-        void ApplyParameters(Material& material, const MaterialData& data) const;
+        void ApplyParameters(Material& material, const MaterialAsset& asset, const Shader& program) const;
 
     private:
         struct Vertex
@@ -137,19 +148,27 @@ namespace ByteForge
         {
             std::weak_ptr<MaterialAsset> Asset;
             std::weak_ptr<Texture2D> Texture;
-            u64 Revision = 0;
+            std::weak_ptr<Shader> Program;
             Ref<Material> Instance;
+        };
+
+        struct PipelineEntry
+        {
+            std::weak_ptr<Shader> Program;
+            Ref<Pipeline> Pipeline;
         };
 
         Renderer2DSpec m_Spec;
 
-        Ref<Pipeline> m_Pipeline;
-        Ref<Pipeline> m_LitPipeline;
         Ref<VertexBuffer> m_VertexBuffer;
         Ref<Mesh> m_Mesh;
         Ref<Texture2D> m_WhiteTexture;
-        Ref<MaterialAsset> m_DefaultMaterial;
         std::unordered_map<MaterialKey, MaterialEntry, MaterialKeyHash> m_Materials;
+
+        std::unordered_map<const Shader*, PipelineEntry> m_Pipelines;
+        Ref<Shader> m_ErrorShader;
+        Ref<Pipeline> m_ErrorPipeline;
+        std::unordered_map<UUID, u64> m_ReportedShaders;
 
         std::vector<Vertex> m_Vertices;
 

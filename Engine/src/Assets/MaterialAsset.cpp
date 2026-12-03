@@ -3,7 +3,8 @@
 #include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
 
-#include <array>
+#include <algorithm>
+#include <limits>
 #include <optional>
 #include <string>
 #include <type_traits>
@@ -13,60 +14,43 @@ namespace ByteForge
 {
     namespace
     {
-        constexpr i32 FormatVersion = 1;
+        constexpr i64 FormatVersion = 2;
 
-        static_assert(std::is_same_v<std::variant_alternative_t<0, MaterialValue>, f32>);
-        static_assert(std::is_same_v<std::variant_alternative_t<1, MaterialValue>, glm::vec4>);
-        static_assert(std::is_same_v<std::variant_alternative_t<2, MaterialValue>, MaterialTexture>);
+        template<MaterialParameterType Type, typename T>
+        constexpr bool Matches = std::is_same_v<std::variant_alternative_t<static_cast<usize>(Type), MaterialValue>, T>;
 
-        const std::array<MaterialParameterInfo, 1>& SpriteParameters()
+        static_assert(Matches<MaterialParameterType::Int,     i32>);
+        static_assert(Matches<MaterialParameterType::Float,   f32>);
+        static_assert(Matches<MaterialParameterType::Vector2, glm::vec2>);
+        static_assert(Matches<MaterialParameterType::Vector3, glm::vec3>);
+        static_assert(Matches<MaterialParameterType::Vector4, glm::vec4>);
+        static_assert(Matches<MaterialParameterType::Texture, MaterialTexture>);
+
+        std::optional<MaterialParameterType> ParseType(const std::string& name)
         {
-            static constexpr std::array<MaterialParameterInfo, 1> parameters{{
-                {
-                    .Name    = "Tint",
-                    .Type    = MaterialParameterType::Color,
-                    .Default = glm::vec4(1.0f),
-                    .Tooltip = "Multiplied with the sprite's texture and the SpriteRenderer's color"
-                }
-            }};
-            return parameters;
+            if (name == "Color")
+                return MaterialParameterType::Vector4;
+
+            return magic_enum::enum_cast<MaterialParameterType>(name);
         }
 
-        const std::array<MaterialShaderInfo, 2>& Shaders()
+        template<glm::length_t N>
+        Result<MaterialValue> ParseVectorValue(const std::string& name, const nlohmann::json& value)
         {
-            static const std::array<MaterialShaderInfo, 2> shaders{{
-                {
-                    .Id          = SpriteUnlitShader,
-                    .DisplayName = "Sprite Unlit",
-                    .Description = "Draws the sprite as it is, lights have no effect on it",
-                    .Parameters  = SpriteParameters()
-                },
-                {
-                    .Id          = SpriteLitShader,
-                    .DisplayName = "Sprite Lit",
-                    .Description = "Lit by the scene's ambient color and its 2D lights",
-                    .Parameters  = SpriteParameters()
-                }
-            }};
-            return shaders;
-        }
+            if (!value.is_array() || value.size() != static_cast<usize>(N))
+                return Unexpected("parameter '{}' must be an array of {} numbers", name, N);
 
-        Result<glm::vec4> ParseColor(const nlohmann::json& value)
-        {
-            if (!value.is_array() || value.size() != 4)
-                return Unexpected("a Color must be an array of 4 numbers");
-
-            glm::vec4 color{ 0.0f };
-            for (usize i = 0; i < 4; ++i)
+            glm::vec<N, f32> vector{ 0.0f };
+            for (glm::length_t i = 0; i < N; ++i)
             {
-                const nlohmann::json& channel = value[i];
-                if (!channel.is_number())
-                    return Unexpected("a Color must be an array of 4 numbers");
+                const nlohmann::json& component = value[static_cast<usize>(i)];
+                if (!component.is_number())
+                    return Unexpected("parameter '{}' must be an array of {} numbers", name, N);
 
-                color[static_cast<glm::length_t>(i)] = channel.get<f32>();
+                vector[i] = component.get<f32>();
             }
 
-            return color;
+            return MaterialValue(vector);
         }
 
         Result<MaterialValue> ParseValue(const std::string& name, const nlohmann::json& data)
@@ -83,7 +67,7 @@ namespace ByteForge
                 return Unexpected("parameter '{}' has no value", name);
 
             const std::string typeName = type->get<std::string>();
-            const std::optional<MaterialParameterType> parsedType = magic_enum::enum_cast<MaterialParameterType>(typeName);
+            const std::optional<MaterialParameterType> parsedType = ParseType(typeName);
             if (!parsedType)
                 return Unexpected("parameter '{}' has the unknown type '{}'", name, typeName);
 
@@ -94,13 +78,21 @@ namespace ByteForge
                         return Unexpected("parameter '{}' must be a number", name);
                     return MaterialValue(value->get<f32>());
 
-                case MaterialParameterType::Color:
+                case MaterialParameterType::Int:
                 {
-                    const Result<glm::vec4> color = ParseColor(*value);
-                    if (!color)
-                        return Unexpected("parameter '{}': {}", name, color.error());
-                    return MaterialValue(*color);
+                    if (!value->is_number_integer())
+                        return Unexpected("parameter '{}' must be a whole number", name);
+
+                    const i64 number = value->get<i64>();
+                    if (number < std::numeric_limits<i32>::min() || number > std::numeric_limits<i32>::max())
+                        return Unexpected("parameter '{}' does not fit an int", name);
+
+                    return MaterialValue(static_cast<i32>(number));
                 }
+
+                case MaterialParameterType::Vector2: return ParseVectorValue<2>(name, *value);
+                case MaterialParameterType::Vector3: return ParseVectorValue<3>(name, *value);
+                case MaterialParameterType::Vector4: return ParseVectorValue<4>(name, *value);
 
                 case MaterialParameterType::Texture:
                     if (!value->is_number_unsigned())
@@ -111,20 +103,51 @@ namespace ByteForge
             return Unexpected("parameter '{}' has an invalid type", name);
         }
 
+        template<glm::length_t N>
+        nlohmann::json ToJson(const glm::vec<N, f32>& vector)
+        {
+            nlohmann::json array = nlohmann::json::array();
+            for (glm::length_t i = 0; i < N; ++i)
+                array.push_back(vector[i]);
+            return array;
+        }
+
         nlohmann::json SerializeValue(const MaterialValue& value)
         {
             nlohmann::json json{
                 { "type", std::string(magic_enum::enum_name(GetMaterialParameterType(value))) }
             };
 
-            if (const auto* number = std::get_if<f32>(&value))
-                json["value"] = *number;
-            else if (const auto* color = std::get_if<glm::vec4>(&value))
-                json["value"] = nlohmann::json::array({ color->r, color->g, color->b, color->a });
-            else if (const auto* texture = std::get_if<MaterialTexture>(&value))
-                json["value"] = static_cast<u64>(texture->Handle);
+            std::visit([&](const auto& stored)
+            {
+                using T = std::decay_t<decltype(stored)>;
+                if constexpr (std::is_same_v<T, MaterialTexture>)
+                    json["value"] = static_cast<u64>(stored.Handle);
+                else if constexpr (std::is_same_v<T, f32> || std::is_same_v<T, i32>)
+                    json["value"] = stored;
+                else
+                    json["value"] = ToJson(stored);
+            }, value);
 
             return json;
+        }
+
+        Result<UUID> ParseLegacyShader(const std::string& id)
+        {
+            if (id == "Sprite/Unlit") return SpriteUnlitShaderId;
+            if (id == "Sprite/Lit")   return SpriteLitShaderId;
+            return Unexpected("unknown built-in shader '{}'", id);
+        }
+
+        std::string LegacyParameterName(const std::string_view name)
+        {
+            std::string result = "u_";
+            for (const char c : name)
+            {
+                if (c != ' ')
+                    result += c;
+            }
+            return result;
         }
     }
 
@@ -133,56 +156,105 @@ namespace ByteForge
         return static_cast<MaterialParameterType>(value.index());
     }
 
-    std::span<const MaterialShaderInfo> GetMaterialShaders() { return Shaders(); }
-
-    const MaterialShaderInfo* FindMaterialShader(const std::string_view id)
+    MaterialParameterType GetMaterialParameterType(const ShaderProperty& property)
     {
-        for (const MaterialShaderInfo& shader : Shaders())
+        switch (property.Type)
         {
-            if (shader.Id == id)
-                return &shader;
+            case ShaderPropertyType::Int:     return MaterialParameterType::Int;
+            case ShaderPropertyType::Float:   return MaterialParameterType::Float;
+            case ShaderPropertyType::Vector2: return MaterialParameterType::Vector2;
+            case ShaderPropertyType::Vector3: return MaterialParameterType::Vector3;
+            case ShaderPropertyType::Vector4:
+            case ShaderPropertyType::Color:   return MaterialParameterType::Vector4;
+            case ShaderPropertyType::Texture: return MaterialParameterType::Texture;
         }
-        return nullptr;
+        return MaterialParameterType::Float;
     }
 
-    MaterialValue ResolveMaterialParameter(const MaterialData& data, const MaterialParameterInfo& parameter)
+    MaterialValue ResolveMaterialValue(const MaterialData& data, const ShaderProperty& property)
     {
-        const auto it = data.Parameters.find(parameter.Name);
-        if (it != data.Parameters.end() && GetMaterialParameterType(it->second) == parameter.Type)
-            return it->second;
+        const MaterialParameterType type = GetMaterialParameterType(property);
 
-        return parameter.Default;
+        if (const auto it = data.Parameters.find(property.Name);
+            it != data.Parameters.end() && GetMaterialParameterType(it->second) == type)
+        {
+            return it->second;
+        }
+
+        switch (type)
+        {
+            case MaterialParameterType::Float:   return property.Default.x;
+            case MaterialParameterType::Vector2: return glm::vec2(property.Default);
+            case MaterialParameterType::Vector3: return glm::vec3(property.Default);
+            case MaterialParameterType::Vector4: return property.Default;
+            case MaterialParameterType::Int:     return static_cast<i32>(property.Default.x);
+            case MaterialParameterType::Texture: return MaterialTexture{};
+        }
+        return property.Default.x;
+    }
+
+    std::vector<std::string> FindUnusedMaterialValues(const MaterialData& data,
+                                                      const std::span<const ShaderProperty> properties)
+    {
+        std::vector<std::string> unused;
+        for (const auto& [name, value] : data.Parameters)
+        {
+            const auto property = std::ranges::find(properties, name, &ShaderProperty::Name);
+            if (property == properties.end() || GetMaterialParameterType(*property) != GetMaterialParameterType(value))
+                unused.push_back(name);
+        }
+        return unused;
     }
 
     MaterialAsset::MaterialAsset(const UUID handle, MaterialData data)
         : m_Handle(handle), m_Data(std::move(data)) {}
+
+    const TextureAsset* MaterialAsset::FindTexture(const UUID handle) const
+    {
+        const auto it = m_Textures.find(handle);
+        return it != m_Textures.end() ? it->second.get() : nullptr;
+    }
 
     Result<MaterialData> ParseMaterial(const nlohmann::json& data)
     {
         if (!data.is_object())
             return Unexpected("expected a JSON object");
 
-        if (const auto version = data.find("version"); version != data.end())
+        i64 version = FormatVersion;
+        if (const auto field = data.find("version"); field != data.end())
         {
-            if (!version->is_number_integer())
+            if (!field->is_number_integer())
                 return Unexpected("'version' must be a whole number");
 
-            if (version->get<i64>() > FormatVersion)
-                return Unexpected("the file was made by a newer ByteForge version (format {})", version->get<i64>());
+            version = field->get<i64>();
+            if (version > FormatVersion)
+                return Unexpected("the file was made by a newer ByteForge version (format {})", version);
         }
+
+        const bool legacy = version < 2;
 
         MaterialData material;
 
         if (const auto shader = data.find("shader"); shader != data.end())
         {
-            if (!shader->is_string())
-                return Unexpected("'shader' must be a string");
+            if (legacy)
+            {
+                if (!shader->is_string())
+                    return Unexpected("'shader' must be a string");
 
-            material.Shader = shader->get<std::string>();
+                const Result<UUID> builtIn = ParseLegacyShader(shader->get<std::string>());
+                if (!builtIn)
+                    return Unexpected(builtIn.error());
+
+                material.Shader = *builtIn;
+            } else
+            {
+                if (!shader->is_number_unsigned())
+                    return Unexpected("'shader' must be an asset handle");
+
+                material.Shader = UUID(shader->get<u64>());
+            }
         }
-
-        if (material.Shader.empty())
-            return Unexpected("'shader' must not be empty");
 
         if (const auto parameters = data.find("parameters"); parameters != data.end())
         {
@@ -195,7 +267,7 @@ namespace ByteForge
                 if (!value)
                     return Unexpected(value.error());
 
-                material.Parameters.emplace(item.key(), std::move(*value));
+                material.Parameters.emplace(legacy ? LegacyParameterName(item.key()) : item.key(), std::move(*value));
             }
         }
 
@@ -209,9 +281,9 @@ namespace ByteForge
             parameters[name] = SerializeValue(value);
 
         return nlohmann::json{
-            { "version",    FormatVersion         },
-            { "shader",     data.Shader           },
-            { "parameters", std::move(parameters) }
+            { "version",    FormatVersion                  },
+            { "shader",     static_cast<u64>(data.Shader)  },
+            { "parameters", std::move(parameters)          }
         };
     }
 }

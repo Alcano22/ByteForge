@@ -29,46 +29,46 @@ namespace
         return std::move(*result);
     }
 
-    const MaterialParameterInfo& Tint()
+    ShaderProperty MakeProperty(std::string name, const ShaderPropertyType type, const glm::vec4 defaultValue = {})
     {
-        const MaterialShaderInfo* shader = FindMaterialShader(SpriteLitShader);
-        REQUIRE(shader != nullptr);
-
-        const MaterialParameterInfo* tint = shader->FindParameter("Tint");
-        REQUIRE(tint != nullptr);
-        return *tint;
+        ShaderProperty property;
+        property.Name = std::move(name);
+        property.Type = type;
+        property.HasAlpha = true;
+        property.Default = defaultValue;
+        return property;
     }
 }
 
-TEST_CASE("Both built-in sprite shaders exist", "[assets][material]")
-{
-    CHECK(GetMaterialShaders().size() == 2);
-    CHECK(FindMaterialShader(SpriteUnlitShader) != nullptr);
-    CHECK(FindMaterialShader(SpriteLitShader) != nullptr);
-    CHECK(FindMaterialShader("Sprite/Missing") == nullptr);
-}
-
-TEST_CASE("A new material is an unlit sprite material without stored values", "[assets][material]")
+TEST_CASE("A new material uses the built-in unlit shader without stored values", "[assets][material]")
 {
     const MaterialData data;
-    CHECK(data.Shader == SpriteUnlitShader);
+    CHECK(data.Shader == SpriteUnlitShaderId);
     CHECK(data.Parameters.empty());
+    CHECK(FindBuiltInShader(SpriteUnlitShaderId) != nullptr);
+    CHECK(FindBuiltInShader(SpriteLitShaderId) != nullptr);
 }
 
 TEST_CASE("Parameter types follow the value", "[assets][material]")
 {
     CHECK(GetMaterialParameterType(MaterialValue(1.0f)) == MaterialParameterType::Float);
-    CHECK(GetMaterialParameterType(MaterialValue(glm::vec4(1.0f))) == MaterialParameterType::Color);
+    CHECK(GetMaterialParameterType(MaterialValue(glm::vec4(1.0f))) == MaterialParameterType::Vector4);
     CHECK(GetMaterialParameterType(MaterialValue(MaterialTexture{ UUID(7) })) == MaterialParameterType::Texture);
+    CHECK(GetMaterialParameterType(MaterialValue(glm::vec2(1.0f))) == MaterialParameterType::Vector2);
+    CHECK(GetMaterialParameterType(MaterialValue(glm::vec3(1.0f))) == MaterialParameterType::Vector3);
+    CHECK(GetMaterialParameterType(MaterialValue(3)) == MaterialParameterType::Int);
 }
 
 TEST_CASE("A material survives a round trip", "[assets][material]")
 {
     MaterialData data;
-    data.Shader = SpriteLitShader;
-    data.Parameters.emplace("Tint", glm::vec4(0.25f, 0.5f, 0.75f, 1.0f));
-    data.Parameters.emplace("Strength", 2.5f);
-    data.Parameters.emplace("Normal Map", MaterialTexture{ UUID(1234567890123ull) });
+    data.Shader = UUID(99);
+    data.Parameters.emplace("u_Tint", glm::vec4(0.25f, 0.5f, 0.75f, 1.0f));
+    data.Parameters.emplace("u_Strength", 2.5f);
+    data.Parameters.emplace("u_Count", -4);
+    data.Parameters.emplace("u_Offset", glm::vec2(1.0f, 2.0f));
+    data.Parameters.emplace("u_Axis", glm::vec3(0.0f, 1.0f, 0.0f));
+    data.Parameters.emplace("u_NormalMap", MaterialTexture{ UUID(1234567890123ull) });
 
     const Result<MaterialData> parsed = ParseMaterial(SerializeMaterial(data));
     REQUIRE(parsed.has_value());
@@ -78,18 +78,33 @@ TEST_CASE("A material survives a round trip", "[assets][material]")
 TEST_CASE("Materials are stored in a readable format", "[assets][material]")
 {
     MaterialData data;
-    data.Shader = SpriteLitShader;
-    data.Parameters.emplace("Tint", glm::vec4(1.0f, 0.5f, 0.0f, 1.0f));
-    data.Parameters.emplace("Normal Map", MaterialTexture{ UUID(42) });
+    data.Shader = SpriteLitShaderId;
+    data.Parameters.emplace("u_Tint", glm::vec4(1.0f, 0.5f, 0.0f, 1.0f));
+    data.Parameters.emplace("u_NormalMap", MaterialTexture{ UUID(42) });
 
     const nlohmann::json json = SerializeMaterial(data);
 
-    CHECK(json.at("version") == 1);
-    CHECK(json.at("shader") == "Sprite/Lit");
-    CHECK(json.at("parameters").at("Tint").at("type") == "Color");
-    CHECK(json.at("parameters").at("Tint").at("value") == nlohmann::json::array({ 1.0f, 0.5f, 0.0f, 1.0f }));
-    CHECK(json.at("parameters").at("Normal Map").at("type") == "Texture");
-    CHECK(json.at("parameters").at("Normal Map").at("value") == 42);
+    CHECK(json.at("version") == 2);
+    CHECK(json.at("shader") == static_cast<u64>(SpriteLitShaderId));
+    CHECK(json.at("parameters").at("u_Tint").at("type") == "Vector4");
+    CHECK(json.at("parameters").at("u_Tint").at("value") == nlohmann::json::array({ 1.0f, 0.5f, 0.0f, 1.0f }));
+    CHECK(json.at("parameters").at("u_NormalMap").at("type") == "Texture");
+    CHECK(json.at("parameters").at("u_NormalMap").at("value") == 42);
+}
+
+TEST_CASE("Format 1 materials are migrated on load", "[assets][material]")
+{
+    const MaterialData data = Parse(R"({
+        "version": 1,
+        "shader": "Sprite/Lit",
+        "parameters": { "Tint": { "type": "Color", "value": [1, 0.5, 0, 1] } }
+    })");
+
+    CHECK(data.Shader == SpriteLitShaderId);
+    REQUIRE(data.Parameters.contains("u_Tint"));
+    CHECK(std::get<glm::vec4>(data.Parameters.at("u_Tint")) == glm::vec4(1.0f, 0.5f, 0.0f, 1.0f));
+
+    CHECK_THAT(ParseError(R"({ "version": 1, "shader": "Custom/Water" })"), ContainsSubstring("'Custom/Water'"));
 }
 
 TEST_CASE("Missing fields use their defaults", "[assets][material]")
@@ -97,57 +112,74 @@ TEST_CASE("Missing fields use their defaults", "[assets][material]")
     CHECK(Parse("{}") == MaterialData{});
 }
 
-TEST_CASE("An unknown shader is kept instead of being replaced", "[assets][material]")
+TEST_CASE("Values resolve to what is stored or to the property's default", "[assets][material]")
 {
-    const MaterialData data = Parse(R"({ "shader": "Custom/Water" })");
-    CHECK(data.Shader == "Custom/Water");
-    CHECK(FindMaterialShader(data.Shader) == nullptr);
-}
-
-TEST_CASE("Parameters resolve to their stored value or their default", "[assets][material]")
-{
-    const MaterialParameterInfo& tint = Tint();
+    const ShaderProperty tint = MakeProperty("u_Tint", ShaderPropertyType::Color, glm::vec4(1.0f));
+    const ShaderProperty count = MakeProperty("u_Count", ShaderPropertyType::Int, glm::vec4(3.0f));
+    const ShaderProperty mask = MakeProperty("u_Mask", ShaderPropertyType::Texture);
 
     MaterialData data;
-    CHECK(std::get<glm::vec4>(ResolveMaterialParameter(data, tint)) == glm::vec4(1.0f));
+    CHECK(std::get<glm::vec4>(ResolveMaterialValue(data, tint)) == glm::vec4(1.0f));
+    CHECK(std::get<i32>(ResolveMaterialValue(data, count)) == 3);
+    CHECK_FALSE(std::get<MaterialTexture>(ResolveMaterialValue(data, mask)).Handle.IsSet());
 
-    data.Parameters.insert_or_assign("Tint", glm::vec4(0.5f));
-    CHECK(std::get<glm::vec4>(ResolveMaterialParameter(data, tint)) == glm::vec4(0.5f));
+    data.Parameters.insert_or_assign("u_Tint", glm::vec4(0.5f));
+    CHECK(std::get<glm::vec4>(ResolveMaterialValue(data, tint)) == glm::vec4(0.5f));
 
-    data.Parameters.insert_or_assign("Tint", 3.0f);
-    CHECK(std::get<glm::vec4>(ResolveMaterialParameter(data, tint)) == glm::vec4(1.0f));
+    data.Parameters.insert_or_assign("u_Tint", 3.0f);
+    CHECK(std::get<glm::vec4>(ResolveMaterialValue(data, tint)) == glm::vec4(1.0f));
 }
 
-TEST_CASE("A new material asset starts at revision zero", "[assets][material]")
+TEST_CASE("Values the shader does not use are found but kept", "[assets][material]")
+{
+    MaterialData data;
+    data.Parameters.emplace("u_Tint", glm::vec4(1.0f));
+    data.Parameters.emplace("u_Glow", 2.0f);
+    data.Parameters.emplace("u_Count", 1.0f);
+
+    const std::vector<ShaderProperty> properties{
+        MakeProperty("u_Tint", ShaderPropertyType::Color),
+        MakeProperty("u_Count", ShaderPropertyType::Int)
+    };
+
+    CHECK(FindUnusedMaterialValues(data, properties) == std::vector<std::string>{ "u_Count", "u_Glow" });
+    CHECK(data.Parameters.size() == 3);
+}
+
+TEST_CASE("A new material asset starts at revision zero without a resolved shader", "[assets][material]")
 {
     const MaterialAsset asset(UUID(1), MaterialData{});
     CHECK(asset.GetHandle() == UUID(1));
     CHECK(asset.GetRevision() == 0);
+    CHECK(asset.GetShader() == nullptr);
+    CHECK(asset.FindTexture(UUID(5)) == nullptr);
 }
 
 TEST_CASE("Malformed materials are rejected with a reason", "[assets][material]")
 {
     CHECK_THAT(ParseError("[]"), ContainsSubstring("JSON object"));
-    CHECK_THAT(ParseError(R"({ "version": 2 })"), ContainsSubstring("newer ByteForge"));
+    CHECK_THAT(ParseError(R"({ "version": 3 })"), ContainsSubstring("newer ByteForge"));
     CHECK_THAT(ParseError(R"({ "version": "1" })"), ContainsSubstring("version"));
-    CHECK_THAT(ParseError(R"({ "shader": 5 })"), ContainsSubstring("shader"));
-    CHECK_THAT(ParseError(R"({ "shader": "" })"), ContainsSubstring("empty"));
+    CHECK_THAT(ParseError(R"({ "shader": "Sprite/Lit" })"), ContainsSubstring("asset handle"));
+    CHECK_THAT(ParseError(R"({ "version": 1, "shader": 5 })"), ContainsSubstring("string"));
     CHECK_THAT(ParseError(R"({ "parameters": [] })"), ContainsSubstring("parameters"));
 }
 
 TEST_CASE("Malformed parameters are rejected with their name", "[assets][material]")
 {
-    CHECK_THAT(ParseError(R"({ "parameters": { "Tint": 1 } })"), ContainsSubstring("'Tint'"));
-    CHECK_THAT(ParseError(R"({ "parameters": { "Tint": { "value": 1 } } })"), ContainsSubstring("no type"));
-    CHECK_THAT(ParseError(R"({ "parameters": { "Tint": { "type": "Color" } } })"), ContainsSubstring("no value"));
-    CHECK_THAT(ParseError(R"({ "parameters": { "Tint": { "type": "Gradient", "value": 1 } } })"),
+    CHECK_THAT(ParseError(R"({ "parameters": { "u_Tint": 1 } })"), ContainsSubstring("'u_Tint'"));
+    CHECK_THAT(ParseError(R"({ "parameters": { "u_Tint": { "value": 1 } } })"), ContainsSubstring("no type"));
+    CHECK_THAT(ParseError(R"({ "parameters": { "u_Tint": { "type": "Vector4" } } })"), ContainsSubstring("no value"));
+    CHECK_THAT(ParseError(R"({ "parameters": { "u_Tint": { "type": "Gradient", "value": 1 } } })"),
                ContainsSubstring("unknown type 'Gradient'"));
-    CHECK_THAT(ParseError(R"({ "parameters": { "Tint": { "type": "Color", "value": [1, 1, 1] } } })"),
+    CHECK_THAT(ParseError(R"({ "parameters": { "u_Tint": { "type": "Vector4", "value": [1, 1, 1] } } })"),
                ContainsSubstring("4 numbers"));
-    CHECK_THAT(ParseError(R"({ "parameters": { "Tint": { "type": "Color", "value": [1, 1, "1", 1] } } })"),
+    CHECK_THAT(ParseError(R"({ "parameters": { "u_Tint": { "type": "Color", "value": [1, 1, "1", 1] } } })"),
                ContainsSubstring("4 numbers"));
-    CHECK_THAT(ParseError(R"({ "parameters": { "Strength": { "type": "Float", "value": "2" } } })"),
+    CHECK_THAT(ParseError(R"({ "parameters": { "u_Strength": { "type": "Float", "value": "2" } } })"),
                ContainsSubstring("number"));
-    CHECK_THAT(ParseError(R"({ "parameters": { "Map": { "type": "Texture", "value": -1 } } })"),
+    CHECK_THAT(ParseError(R"({ "parameters": { "u_Count": { "type": "Int", "value": 1.5 } } })"),
+               ContainsSubstring("whole number"));
+    CHECK_THAT(ParseError(R"({ "parameters": { "u_Map": { "type": "Texture", "value": -1 } } })"),
                ContainsSubstring("asset handle"));
 }

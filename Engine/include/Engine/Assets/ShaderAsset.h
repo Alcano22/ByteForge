@@ -1,9 +1,10 @@
 #pragma once
 
 #include "Engine/Core/Core.h"
+#include "Engine/Scene/UUID.h"
+#include "Engine/Renderer/Pipeline.h"
 #include "Engine/Renderer/Shader.h"
 #include "Engine/Renderer/ShaderStage.h"
-#include "Engine/Scene/UUID.h"
 
 #include <glm/glm.hpp>
 
@@ -14,6 +15,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace ByteForge
@@ -33,6 +35,7 @@ namespace ByteForge
     {
         bool Color = false;
         std::optional<glm::vec2> Range;
+        std::vector<f32> Default;
         std::string DisplayName;
         std::string Tooltip;
 
@@ -42,6 +45,7 @@ namespace ByteForge
     struct ShaderSourceInfo
     {
         ShaderDomain Domain = ShaderDomain::None;
+        BlendMode Blend = BlendMode::Alpha;
 
         std::map<std::string, ShaderAnnotations, std::less<>> Annotations;
     };
@@ -76,6 +80,8 @@ namespace ByteForge
         bool HasAlpha = false;
         std::optional<glm::vec2> Range;
         std::string Tooltip;
+
+        glm::vec4 Default{ 0.0f };
     };
 
     [[nodiscard]] BYTEFORGE_API std::span<const std::string_view> GetReservedShaderNames(ShaderDomain domain);
@@ -94,15 +100,20 @@ namespace ByteForge
         Failed
     };
 
+    using ShaderVariantFactory = std::function<Result<Ref<Shader>>(std::span<const std::string> defines)>;
+
     struct ShaderCompileResult
     {
         ShaderAssetState State = ShaderAssetState::Failed;
         ShaderDomain Domain = ShaderDomain::None;
+        BlendMode Blend = BlendMode::Alpha;
         std::string Error;
 
         Ref<Shader> Program;
         std::vector<ShaderProperty> Properties;
         std::vector<fs::path> Includes;
+
+        ShaderVariantFactory Variants;
     };
 
     [[nodiscard]] BYTEFORGE_API ShaderCompileResult CompileShaderAsset(const fs::path& path, std::string code);
@@ -118,6 +129,22 @@ namespace ByteForge
     [[nodiscard]] BYTEFORGE_API ShaderCompileResult LoadPrecompiledShaderAsset(UUID handle, const fs::path& path,
                                                                               std::string_view code);
 
+    struct BuiltInShader
+    {
+        UUID Handle;
+        std::string_view File;
+        std::string_view DisplayName;
+        std::string_view Description;
+    };
+
+    inline constexpr UUID SpriteUnlitShaderId{ 0xB7F0000000000001ull };
+    inline constexpr UUID SpriteLitShaderId{ 0xB7F0000000000002ull };
+
+    [[nodiscard]] BYTEFORGE_API std::span<const BuiltInShader> GetBuiltInShaders();
+    [[nodiscard]] BYTEFORGE_API const BuiltInShader* FindBuiltInShader(UUID handle);
+
+    [[nodiscard]] BYTEFORGE_API ShaderCompileResult CompileBuiltInShaderAsset(const BuiltInShader& shader);
+
     class BYTEFORGE_API ShaderAsset
     {
     public:
@@ -126,10 +153,13 @@ namespace ByteForge
         [[nodiscard]] UUID GetHandle() const { return m_Handle; }
         [[nodiscard]] ShaderAssetState GetState() const { return m_State; }
         [[nodiscard]] ShaderDomain GetDomain() const { return m_Domain; }
+        [[nodiscard]] BlendMode GetBlend() const { return m_Blend; }
         [[nodiscard]] const std::string& GetError() const { return m_Error; }
 
         [[nodiscard]] const Ref<Shader>& GetProgram() const { return m_Program; }
         [[nodiscard]] const std::vector<ShaderProperty>& GetProperties() const { return m_Properties; }
+
+        [[nodiscard]] Result<Ref<Shader>> GetVariant(std::span<const std::string> defines);
 
         [[nodiscard]] const std::vector<fs::path>& GetIncludes() const { return m_Includes; }
         [[nodiscard]] u64 GetRevision() const { return m_Revision; }
@@ -140,11 +170,15 @@ namespace ByteForge
         UUID m_Handle;
         ShaderAssetState m_State = ShaderAssetState::Failed;
         ShaderDomain m_Domain = ShaderDomain::None;
+        BlendMode m_Blend = BlendMode::Alpha;
         std::string m_Error;
 
         Ref<Shader> m_Program;
         std::vector<ShaderProperty> m_Properties;
         std::vector<fs::path> m_Includes;
         u64 m_Revision = 0;
+
+        ShaderVariantFactory m_Variants;
+        std::unordered_map<std::string, Result<Ref<Shader>>> m_VariantCache;
     };
 }

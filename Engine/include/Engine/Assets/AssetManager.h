@@ -74,6 +74,8 @@ namespace ByteForge
 
         [[nodiscard]] static Result<UUID> CreateMaterial(const fs::path& relativePath);
 
+        [[nodiscard]] static const Ref<MaterialAsset>& GetDefaultMaterial();
+
         [[nodiscard]] static Ref<ShaderAsset> LoadShader(UUID handle);
         [[nodiscard]] static Result<UUID> CreateShader(const fs::path& relativePath, ShaderDomain domain);
 
@@ -99,5 +101,7 @@ namespace ByteForge
         static void FinishFontLoads();
 
         static void RefreshSprite(Sprite& sprite);
+
+        static void ResolveMaterial(MaterialAsset& material);
     };
 }

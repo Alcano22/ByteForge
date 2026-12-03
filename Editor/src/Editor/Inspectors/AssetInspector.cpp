@@ -349,21 +349,111 @@ namespace ByteForge::EditorUI
             ImGui::PopTextWrapPos();
         }
 
-        bool DrawMaterialParameter(const MaterialParameterInfo& parameter,
-                                   MaterialValue& value, EditorContext& context)
+        std::string ShaderDisplayName(const UUID handle)
         {
-            const std::string label(parameter.Name);
+            if (const BuiltInShader* builtIn = FindBuiltInShader(handle))
+                return std::string(builtIn->DisplayName);
+
+            AssetMetadata metadata;
+            if (AssetRegistry::TryGetMetadata(handle, metadata))
+                return ToUtf8(metadata.Path.stem());
+
+            return handle.IsSet() ? std::format("Missing ({:016x})", static_cast<u64>(handle)) : std::string("None");
+        }
+
+        bool DrawShaderPicker(MaterialData& data)
+        {
+            const std::string preview = ShaderDisplayName(data.Shader);
+            if (!ImGui::BeginCombo("Shader", preview.c_str()))
+                return false;
+
+            bool changed = false;
+            const auto option = [&](const UUID handle, const std::string& name, const std::string_view tooltip)
+            {
+                const bool selected = handle == data.Shader;
+                if (ImGui::Selectable(name.c_str(), selected) && !selected)
+                {
+                    data.Shader = handle;
+                    changed = true;
+                }
+
+                if (!tooltip.empty())
+                    ImGui::SetItemTooltip("%.*s", static_cast<int>(tooltip.size()), tooltip.data());
+
+                if (selected)
+                    ImGui::SetItemDefaultFocus();
+            };
+
+            for (const BuiltInShader& shader : GetBuiltInShaders())
+                option(shader.Handle, std::string(shader.DisplayName), shader.Description);
+
+            bool separated = false;
+            for (const AssetMetadata& metadata : AssetRegistry::GetAssetsOfType(AssetType::Shader))
+            {
+                if (AssetManager::LoadShader(metadata.Handle)->GetDomain() != ShaderDomain::Sprite) continue;
+
+                if (!separated)
+                {
+                    ImGui::Separator();
+                    separated = true;
+                }
+
+                const std::string path = ToGenericUtf8(metadata.Path);
+                ImGui::PushID(path.c_str());
+                option(metadata.Handle, ToUtf8(metadata.Path.stem()), path);
+                ImGui::PopID();
+            }
+
+            ImGui::EndCombo();
+            return changed;
+        }
+
+        bool DrawMaterialProperty(const ShaderProperty& property, MaterialValue& value, EditorContext& context)
+        {
+            const char* label = property.DisplayName.c_str();
             bool changed = false;
 
-            if (auto* number = std::get_if<f32>(&value))
-                changed = ImGui::DragFloat(label.c_str(), number, 0.01f);
-            else if (auto* color = std::get_if<glm::vec4>(&value))
-                changed = ImGui::ColorEdit4(label.c_str(), glm::value_ptr(*color));
-            else if (auto* texture = std::get_if<MaterialTexture>(&value))
-                changed = AssetReferenceField(label.c_str(), AssetType::Texture2D, texture->Handle, context.SelectionContext);
+            switch (property.Type)
+            {
+                case ShaderPropertyType::Float:
+                {
+                    f32& number = std::get<f32>(value);
+                    changed = property.Range ? ImGui::SliderFloat(label, &number, property.Range->x, property.Range->y)
+                                             : ImGui::DragFloat(label, &number, 0.01f);
+                    break;
+                }
+                case ShaderPropertyType::Int:
+                {
+                    i32& number = std::get<i32>(value);
+                    changed = property.Range
+                            ? ImGui::SliderInt(label, &number, static_cast<i32>(property.Range->x),
+                                               static_cast<i32>(property.Range->y))
+                            : ImGui::DragInt(label, &number);
+                    break;
+                }
+                case ShaderPropertyType::Vector2:
+                    changed = ImGui::DragFloat2(label, glm::value_ptr(std::get<glm::vec2>(value)), 0.01f);
+                    break;
+                case ShaderPropertyType::Vector3:
+                    changed = ImGui::DragFloat3(label, glm::value_ptr(std::get<glm::vec3>(value)), 0.01f);
+                    break;
+                case ShaderPropertyType::Vector4:
+                    changed = ImGui::DragFloat4(label, glm::value_ptr(std::get<glm::vec4>(value)), 0.01f);
+                    break;
+                case ShaderPropertyType::Color:
+                {
+                    f32* color = glm::value_ptr(std::get<glm::vec4>(value));
+                    changed = property.HasAlpha ? ImGui::ColorEdit4(label, color) : ImGui::ColorEdit3(label, color);
+                    break;
+                }
+                case ShaderPropertyType::Texture:
+                    changed = AssetReferenceField(label, AssetType::Texture2D, std::get<MaterialTexture>(value).Handle,
+                                                  context.SelectionContext, "White");
+                    break;
+            }
 
-            if (!parameter.Tooltip.empty())
-                ImGui::SetItemTooltip("%.*s", static_cast<int>(parameter.Tooltip.size()), parameter.Tooltip.data());
+            if (!property.Tooltip.empty())
+                ImGui::SetItemTooltip("%s", property.Tooltip.c_str());
 
             return changed;
         }
@@ -371,59 +461,71 @@ namespace ByteForge::EditorUI
         void DrawMaterialInspector(const AssetMetadata& metadata, EditorContext& context)
         {
             MaterialData data = AssetManager::LoadMaterial(metadata.Handle)->GetData();
-            bool changed = false;
+            bool changed = DrawShaderPicker(data);
 
-            const MaterialShaderInfo* shader = FindMaterialShader(data.Shader);
-            const std::string preview = shader != nullptr ? std::string(shader->DisplayName)
-                                                          : std::format("Unknown ({})", data.Shader);
+            const Ref<ShaderAsset> shader = data.Shader.IsSet() ? AssetManager::LoadShader(data.Shader) : nullptr;
+            const bool usable = shader && shader->GetProgram() && shader->GetDomain() == ShaderDomain::Sprite;
 
-            if (ImGui::BeginCombo("Shader", preview.c_str()))
+            if (const BuiltInShader* builtIn = FindBuiltInShader(data.Shader))
+                DisabledTextWrapped(builtIn->Description);
+
+            if (!shader)
+                ErrorTextWrapped("No shader, sprites with this material are drawn magenta.");
+            else if (!shader->GetProgram())
             {
-                for (const MaterialShaderInfo& candidate : GetMaterialShaders())
-                {
-                    const bool selected = &candidate == shader;
-                    const std::string name(candidate.DisplayName);
+                ErrorTextWrapped("The shader cannot be used, sprites with this material are drawn magenta:");
+                ImGui::TextWrapped("%s", shader->GetError().c_str());
+            } else if (shader->GetDomain() != ShaderDomain::Sprite)
+                ErrorTextWrapped("This is not a Sprite shader, sprites with this material are drawn magenta.");
+            else if (shader->GetState() == ShaderAssetState::Failed)
+                ErrorTextWrapped("The shader's last change does not compile, the previous version is used.");
 
-                    if (ImGui::Selectable(name.c_str(), selected) && !selected)
+            if (usable)
+            {
+                const std::vector<ShaderProperty>& properties = shader->GetProperties();
+                if (!properties.empty())
+                    ImGui::SeparatorText("Properties");
+
+                for (const ShaderProperty& property : properties)
+                {
+                    ImGui::PushID(property.Name.c_str());
+
+                    MaterialValue value = ResolveMaterialValue(data, property);
+                    if (DrawMaterialProperty(property, value, context))
                     {
-                        data.Shader = candidate.Id;
+                        data.Parameters.insert_or_assign(property.Name, std::move(value));
                         changed = true;
                     }
-                    ImGui::SetItemTooltip("%.*s", static_cast<int>(candidate.Description.size()),
-                                          candidate.Description.data());
 
-                    if (selected)
-                        ImGui::SetItemDefaultFocus();
-                }
-                ImGui::EndCombo();
-            }
-
-            shader = FindMaterialShader(data.Shader);
-            if (shader == nullptr)
-            {
-                ErrorTextWrapped("This shader does not exist. Pick one of the built-in shaders above, "
-                                 "the stored parameter values are kept.");
-            } else
-            {
-                DisabledTextWrapped(shader->Description);
-
-                if (!shader->Parameters.empty())
-                {
-                    ImGui::SeparatorText("Parameters");
-
-                    for (const MaterialParameterInfo& parameter : shader->Parameters)
+                    if (data.Parameters.contains(property.Name) && ImGui::BeginPopupContextItem("##Reset"))
                     {
-                        const std::string name(parameter.Name);
-                        ImGui::PushID(name.c_str());
-
-                        MaterialValue value = ResolveMaterialParameter(data, parameter);
-                        if (DrawMaterialParameter(parameter, value, context))
+                        if (ImGui::MenuItem("Reset to Default"))
                         {
-                            data.Parameters.insert_or_assign(name, std::move(value));
+                            data.Parameters.erase(property.Name);
                             changed = true;
                         }
+                        ImGui::EndPopup();
+                    }
 
-                        ImGui::PopID();
+                    ImGui::PopID();
+                }
+
+                const std::vector<std::string> unused = FindUnusedMaterialValues(data, properties);
+                if (!unused.empty())
+                {
+                    ImGui::Spacing();
+                    ImGui::TextDisabled("%zu stored value(s) this shader does not use", unused.size());
+
+                    std::string names;
+                    for (const std::string& name : unused)
+                        names += (names.empty() ? "" : ", ") + name;
+                    ImGui::SetItemTooltip("%s", names.c_str());
+
+                    if (ImGui::SmallButton("Remove Unused Values"))
+                    {
+                        for (const std::string& name : unused)
+                            data.Parameters.erase(name);
+                        changed = true;
                     }
                 }
             }
