@@ -63,6 +63,7 @@ namespace ByteForge
         m_Context.CodeEditor.Init();
 
         AssetRegistry::Init(Project::GetActive().GetAssetDirectory());
+        m_HotReload = MakeScope<AssetHotReload>();
         AssetManager::SetFontCacheDirectory(GetStateDirectory() / "Cache" / "Fonts");
 
         m_Context.Scripts.RequestReload();
@@ -97,6 +98,9 @@ namespace ByteForge
 
     void EditorLayer::OnUpdate(const Timestep ts)
     {
+        if (m_HotReload)
+            m_HotReload->Update(ts);
+
         m_Context.OnUpdate(ts);
     }
 

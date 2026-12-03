@@ -944,6 +944,42 @@ namespace ByteForge
             CompileShader(*it->second, metadata);
     }
 
+    void AssetManager::ReloadChanged(const std::span<const UUID> assets, const std::span<const fs::path> files)
+    {
+        std::vector<UUID> targets;
+        const auto add = [&](const UUID handle)
+        {
+            if (!std::ranges::contains(targets, handle))
+                targets.push_back(handle);
+        };
+
+        for (const UUID handle : assets)
+        {
+            if (s_Assets.contains(handle) || s_Materials.contains(handle) || s_Shaders.contains(handle))
+                add(handle);
+        }
+
+        for (const auto& [handle, shader] : s_Shaders)
+        {
+            const bool affected = std::ranges::any_of(shader->GetIncludes(), [&](const fs::path& include)
+            {
+                return std::ranges::contains(files, include);
+            });
+
+            if (affected)
+                add(handle);
+        }
+
+        for (const UUID handle : targets)
+        {
+            AssetMetadata metadata;
+            if (AssetRegistry::TryGetMetadata(handle, metadata))
+                CORE_INFO("Hot reload: '{}'", ToGenericUtf8(metadata.Path));
+
+            Reload(handle);
+        }
+    }
+
     void AssetManager::Update()
     {
         FinishFontLoads();

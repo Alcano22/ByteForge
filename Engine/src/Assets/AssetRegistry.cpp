@@ -287,6 +287,123 @@ namespace ByteForge
         return {};
     }
 
+    AssetSyncResult AssetRegistry::Synchronize(const FileChanges& changes)
+    {
+        AssetSyncResult result;
+        if (IsPacked() || changes.IsEmpty())
+            return result;
+
+        std::vector<std::pair<UUID, FileChange>> vanished;
+        for (const FileChange& change : changes.Removed)
+        {
+            const auto it = s_PathToHandle.find(ToGenericUtf8(change.Path));
+            if (it == s_PathToHandle.end()) continue;
+
+            const auto asset = s_Assets.find(it->second);
+            if (asset == s_Assets.end() || asset->second.Path != change.Path)
+            {
+                s_PathToHandle.erase(it);
+                continue;
+            }
+
+            vanished.emplace_back(it->second, change);
+        }
+
+        const auto relocate = [&](const auto vanishedIt, const fs::path& to)
+        {
+            Relocate(vanishedIt->first, to);
+            result.Moved.push_back(vanishedIt->first);
+            vanished.erase(vanishedIt);
+        };
+
+        for (const FileChange& change : changes.Added)
+        {
+            if (s_PathToHandle.contains(ToGenericUtf8(change.Path))) continue;
+
+            const fs::path absolute = s_AssetRoot / change.Path;
+
+            AssetMetadata metadata;
+            if (ReadMeta(GetMetaPath(absolute), metadata))
+            {
+                const auto moved = std::ranges::find(vanished, metadata.Handle, &std::pair<UUID, FileChange>::first);
+                if (moved != vanished.end())
+                {
+                    relocate(moved, change.Path);
+                    continue;
+                }
+
+                if (s_Assets.contains(metadata.Handle))
+                {
+                    metadata.Handle = UUID();
+                    metadata.Path = change.Path;
+                    WriteMeta(absolute, metadata);
+                    Register(metadata);
+                    result.Added.push_back(metadata.Handle);
+
+                    CORE_INFO("AssetRegistry: '{}' is a copy and gets an id of its own", ToGenericUtf8(change.Path));
+                    continue;
+                }
+            } else
+            {
+                const auto matches = [&](const std::pair<UUID, FileChange>& entry)
+                {
+                    return entry.second.Stamp == change.Stamp
+                        && entry.second.Path.extension() == change.Path.extension();
+                };
+
+                if (std::ranges::count_if(vanished, matches) == 1)
+                {
+                    const auto moved = std::ranges::find_if(vanished, matches);
+
+                    std::error_code error;
+                    fs::rename(GetMetaPath(s_AssetRoot / moved->second.Path), GetMetaPath(absolute), error);
+                    if (!error)
+                    {
+                        CORE_INFO("AssetRegistry: '{}' was renamed to '{}', its .meta moved along",
+                                  ToGenericUtf8(moved->second.Path), ToGenericUtf8(change.Path));
+                        relocate(moved, change.Path);
+                        continue;
+                    }
+                }
+            }
+
+            result.Added.push_back(Import(change.Path));
+        }
+
+        for (const auto& [handle, change] : vanished)
+        {
+            Forget(handle);
+            result.Removed.push_back(handle);
+        }
+
+        for (const FileChange& change : changes.Modified)
+        {
+            const auto it = s_PathToHandle.find(ToGenericUtf8(change.Path));
+            if (it == s_PathToHandle.end()) continue;
+
+            const UUID handle = it->second;
+
+            if (const auto asset = s_Assets.find(handle); asset != s_Assets.end() && asset->second.Type == AssetType::Model)
+            {
+                const AssetMetadata owner = asset->second;
+                UnregisterSubAssets(handle);
+                RegisterSubAssets(owner);
+            }
+
+            result.Modified.push_back(handle);
+        }
+
+        if (!result.IsEmpty())
+            ++s_Revision;
+
+        return result;
+    }
+
+    bool AssetRegistry::IsWatchedFile(const fs::path& relativePath)
+    {
+        return !IsMetaFile(relativePath) && !IsTemporaryFile(relativePath);
+    }
+
     bool AssetRegistry::TryGetMetadata(const UUID handle, AssetMetadata& outMetadata)
     {
         const auto it = s_Assets.find(handle);
@@ -446,6 +563,43 @@ namespace ByteForge
         }
 
         return ParseMeta(*data, outMetadata);
+    }
+
+    void AssetRegistry::Register(const AssetMetadata& metadata)
+    {
+        s_Assets[metadata.Handle] = metadata;
+        s_PathToHandle[ToGenericUtf8(metadata.Path)] = metadata.Handle;
+        RegisterSubAssets(metadata);
+        ++s_Revision;
+    }
+
+    void AssetRegistry::Forget(const UUID handle)
+    {
+        const auto it = s_Assets.find(handle);
+        if (it == s_Assets.end()) return;
+
+        s_PathToHandle.erase(ToGenericUtf8(it->second.Path));
+        UnregisterSubAssets(handle);
+        s_Assets.erase(handle);
+        ++s_Revision;
+    }
+
+    void AssetRegistry::Relocate(const UUID handle, const fs::path& to)
+    {
+        const auto it = s_Assets.find(handle);
+        if (it == s_Assets.end()) return;
+
+        s_PathToHandle.erase(ToGenericUtf8(it->second.Path));
+        s_PathToHandle[ToGenericUtf8(to)] = handle;
+        it->second.Path = to;
+
+        for (const UUID child : GetSubAssets(handle))
+        {
+            if (const auto sub = s_Assets.find(child); sub != s_Assets.end())
+                sub->second.Path = to;
+        }
+
+        ++s_Revision;
     }
 
     void AssetRegistry::RegisterSubAssets(const AssetMetadata& owner)

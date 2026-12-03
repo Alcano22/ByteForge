@@ -17,6 +17,7 @@
 
 #include <expected>
 #include <filesystem>
+#include <span>
 #include <string>
 
 namespace ByteForge
@@ -91,6 +92,7 @@ namespace ByteForge
         [[nodiscard]] static Ref<Mesh> LoadMesh(UUID handle);
 
         static void Reload(UUID handle);
+        static void ReloadChanged(std::span<const UUID> assets, std::span<const fs::path> files);
 
     private:
         static void RequestFontLoad(UUID handle);

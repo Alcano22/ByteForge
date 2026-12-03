@@ -64,6 +64,8 @@ add_executable(ByteForgeTests
         src/Assets/TilesetTests.cpp
         src/Assets/ModelTests.cpp
         src/Assets/ShaderAssetTests.cpp
+        src/Assets/DirectoryWatcherTests.cpp
+        src/Assets/AssetSyncTests.cpp
         src/Project/ProjectTests.cpp
         src/Project/ProjectSettingsTests.cpp
         src/Project/RecentProjectsTests.cpp

@@ -140,6 +140,8 @@ add_library(Engine SHARED
         src/Assets/Tileset.cpp
         src/Assets/Model.cpp
         src/Assets/ShaderAsset.cpp
+        src/Assets/DirectoryWatcher.cpp
+        src/Assets/AssetHotReload.cpp
         src/Audio/AudioEngine.cpp
         src/Audio/AudioSystem.cpp
         src/Audio/MiniAudioImpl.cpp

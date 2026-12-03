@@ -2,6 +2,7 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Assets/AssetMetadata.h"
+#include "Engine/Assets/DirectoryWatcher.h"
 #include "Engine/Text/FontAtlasFile.h"
 
 #include <nlohmann/json_fwd.hpp>
@@ -18,6 +19,19 @@
 namespace ByteForge
 {
     class PakArchive;
+
+    struct AssetSyncResult
+    {
+        std::vector<UUID> Added;
+        std::vector<UUID> Moved;
+        std::vector<UUID> Removed;
+        std::vector<UUID> Modified;
+
+        [[nodiscard]] bool IsEmpty() const
+        {
+            return Added.empty() && Moved.empty() && Removed.empty() && Modified.empty();
+        }
+    };
 
     class BYTEFORGE_API AssetSource
     {
@@ -57,6 +71,10 @@ namespace ByteForge
         static Result<> Move(const fs::path& from, const fs::path& to);
         static Result<> MoveToTrash(const fs::path& relativePath);
 
+        static AssetSyncResult Synchronize(const FileChanges& changes);
+
+        [[nodiscard]] static bool IsWatchedFile(const fs::path& relativePath);
+
         [[nodiscard]] static bool TryGetMetadata(UUID handle, AssetMetadata& outMetadata);
         [[nodiscard]] static UUID GetHandle(const fs::path& relativePath);
 
@@ -80,6 +98,10 @@ namespace ByteForge
     private:
         static void WriteMeta(const fs::path& absolutePath, const AssetMetadata& metadata);
         [[nodiscard]] static bool ReadMeta(const fs::path& metaPath, AssetMetadata& outMetadata);
+
+        static void Register(const AssetMetadata& metadata);
+        static void Forget(UUID handle);
+        static void Relocate(UUID handle, const fs::path& to);
 
         static void RegisterSubAssets(const AssetMetadata& owner);
         static void UnregisterSubAssets(UUID owner);
