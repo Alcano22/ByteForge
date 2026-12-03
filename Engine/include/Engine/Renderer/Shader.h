@@ -2,6 +2,7 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Renderer/Buffer.h"
+#include "Engine/Renderer/ShaderLibrary.h"
 
 #include <filesystem>
 #include <string>
@@ -46,5 +47,7 @@ namespace ByteForge
 
         [[nodiscard]] static Ref<Shader> CreateFromSource(const fs::path& path, std::string code,
                                                           ShaderCompileOptions options = {});
+
+        [[nodiscard]] static Ref<Shader> CreatePrecompiled(const fs::path& path, ShaderBinaries binaries);
     };
 }

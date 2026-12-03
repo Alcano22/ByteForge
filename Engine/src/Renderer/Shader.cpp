@@ -56,4 +56,10 @@ namespace ByteForge
         };
         return RenderBackend::Get().CreateShader(source);
     }
+
+    Ref<Shader> Shader::CreatePrecompiled(const fs::path& path, ShaderBinaries binaries)
+    {
+        const ShaderSource source{ .Path = path, .Precompiled = std::move(binaries) };
+        return RenderBackend::Get().CreateShader(source);
+    }
 }

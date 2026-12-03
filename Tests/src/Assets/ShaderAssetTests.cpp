@@ -1,6 +1,8 @@
 #include "TestUtilities.h"
 
 #include <Engine/Assets/ShaderAsset.h>
+#include <Engine/Assets/Pak.h>
+#include <Engine/Renderer/ShaderLibrary.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -176,4 +178,55 @@ TEST_CASE("A failed compile keeps the last working shader data", "[assets][shade
     REQUIRE(asset.GetProperties().size() == 1);
     CHECK(asset.GetIncludes().size() == 1);
     CHECK(asset.GetRevision() == 2);
+}
+
+TEST_CASE("Shader variant names are sorted and stable", "[assets][shader]")
+{
+    CHECK(ShaderLibrary::MakeVariantName({}) == "default");
+
+    const std::vector<std::string> defines{ "LIT", "ENTITY_ID" };
+    CHECK(ShaderLibrary::MakeVariantName(defines) == "ENTITY_ID+LIT");
+}
+
+TEST_CASE("Precompiled shader asset stages live under .shaders", "[assets][shader]")
+{
+    CHECK(GetShaderAssetEntry(UUID(0xab), {}, ShaderStage::Vertex) == ".shaders/00000000000000ab/default.vs.spv");
+    CHECK(GetShaderAssetEntry(UUID(0xab), {}, ShaderStage::Fragment) == ".shaders/00000000000000ab/default.ps.spv");
+
+    CHECK(GetPlayerShaderVariants(ShaderDomain::Sprite).size() == 1);
+    CHECK(GetPlayerShaderVariants(ShaderDomain::None).empty());
+}
+
+TEST_CASE("SPIR-V from an archive is checked before use", "[assets][shader]")
+{
+    const std::vector<u32> valid{ 0x07230203, 0x00010600 };
+    CHECK(ShaderLibrary::ParseSpirv(std::as_bytes(std::span(valid)), "valid.spv"));
+
+    const std::vector<u32> wrongMagic{ 0xdeadbeef };
+    const auto rejected = ShaderLibrary::ParseSpirv(std::as_bytes(std::span(wrongMagic)), "broken.spv");
+    REQUIRE_FALSE(rejected);
+    CHECK(rejected.error() == "'broken.spv' is not valid SPIR-V (wrong magic number)");
+
+    const std::array<std::byte, 3> truncated{};
+    CHECK_FALSE(ShaderLibrary::ParseSpirv(truncated, "short.spv"));
+}
+
+TEST_CASE("Exporting include files adds nothing, broken annotations fail", "[assets][shader]")
+{
+    const TemporaryDirectory directory;
+    WriteTextFile(directory / "Common.hlsl", "float Square(float x) { return x * x; }\n");
+    WriteTextFile(directory / "Broken.hlsl", "// @domain Sprite\n// @colour\nfloat4 u_Tint;\n");
+
+    Result<Scope<PakWriter>> writer = PakWriter::Create(directory / "test.bfpak");
+    RequireSuccess(writer);
+
+    const Result<usize> include = PrecompileShaderAsset(**writer, UUID(1), directory / "Common.hlsl");
+    RequireSuccess(include);
+    CHECK(*include == 0);
+
+    const Result<usize> broken = PrecompileShaderAsset(**writer, UUID(2), directory / "Broken.hlsl");
+    REQUIRE_FALSE(broken);
+    CHECK(broken.error() == "line 2: unknown annotation '@colour'");
+
+    RequireSuccess((*writer)->Finish());
 }

@@ -22,33 +22,8 @@ namespace ByteForge
         std::string MakeEntryPath(const std::string_view file, const std::span<const std::string> defines,
                                   const ShaderStage stage)
         {
-            std::vector<std::string> sorted(defines.begin(), defines.end());
-            std::ranges::sort(sorted);
-
-            std::string variant;
-            for (const std::string& define : sorted)
-            {
-                if (!variant.empty())
-                    variant += '+';
-                variant += define;
-            }
-
-            return std::format("shaders/{}/{}.{}.spv",
-                               file, variant.empty() ? "default" : variant, stage == ShaderStage::Vertex ? "vs" : "ps");
-        }
-
-        Result<std::vector<u32>> ToWords(const std::span<const std::byte> bytes, const std::string& path)
-        {
-            if (bytes.size() < sizeof(u32) || bytes.size() % sizeof(u32) != 0)
-                return Unexpected("'{}' is not valid SPIR-V", path);
-
-            std::vector<u32> words(bytes.size() / sizeof(u32));
-            std::memcpy(words.data(), bytes.data(), bytes.size());
-
-            if (words.front() != SpirvMagic)
-                return Unexpected("'{}' is not valid SPIR-V (wrong magic number)", path);
-
-            return words;
+            return std::format("shaders/{}/{}.{}.spv", file, ShaderLibrary::MakeVariantName(defines),
+                               stage == ShaderStage::Vertex ? "vs" : "ps");
         }
 
         Result<> AddStage(PakWriter& writer, const ShaderVariant& variant,
@@ -140,12 +115,43 @@ namespace ByteForge
                 return Unexpected("shader variant '{}' was not precompiled, add it to "
                                   "ShaderLibrary::GetBuiltinVariants ({})", path, bytes.error());
 
-            Result<std::vector<u32>> words = ToWords(*bytes, path);
+            Result<std::vector<u32>> words = ParseSpirv(*bytes, path);
             if (!words)
                 return Unexpected(words.error());
 
             (stage == ShaderStage::Vertex ? binaries.Vertex : binaries.Fragment) = std::move(*words);
         }
         return binaries;
+    }
+
+    std::string ShaderLibrary::MakeVariantName(const std::span<const std::string> defines)
+    {
+        std::vector<std::string> sorted(defines.begin(), defines.end());
+        std::ranges::sort(sorted);
+
+        std::string variant;
+        for (const std::string& define : sorted)
+        {
+            if (!variant.empty())
+                variant += '+';
+            variant += define;
+        }
+
+        return variant.empty() ? "default" : variant;
+    }
+
+    Result<std::vector<u32> > ShaderLibrary::ParseSpirv(const std::span<const std::byte> bytes,
+                                                        const std::string_view name)
+    {
+        if (bytes.size() < sizeof(u32) || bytes.size() % sizeof(u32) != 0)
+            return Unexpected("'{}' is not valid SPIR-V", name);
+
+        std::vector<u32> words(bytes.size() / sizeof(u32));
+        std::memcpy(words.data(), bytes.data(), bytes.size());
+
+        if (words.front() != SpirvMagic)
+            return Unexpected("'{}' is not valid SPIR-V (wrong magic number)", name);
+
+        return words;
     }
 }

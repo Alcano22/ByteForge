@@ -175,11 +175,14 @@ namespace ByteForge
                 return;
             }
 
-            ShaderCompileResult result = CompileShaderAsset(AssetRegistry::GetAssetRoot() / metadata.Path,
-                                                            std::string(reinterpret_cast<const char*>(bytes->data()),
-                                                                        bytes->size()));
+            std::string code(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+
+            ShaderCompileResult result = AssetRegistry::IsPacked()
+                ? LoadPrecompiledShaderAsset(asset.GetHandle(), metadata.Path, code)
+                : CompileShaderAsset(AssetRegistry::GetAssetRoot() / metadata.Path, std::move(code));
+
             if (result.State == ShaderAssetState::Failed)
-                CORE_ERROR("Shader '{}' does not compile:\n{}", ToGenericUtf8(metadata.Path), result.Error);
+                CORE_ERROR("Shader '{}' cannot be used:\n{}", ToGenericUtf8(metadata.Path), result.Error);
 
             asset.ApplyCompileResult(std::move(result));
         }

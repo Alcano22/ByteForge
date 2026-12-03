@@ -2,6 +2,7 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Renderer/Shader.h"
+#include "Engine/Renderer/ShaderStage.h"
 #include "Engine/Scene/UUID.h"
 
 #include <glm/glm.hpp>
@@ -17,6 +18,8 @@
 
 namespace ByteForge
 {
+    class PakWriter;
+
     inline constexpr const char* ShaderExtension = ".hlsl";
 
     enum class ShaderDomain : u8
@@ -103,6 +106,17 @@ namespace ByteForge
     };
 
     [[nodiscard]] BYTEFORGE_API ShaderCompileResult CompileShaderAsset(const fs::path& path, std::string code);
+
+    [[nodiscard]] BYTEFORGE_API std::span<const std::vector<std::string>> GetPlayerShaderVariants(ShaderDomain domain);
+
+    [[nodiscard]] BYTEFORGE_API std::string GetShaderAssetEntry(UUID handle, std::span<const std::string> defines,
+                                                                ShaderStage stage);
+
+    [[nodiscard]] BYTEFORGE_API Result<usize> PrecompileShaderAsset(PakWriter& writer, UUID handle,
+                                                                    const fs::path& source);
+
+    [[nodiscard]] BYTEFORGE_API ShaderCompileResult LoadPrecompiledShaderAsset(UUID handle, const fs::path& path,
+                                                                              std::string_view code);
 
     class BYTEFORGE_API ShaderAsset
     {

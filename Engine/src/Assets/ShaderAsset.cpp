@@ -1,7 +1,12 @@
 #include "Engine/Assets/ShaderAsset.h"
+#include "Engine/Assets/AssetRegistry.h"
+#include "Engine/Assets/Pak.h"
 #include "Engine/Core/FileSystem.h"
 #include "Engine/Core/StringUtils.h"
+#include "Engine/Renderer/ShaderLibrary.h"
 #include "Renderer/BuiltInShaders.h"
+#include "Renderer/RenderBackend.h"
+#include "Renderer/ShaderSource.h"
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -9,6 +14,8 @@
 #include <array>
 #include <cctype>
 #include <charconv>
+#include <format>
+#include <functional>
 #include <exception>
 #include <system_error>
 #include <utility>
@@ -220,6 +227,46 @@ namespace ByteForge
                 CollectIncludes(*found, std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()),
                                 includeDirectories, out);
             }
+        }
+
+        using ProgramFactory = std::function<Result<Ref<Shader>>()>;
+
+        ShaderCompileResult BuildShaderAsset(const std::string_view code, const ProgramFactory& createProgram)
+        {
+            ShaderCompileResult result;
+
+            const Result<ShaderSourceInfo> info = ParseShaderSource(code);
+            if (!info)
+            {
+                result.Error = info.error();
+                return result;
+            }
+
+            result.Domain = info->Domain;
+            if (info->Domain == ShaderDomain::None)
+            {
+                result.State = ShaderAssetState::Include;
+                return result;
+            }
+
+            Result<Ref<Shader>> program = createProgram();
+            if (!program)
+            {
+                result.Error = program.error();
+                return result;
+            }
+
+            Result<std::vector<ShaderProperty>> properties = BuildShaderProperties((*program)->GetMaterialLayout(), *info);
+            if (!properties)
+            {
+                result.Error = properties.error();
+                return result;
+            }
+
+            result.Program = std::move(*program);
+            result.Properties = std::move(*properties);
+            result.State = ShaderAssetState::Compiled;
+            return result;
         }
 
         constexpr std::string_view SpriteTemplate = R"hlsl(// @domain Sprite
@@ -537,43 +584,111 @@ float4 PSMain(VSOutput input) : SV_Target
     {
         const std::vector<fs::path> includeDirectories{ GetBuiltInShaderDirectory() };
 
-        ShaderCompileResult result;
+        ShaderCompileResult result = BuildShaderAsset(code, [&]() -> Result<Ref<Shader>>
+        {
+            try
+            {
+                return Shader::CreateFromSource(path, code, { .IncludeDirectories = includeDirectories });
+            } catch (const std::exception& e)
+            {
+                return Unexpected(e.what());
+            }
+        });
+
         result.Includes = ResolveShaderIncludes(path, code, includeDirectories);
+        return result;
+    }
+
+    std::span<const std::vector<std::string>> GetPlayerShaderVariants(const ShaderDomain domain)
+    {
+        static const std::array<std::vector<std::string>, 1> defaults{ std::vector<std::string>{} };
+
+        switch (domain)
+        {
+            case ShaderDomain::Sprite:
+            case ShaderDomain::Mesh:   return defaults;
+            case ShaderDomain::None:   break;
+        }
+        return {};
+    }
+
+    std::string GetShaderAssetEntry(const UUID handle, const std::span<const std::string> defines,
+                                    const ShaderStage stage)
+    {
+        return std::format(".shaders/{:016x}/{}.{}.spv", static_cast<u64>(handle),
+                           ShaderLibrary::MakeVariantName(defines), stage == ShaderStage::Vertex ? "vs" : "ps");
+    }
+
+    Result<usize> PrecompileShaderAsset(PakWriter& writer, const UUID handle, const fs::path& source)
+    {
+        const Result<std::vector<std::byte>> bytes = ReadBinaryFile(source);
+        if (!bytes)
+            return Unexpected(bytes.error());
+
+        const std::string code(reinterpret_cast<const char*>(bytes->data()), bytes->size());
 
         const Result<ShaderSourceInfo> info = ParseShaderSource(code);
         if (!info)
+            return Unexpected(info.error());
+
+        usize stages = 0;
+        for (const std::vector<std::string>& defines : GetPlayerShaderVariants(info->Domain))
         {
-            result.Error = info.error();
-            return result;
+            ShaderBinaries binaries;
+            try
+            {
+                binaries = RenderBackend::Get().CompileShader({
+                    .Path               = source,
+                    .Code               = code,
+                    .Defines            = defines,
+                    .IncludeDirectories = { GetBuiltInShaderDirectory() }
+                });
+            } catch (const std::exception& e)
+            {
+                return Unexpected(e.what());
+            }
+
+            for (const ShaderStage stage : { ShaderStage::Vertex, ShaderStage::Fragment })
+            {
+                const std::vector<u32>& words = stage == ShaderStage::Vertex ? binaries.Vertex : binaries.Fragment;
+                if (const auto added = writer.Add(GetShaderAssetEntry(handle, defines, stage),
+                                                  std::as_bytes(std::span(words))); !added)
+                    return Unexpected(added.error());
+                ++stages;
+            }
         }
 
-        result.Domain = info->Domain;
-        if (info->Domain == ShaderDomain::None)
-        {
-            result.State = ShaderAssetState::Include;
-            return result;
-        }
+        return stages;
+    }
 
-        try
+    ShaderCompileResult LoadPrecompiledShaderAsset(const UUID handle, const fs::path& path, const std::string_view code)
+    {
+        return BuildShaderAsset(code, [&]() -> Result<Ref<Shader>>
         {
-            result.Program = Shader::CreateFromSource(path, std::move(code), { .IncludeDirectories = includeDirectories });
-        } catch (const std::exception& e)
-        {
-            result.Error = e.what();
-            return result;
-        }
+            ShaderBinaries binaries;
+            for (const ShaderStage stage : { ShaderStage::Vertex, ShaderStage::Fragment })
+            {
+                const std::string entry = GetShaderAssetEntry(handle, {}, stage);
 
-        Result<std::vector<ShaderProperty>> properties = BuildShaderProperties(result.Program->GetMaterialLayout(), *info);
-        if (!properties)
-        {
-            result.Program.reset();
-            result.Error = properties.error();
-            return result;
-        }
+                const Result<std::vector<std::byte>> bytes = AssetRegistry::ReadFile(entry);
+                if (!bytes)
+                    return Unexpected("the shader was not precompiled, export the game again ({})", bytes.error());
 
-        result.Properties = std::move(*properties);
-        result.State = ShaderAssetState::Compiled;
-        return result;
+                Result<std::vector<u32>> words = ShaderLibrary::ParseSpirv(*bytes, entry);
+                if (!words)
+                    return Unexpected(words.error());
+
+                (stage == ShaderStage::Vertex ? binaries.Vertex : binaries.Fragment) = std::move(*words);
+            }
+
+            try
+            {
+                return Shader::CreatePrecompiled(path, std::move(binaries));
+            } catch (const std::exception& e)
+            {
+                return Unexpected(e.what());
+            }
+        });
     }
 
     void ShaderAsset::ApplyCompileResult(ShaderCompileResult result)

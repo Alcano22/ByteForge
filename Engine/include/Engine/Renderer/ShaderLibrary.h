@@ -4,6 +4,7 @@
 #include "Engine/Renderer/ShaderStage.h"
 
 #include <cstdint>
+#include <cstddef>
 #include <span>
 #include <string>
 #include <string_view>
@@ -41,5 +42,10 @@ namespace ByteForge
         [[nodiscard]] static bool IsMounted();
 
         [[nodiscard]] static Result<ShaderBinaries> Find(std::string_view file, std::span<const std::string> defines);
+
+        [[nodiscard]] static std::string MakeVariantName(std::span<const std::string> defines);
+
+        [[nodiscard]] static Result<std::vector<u32>> ParseSpirv(std::span<const std::byte> bytes,
+                                                                 std::string_view name);
     };
 }
