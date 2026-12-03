@@ -10,7 +10,9 @@
 #include "Engine/Assets/MaterialAsset.h"
 #include "Engine/Assets/Sprite.h"
 #include "Engine/Assets/Tileset.h"
+#include "Engine/Assets/Model.h"
 #include "Engine/Scene/UUID.h"
+#include "Engine/Renderer/Mesh.h"
 
 #include <expected>
 #include <filesystem>
@@ -80,6 +82,9 @@ namespace ByteForge
         [[nodiscard]] static Result<UUID> CreateScene(const fs::path& relativePath);
 
         [[nodiscard]] static Ref<FontAsset> LoadFont(UUID handle);
+
+        [[nodiscard]] static Ref<const ModelData> LoadModel(UUID handle);
+        [[nodiscard]] static Ref<Mesh> LoadMesh(UUID handle);
 
         static void Reload(UUID handle);
 

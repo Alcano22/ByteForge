@@ -54,6 +54,8 @@ namespace ByteForge
             return AssetType::Material;
         if (ext == TilesetExtension)
             return AssetType::Tileset;
+        if (ext == ".gltf" || ext == ".glb")
+            return AssetType::Model;
 
         return AssetType::None;
     }

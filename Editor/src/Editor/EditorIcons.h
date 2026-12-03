@@ -29,6 +29,7 @@ namespace ByteForge
         FileInputActions,
         FileMaterial,
         FileTileset,
+        FileModel,
         PlayerPlay,
         PlayerPause,
         PlayerStep,

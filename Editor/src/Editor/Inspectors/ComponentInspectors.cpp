@@ -162,9 +162,17 @@ namespace ByteForge
                 ImGui::DragFloat("Aspect Ratio", &camera.FixedAspect, 0.01f, 0.1f, 10.0f);
         }
 
-        void DrawMeshRenderer(MeshRendererComponent& meshRenderer, Entity, EditorContext&)
+        void DrawMeshRenderer(MeshRendererComponent& meshRenderer, Entity, EditorContext& context)
         {
-            EditorUI::EnumCombo<PrimitiveShape>("Mesh", meshRenderer.Shape, magic_enum::enum_values<PrimitiveShape>());
+            EditorUI::AssetReferenceField("Mesh", AssetType::Mesh, meshRenderer.Mesh,
+                                          context.SelectionContext, "Built-in Shape");
+
+            if (!meshRenderer.Mesh.IsSet())
+            {
+                EditorUI::EnumCombo<PrimitiveShape>("Shape", meshRenderer.Shape,
+                                                    magic_enum::enum_values<PrimitiveShape>());
+            }
+
             ImGui::ColorEdit3("Color", glm::value_ptr(meshRenderer.Color));
         }
 

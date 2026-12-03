@@ -16,7 +16,9 @@ public enum AssetType : byte
     InputActions,
     Material,
     Sprite,
-    Tileset
+    Tileset,
+    Model,
+    Mesh
 }
 
 public abstract class Asset

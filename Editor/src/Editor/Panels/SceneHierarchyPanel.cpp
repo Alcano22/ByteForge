@@ -112,6 +112,7 @@ namespace ByteForge
         {
             Entity Dragged;
             std::optional<UUID> PrefabHandle;
+            std::optional<UUID> ModelHandle;
 
             bool Delivered = false;
         };
@@ -134,8 +135,11 @@ namespace ByteForge
                 drop.Delivered = entityPayload->IsDelivery();
             } else if (const ImGuiPayload* assetPayload = ImGui::AcceptDragDropPayload(AssetPayloadType))
             {
-                if (const auto asset = ReadAssetPayload(assetPayload); asset && asset->Type == AssetType::Prefab)
+                const auto asset = ReadAssetPayload(assetPayload);
+                if (asset && asset->Type == AssetType::Prefab)
                     drop.PrefabHandle = UUID(asset->Handle);
+                else if (asset && asset->Type == AssetType::Model)
+                    drop.ModelHandle = UUID(asset->Handle);
             }
 
             ImGui::EndDragDropTarget();
@@ -322,6 +326,9 @@ namespace ByteForge
         if (drop.PrefabHandle)
             context.InstantiatePrefab(*drop.PrefabHandle, entity);
 
+        if (drop.ModelHandle)
+            context.InstantiateModel(*drop.ModelHandle, entity);
+
         if (ImGui::BeginPopupContextItem("##EntityContext"))
         {
             if (ImGui::IsWindowAppearing())
@@ -387,6 +394,9 @@ namespace ByteForge
 
         if (drop.PrefabHandle)
             context.InstantiatePrefab(*drop.PrefabHandle);
+
+        if (drop.ModelHandle)
+            context.InstantiateModel(*drop.ModelHandle);
     }
 
     void SceneHierarchyPanel::DrawCreateMenu() const

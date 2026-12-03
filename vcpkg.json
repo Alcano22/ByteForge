@@ -32,6 +32,7 @@
     "stb",
     "entt",
     "box2d",
+    "fastgltf",
     "nlohmann-json",
     "magic-enum",
     "nethost",

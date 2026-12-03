@@ -14,6 +14,7 @@ struct VSInput
 {
     float3 Position : POSITION;
     float3 Normal   : NORMAL;
+    float2 TexCoord : TEXCOORD0;
 };
 
 struct VSOutput
@@ -21,6 +22,7 @@ struct VSOutput
     float4 Position               : SV_Position;
     float3 Normal                 : NORMAL;
     float4 Color                  : COLOR;
+    float2 TexCoord               : TEXCOORD0;
     nointerpolation uint EntityId : ENTITYID;
 };
 
@@ -42,6 +44,7 @@ VSOutput VSMain(VSInput input)
     output.Position = mul(u_ViewProjection, world);
     output.Normal = TransformNormal(u_Draw.Model, input.Normal);
     output.Color = u_Draw.Color;
+    output.TexCoord = input.TexCoord;
     output.EntityId = u_Draw.EntityId;
     return output;
 }

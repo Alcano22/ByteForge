@@ -560,8 +560,12 @@ namespace ByteForge
         for (const auto handle : meshView)
         {
             const auto& meshRenderer = meshView.get<MeshRendererComponent>(handle);
-            meshes.DrawMesh(meshes.GetPrimitive(meshRenderer.Shape), worldOf(handle).GetMatrix(),
-                            meshRenderer.Color, ToPickingId(handle));
+
+            const Ref<Mesh> mesh = meshRenderer.Mesh.IsSet() ? AssetManager::LoadMesh(meshRenderer.Mesh)
+                                                             : meshes.GetPrimitive(meshRenderer.Shape);
+            if (!mesh) continue;
+
+            meshes.DrawMesh(mesh, worldOf(handle).GetMatrix(), meshRenderer.Color, ToPickingId(handle));
         }
         meshes.EndScene();
 

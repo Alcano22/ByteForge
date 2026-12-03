@@ -53,7 +53,7 @@ namespace ByteForge
             Ref<TextureAsset> Texture;
 
             std::optional<UUID> Owner;
-            bool HasSprites = false;
+            bool HasSubAssets = false;
             Ref<Sprite> SpritePreview;
         };
 

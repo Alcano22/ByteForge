@@ -23,7 +23,9 @@ namespace ByteForge
         InputActions,
         Material,
         Sprite,
-        Tileset
+        Tileset,
+        Model,
+        Mesh
     };
 
     BYTEFORGE_API const char* AssetTypeToString(AssetType type);

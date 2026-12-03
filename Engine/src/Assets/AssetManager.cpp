@@ -46,6 +46,8 @@ namespace ByteForge
         std::unordered_map<UUID, Ref<MaterialAsset>> s_Materials;
         std::unordered_map<UUID, Ref<TilesetAsset>> s_Tilesets;
         std::unordered_map<UUID, Ref<FontAsset>> s_Fonts;
+        std::unordered_map<UUID, Ref<const ModelData>> s_Models;
+        std::unordered_map<UUID, Ref<Mesh>> s_Meshes;
         std::unordered_map<UUID, std::future<Result<FontAtlasData>>> s_PendingFonts;
         fs::path s_FontCacheDirectory;
         Ref<Texture2D> s_Fallback;
@@ -169,6 +171,21 @@ namespace ByteForge
                 return Unexpected(data.error());
 
             return ParseTileset(*data);
+        }
+
+        Result<ModelData> ReadModel(const AssetMetadata& metadata)
+        {
+            const Result<std::vector<std::byte>> file = AssetRegistry::ReadFile(metadata.Path);
+            if (!file)
+                return Unexpected(file.error());
+
+            const fs::path directory = metadata.Path.parent_path();
+            const auto* settings = metadata.GetSettings<ModelAssetSettings>();
+
+            return ParseModel(*file, [&directory](const fs::path& relative)
+            {
+                return AssetRegistry::ReadFile((directory / relative).lexically_normal());
+            }, settings != nullptr ? settings->ImportScale : 1.0f);
         }
     }
 
@@ -355,6 +372,54 @@ namespace ByteForge
 
         RequestFontLoad(handle);
         return asset;
+    }
+
+    Ref<const ModelData> AssetManager::LoadModel(const UUID handle)
+    {
+        if (const auto it = s_Models.find(handle); it != s_Models.end())
+            return it->second;
+
+        ModelData data;
+        AssetMetadata metadata;
+        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Model)
+            CORE_WARN("AssetManager: model {} is missing", static_cast<u64>(handle));
+        else if (Result<ModelData> parsed = ReadModel(metadata))
+            data = std::move(*parsed);
+        else
+            CORE_ERROR("AssetManager: cannot load '{}': {}", ToGenericUtf8(metadata.Path), parsed.error());
+
+        auto model = MakeRef<const ModelData>(std::move(data));
+        s_Models.emplace(handle, model);
+        return model;
+    }
+
+    Ref<Mesh> AssetManager::LoadMesh(const UUID handle)
+    {
+        if (const auto it = s_Meshes.find(handle); it != s_Meshes.end())
+            return it->second;
+
+        Ref<Mesh> mesh;
+        AssetMetadata metadata;
+        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Mesh)
+            CORE_WARN("AssetManager: mesh {} is missing", static_cast<u64>(handle));
+        else
+        {
+            const Ref<const ModelData> model = LoadModel(metadata.Parent);
+            for (usize i = 0; i < model->Meshes.size(); ++i)
+            {
+                if (GetModelMeshId(metadata.Parent, i) != handle) continue;
+
+                const ModelMeshData& data = model->Meshes[i];
+                if (data.Indices.empty())
+                    CORE_WARN("AssetManager: mesh '{}' has no triangles", data.Name);
+                else
+                    mesh = CreateMesh(data.Vertices, data.Indices);
+                break;
+            }
+        }
+
+        s_Meshes.emplace(handle, mesh);
+        return mesh;
     }
 
     Ref<PhysicsMaterialAsset> AssetManager::LoadPhysicsMaterial(const UUID handle)
@@ -753,6 +818,14 @@ namespace ByteForge
         AssetMetadata metadata;
         if (!AssetRegistry::TryGetMetadata(handle, metadata)) return;
 
+        if (metadata.Type == AssetType::Model)
+        {
+            s_Models.erase(handle);
+            for (const UUID mesh : AssetRegistry::GetSubAssets(handle))
+                s_Meshes.erase(mesh);
+            return;
+        }
+
         for (const auto& [spriteHandle, sprite] : s_Sprites)
         {
             if (sprite->GetTextureAsset()->GetHandle() == handle)
@@ -862,6 +935,8 @@ namespace ByteForge
         s_Tilesets.clear();
         s_PendingFonts.clear();
         s_Fonts.clear();
+        s_Meshes.clear();
+        s_Models.clear();
         s_Fallback.reset();
         Prefab::Clear();
     }

@@ -10,6 +10,7 @@ find_package(unofficial-spirv-reflect CONFIG REQUIRED)
 find_path(STB_INCLUDE_DIRS "stb_image.h" REQUIRED)
 find_package(EnTT CONFIG REQUIRED)
 find_package(box2d CONFIG REQUIRED)
+find_package(fastgltf CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(magic_enum CONFIG REQUIRED)
 find_package(unofficial-nethost CONFIG REQUIRED)
@@ -136,6 +137,7 @@ add_library(Engine SHARED
         src/Assets/MaterialAsset.cpp
         src/Assets/SpriteReference.cpp
         src/Assets/Tileset.cpp
+        src/Assets/Model.cpp
         src/Audio/AudioEngine.cpp
         src/Audio/AudioSystem.cpp
         src/Audio/MiniAudioImpl.cpp
@@ -159,6 +161,7 @@ add_library(Engine SHARED
         src/Renderer/RenderBackend.cpp
         src/Renderer/LineRenderer.cpp
         src/Renderer/PerspectiveCamera.cpp
+        src/Renderer/Mesh.cpp
         src/Renderer/MeshPrimitives.cpp
         src/Renderer/MeshRenderer.cpp
         src/Renderer/ShaderLibrary.cpp
@@ -268,6 +271,7 @@ target_link_libraries(Engine PRIVATE
         GPUOpen::VulkanMemoryAllocator
         unofficial::spirv-reflect
         box2d::box2d
+        fastgltf::fastgltf
         SDL3::SDL3
         msdfgen::msdfgen-core
         msdfgen::msdfgen-ext

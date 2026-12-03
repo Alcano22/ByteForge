@@ -14,13 +14,17 @@ namespace ByteForge
 
     void MeshRendererComponent::Write(const MeshRendererComponent& component, nlohmann::json& json)
     {
+        if (component.Mesh.IsSet())
+            json["mesh"] = static_cast<u64>(component.Mesh);
         json["shape"] = std::string(magic_enum::enum_name(component.Shape));
         json["color"] = ToJson(component.Color);
     }
 
     void MeshRendererComponent::Read(MeshRendererComponent& component, const nlohmann::json& json)
     {
-        constexpr MeshRendererComponent defaults;
+        const MeshRendererComponent defaults;
+
+        component.Mesh = UUID(json.value("mesh", u64{ 0 }));
 
         component.Shape = defaults.Shape;
         if (const auto shape = json.find("shape"); shape != json.end() && shape->is_string())

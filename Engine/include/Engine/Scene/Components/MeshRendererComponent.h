@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/Core/Core.h"
+#include "Engine/Scene/UUID.h"
 #include "Engine/Renderer/MeshPrimitives.h"
 
 #include <glm/glm.hpp>
@@ -10,6 +11,7 @@ namespace ByteForge
 {
     struct MeshRendererComponent
     {
+        UUID Mesh{ 0 };
         PrimitiveShape Shape = PrimitiveShape::Cube;
         glm::vec4 Color{ 1.0f };
 

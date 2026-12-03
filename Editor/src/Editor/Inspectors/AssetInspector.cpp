@@ -15,6 +15,7 @@
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Assets/AssetType.h>
 #include <Engine/Assets/Tileset.h>
+#include <Engine/Assets/Model.h>
 #include <Engine/Audio/AudioEngine.h>
 #include <Engine/ImGui/ImGuiWidgets.h>
 #include <Engine/Scripting/Visual/GraphSchema.h>
@@ -569,6 +570,70 @@ namespace ByteForge::EditorUI
             if (committed)
                 AssetManager::SaveAnimatorController(metadata.Handle);
         }
+
+        void DrawModelInspector(const AssetMetadata& metadata, EditorContext& context)
+        {
+            static UUID s_Handle{ 0 };
+            static ModelAssetSettings s_Settings;
+
+            if (s_Handle != metadata.Handle || !ImGui::IsAnyItemActive())
+            {
+                const ModelAssetSettings* stored = metadata.GetSettings<ModelAssetSettings>();
+                s_Handle = metadata.Handle;
+                s_Settings = stored != nullptr ? *stored : ModelAssetSettings{};
+            }
+
+            ImGui::DragFloat("Import Scale", &s_Settings.ImportScale, 0.001f, 0.0001f, 10000.0f, "%.4f",
+                             ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+            const bool apply = ImGui::IsItemDeactivatedAfterEdit();
+            ImGui::SetItemTooltip("Multiplies all positions, e.g. 0.01 for a model made in centimetres");
+
+            const bool reimport = ImGui::Button("Reimport");
+            ImGui::SetItemTooltip("Reads the file again, e.g. after exporting it from Blender once more");
+
+            ImGui::SameLine();
+            if (ImGui::Button("Instantiate"))
+                context.InstantiateModel(metadata.Handle);
+
+            if (apply || reimport)
+            {
+                AssetRegistry::SetSettings(metadata.Handle, s_Settings);
+                AssetManager::Reload(metadata.Handle);
+            }
+
+            ImGui::SeparatorText("Meshes");
+
+            const Ref<const ModelData> model = AssetManager::LoadModel(metadata.Handle);
+            if (model->Meshes.empty())
+            {
+                ImGui::TextDisabled("No meshes, see the console for errors");
+                return;
+            }
+
+            constexpr ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV;
+            if (ImGui::BeginTable("##meshes", 3, flags))
+            {
+                ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableSetupColumn("Vertices", ImGuiTableColumnFlags_WidthFixed);
+                ImGui::TableSetupColumn("Triangles", ImGuiTableColumnFlags_WidthFixed);
+                ImGui::TableHeadersRow();
+
+                for (const ModelMeshData& mesh : model->Meshes)
+                {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(mesh.Name.c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%zu", mesh.Vertices.size());
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%zu", mesh.Indices.size() / 3);
+                }
+
+                ImGui::EndTable();
+            }
+
+            ImGui::TextDisabled("%zu nodes, drag the model into the Scene or the Hierarchy", model->Nodes.size());
+        }
     }
 
     void DrawAssetInspector(const UUID handle, EditorContext& context)
@@ -612,6 +677,10 @@ namespace ByteForge::EditorUI
             case AssetType::Material:     DrawMaterialInspector(metadata, context);     break;
             case AssetType::Sprite:       DrawSpriteInspector(metadata, context);       break;
             case AssetType::Tileset:      DrawTilesetInspector(metadata, context);      break;
+            case AssetType::Model:        DrawModelInspector(metadata, context);        break;
+            case AssetType::Mesh:
+                ImGui::TextDisabled("Drag it onto the Mesh field of a Mesh Renderer");
+                break;
             case AssetType::None:                                                       break;
         }
     }

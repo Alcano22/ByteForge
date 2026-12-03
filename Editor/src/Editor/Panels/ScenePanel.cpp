@@ -420,11 +420,16 @@ namespace ByteForge
 
         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(AssetPayloadType))
         {
-            if (const auto asset = ReadAssetPayload(payload); asset && asset->Type == AssetType::Prefab)
+            const auto asset = ReadAssetPayload(payload);
+            if (asset && (asset->Type == AssetType::Prefab || asset->Type == AssetType::Model))
             {
                 const glm::vec2 world = ViewportToPlane(m_Canvas.ToViewport(ImGui::GetIO().MousePos))
                                             .value_or(glm::vec2(m_Camera3D.GetPivot()));
-                GetContext().InstantiatePrefab(UUID(asset->Handle), {}, world);
+
+                if (asset->Type == AssetType::Prefab)
+                    GetContext().InstantiatePrefab(UUID(asset->Handle), {}, world);
+                else
+                    GetContext().InstantiateModel(UUID(asset->Handle), {}, world);
             }
         }
 

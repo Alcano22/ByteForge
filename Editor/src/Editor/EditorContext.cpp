@@ -6,6 +6,7 @@
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Assets/Prefab.h>
+#include <Engine/Assets/Model.h>
 #include <Engine/Audio/AudioEngine.h>
 #include <Engine/Project/ProjectSettings.h>
 #include <Engine/Scene/Scene.h>
@@ -279,6 +280,45 @@ namespace ByteForge
             const std::string name = std::move(tag.Tag);
             tag.Tag.clear();
             tag.Tag = MakeUniqueName(name);
+
+            RecordIfEditing(MakeScope<CreateEntityCommand>(*ActiveScene,
+                                                           std::format("Instantiate '{}'", root.GetTag()),
+                                                           SceneSerializer::SerializeSubtree(root)));
+            SelectionContext.Select(root);
+        });
+    }
+
+    void EditorContext::InstantiateModel(const UUID handle, const Entity parent,
+                                         const std::optional<glm::vec2> position)
+    {
+        Defer([this, handle, parent, position]
+        {
+            if (ActiveScene == nullptr) return;
+
+            AssetMetadata metadata;
+            if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Model)
+            {
+                APP_ERROR("Cannot instantiate model {}: it is missing", static_cast<u64>(handle));
+                return;
+            }
+
+            const Ref<const ModelData> model = AssetManager::LoadModel(handle);
+            if (model->Nodes.empty())
+            {
+                APP_WARN("'{}' has nothing to instantiate", ToGenericUtf8(metadata.Path));
+                return;
+            }
+
+            const Entity root = CreateModelEntities(*ActiveScene, handle, *model,
+                                                    MakeUniqueName(metadata.GetDisplayName()));
+            if (parent.IsValid())
+                root.SetParent(parent, false);
+            else if (position)
+            {
+                auto& transform = root.GetComponent<TransformComponent>();
+                transform.Position.x = position->x;
+                transform.Position.y = position->y;
+            }
 
             RecordIfEditing(MakeScope<CreateEntityCommand>(*ActiveScene,
                                                            std::format("Instantiate '{}'", root.GetTag()),

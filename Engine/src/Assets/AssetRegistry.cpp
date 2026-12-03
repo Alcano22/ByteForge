@@ -1,5 +1,6 @@
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Pak.h"
+#include "Engine/Assets/Model.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/FileSystem.h"
 #include "Engine/Core/Platform.h"
@@ -112,14 +113,15 @@ namespace ByteForge
             return Unexpected(opened.error());
 
         s_AssetRoot = "assets";
+        s_Archive = std::move(*opened);
 
         usize skipped = 0;
-        for (const PakEntry& entry : (*opened)->GetEntries())
+        for (const PakEntry& entry : s_Archive->GetEntries())
         {
             const fs::path path = PathFromUtf8(entry.Path);
             if (IsMetaFile(path) || IsEngineData(path)) continue;
 
-            const Result<std::vector<std::byte>> meta = (*opened)->Read(entry.Path + MetaExtension);
+            const Result<std::vector<std::byte>> meta = s_Archive->Read(entry.Path + MetaExtension);
 
             AssetMetadata metadata;
             if (!meta || !ParseMetaBytes(*meta, entry.Path, metadata))
@@ -135,7 +137,6 @@ namespace ByteForge
             s_Assets[metadata.Handle] = std::move(metadata);
         }
 
-        s_Archive = std::move(*opened);
         ++s_Revision;
 
         CORE_DEBUG("AssetRegistry: mounted {} asset(s) from '{}'{}", s_Assets.size(), ToGenericUtf8(archive),
@@ -449,6 +450,12 @@ namespace ByteForge
 
     void AssetRegistry::RegisterSubAssets(const AssetMetadata& owner)
     {
+        if (owner.Type == AssetType::Model)
+        {
+            RegisterModelMeshes(owner);
+            return;
+        }
+
         const auto* texture = owner.GetSettings<TextureAssetSettings>();
         if (texture == nullptr) return;
 
@@ -491,5 +498,43 @@ namespace ByteForge
             s_Assets.erase(child);
 
         s_SubAssets.erase(it);
+    }
+
+    void AssetRegistry::RegisterModelMeshes(const AssetMetadata& owner)
+    {
+        const Result<std::vector<std::byte>> file = ReadFile(owner.Path);
+        if (!file)
+        {
+            CORE_WARN("AssetRegistry: cannot read '{}': {}", ToGenericUtf8(owner.Path), file.error());
+            return;
+        }
+
+        const Result<std::vector<std::string>> names = ReadModelMeshNames(*file);
+        if (!names)
+        {
+            CORE_WARN("AssetRegistry: '{}' is not a valid glTF file: {}", ToGenericUtf8(owner.Path), names.error());
+            return;
+        }
+
+        std::vector<UUID>& children = s_SubAssets[owner.Handle];
+        for (usize i = 0; i < names->size(); ++i)
+        {
+            const UUID id = GetModelMeshId(owner.Handle, i);
+            if (s_Assets.contains(id))
+            {
+                CORE_ERROR("AssetRegistry: mesh {} of '{}' clashes with another asset and is skipped",
+                           static_cast<u64>(id), ToGenericUtf8(owner.Path));
+                continue;
+            }
+
+            s_Assets[id] = AssetMetadata{
+                .Handle = id,
+                .Type   = AssetType::Mesh,
+                .Path   = owner.Path,
+                .Parent = owner.Handle,
+                .Name   = (*names)[i]
+            };
+            children.push_back(id);
+        }
     }
 }

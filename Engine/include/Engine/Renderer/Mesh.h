@@ -2,8 +2,10 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Renderer/Buffer.h"
+#include "Engine/Renderer/MeshVertex.h"
 
 #include <cstdint>
+#include <span>
 #include <utility>
 
 namespace ByteForge
@@ -28,4 +30,7 @@ namespace ByteForge
         Ref<IndexBuffer> m_IndexBuffer;
         u32 m_VertexCount = 0;
     };
+
+    [[nodiscard]] BYTEFORGE_API Ref<Mesh> CreateMesh(std::span<const MeshVertex> vertices,
+                                                     std::span<const u32> indices);
 }

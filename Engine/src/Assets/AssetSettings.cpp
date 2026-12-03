@@ -117,6 +117,8 @@ namespace ByteForge
             case AssetType::Material:           return std::monostate{};
             case AssetType::Sprite:             return std::monostate{};
             case AssetType::Tileset:            return std::monostate{};
+            case AssetType::Mesh:               return std::monostate{};
+            case AssetType::Model:              return ModelAssetSettings{};
             case AssetType::None:               break;
         }
         return std::monostate{};
@@ -155,6 +157,8 @@ namespace ByteForge
                 };
             } else if constexpr (std::is_same_v<T, AudioClipSettings>)
                 return nlohmann::json{ { "stream", value.Stream } };
+            else if constexpr (std::is_same_v<T, ModelAssetSettings>)
+                return nlohmann::json{ { "importScale", value.ImportScale } };
             else
                 return nlohmann::json::object();
         }, settings);
@@ -211,6 +215,20 @@ namespace ByteForge
             case AssetType::Material:           return std::monostate{};
             case AssetType::Sprite:             return std::monostate{};
             case AssetType::Tileset:            return std::monostate{};
+            case AssetType::Mesh:               return std::monostate{};
+            case AssetType::Model:
+            {
+                ModelAssetSettings settings;
+                settings.ImportScale = NumberOr(data, "importScale", settings.ImportScale);
+
+                if (!std::isfinite(settings.ImportScale) || settings.ImportScale <= 0.0f)
+                {
+                    CORE_WARN("AssetSettings: the import scale must be positive, using 1");
+                    settings.ImportScale = 1.0f;
+                }
+
+                return settings;
+            }
             case AssetType::None:               break;
         }
 
