@@ -14,6 +14,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -75,6 +76,10 @@ namespace ByteForge
                              const Ref<Texture2D>& texture, const glm::vec2& uvMin, const glm::vec2& uvMax,
                              const glm::vec4& tint, const Ref<MaterialAsset>& material, u32 entityId = 0);
 
+        void DrawQuad(const glm::mat4& transform, const Ref<Texture2D>& texture, const glm::vec2& uvMin,
+                      const glm::vec2& uvMax, const glm::vec4& tint, const Ref<MaterialAsset>& material,
+                      u32 entityId = 0);
+
         [[nodiscard]] const Ref<Texture2D>& GetWhiteTexture() const { return m_WhiteTexture; }
 
         [[nodiscard]] const Renderer2DStats& GetStats() const { return m_Stats; }
@@ -84,6 +89,11 @@ namespace ByteForge
         void SubmitQuad(const glm::vec3& position, const glm::vec2& size, f32 rotation,
                         const Ref<Texture2D>& texture, const glm::vec2& uvMin, const glm::vec2& uvMax,
                         const glm::vec4& color, const Ref<MaterialAsset>& material, u32 entityId);
+
+        void AppendQuad(const std::array<glm::vec3, 4>& positions, const Ref<Texture2D>& texture,
+                        const glm::vec2& uvMin, const glm::vec2& uvMax, const glm::vec4& color,
+                        const Ref<MaterialAsset>& material, u32 entityId);
+
         void Flush();
 
         [[nodiscard]] Ref<Pipeline> CreatePipeline(bool lit) const;

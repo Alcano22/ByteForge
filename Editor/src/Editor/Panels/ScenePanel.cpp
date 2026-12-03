@@ -196,7 +196,7 @@ namespace ByteForge
 
         m_UIFrame = SceneUI::ComputeFrame(*scene, GetContext().GameViewSize);
 
-        m_Canvas.Render([&](Renderer2D& sprites, LineRenderer& lines)
+        m_Canvas.Render([&](Renderer2D& sprites, MeshRenderer& meshes, LineRenderer& lines)
         {
             const Camera& camera = view3D ? m_Camera3D.GetCamera() : m_Camera.GetCamera();
 
@@ -207,7 +207,7 @@ namespace ByteForge
                 SceneGizmos::DrawGrid(lines, m_Camera);
             lines.EndScene();
 
-            scene->Render(sprites, camera);
+            scene->Render(sprites, meshes, camera);
 
             if (m_ShowUI && !view3D)
                 SceneUI::Render(*scene, m_Canvas.GetUIRenderer(), m_UIFrame, m_Camera);

@@ -6,6 +6,7 @@
 #include "Engine/Core/Timestep.h"
 #include "Engine/Renderer/Camera.h"
 #include "Engine/Renderer/Renderer2D.h"
+#include "Engine/Renderer/MeshRenderer.h"
 #include "Engine/Scene/UUID.h"
 #include "Engine/Scene/PhysicsLayers.h"
 #include "Engine/Scene/SceneTime.h"
@@ -65,7 +66,7 @@ namespace ByteForge
         void OnUpdateRuntime(Timestep ts);
         void OnStepRuntime();
 
-        void Render(Renderer2D& renderer, const Camera& camera);
+        void Render(Renderer2D& sprites, MeshRenderer& meshes, const Camera& camera);
 
         void OnRuntimeStart();
         void OnRuntimeStop();

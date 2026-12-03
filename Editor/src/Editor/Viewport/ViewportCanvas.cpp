@@ -26,6 +26,12 @@ namespace ByteForge
             .EntityIdFormat = idFormat
         });
 
+        m_MeshRenderer = MakeScope<MeshRenderer>(MeshRendererSpec{
+            .ColorFormat    = ColorFormat,
+            .DepthFormat    = DepthFormat,
+            .EntityIdFormat = idFormat
+        });
+
         if (m_Spec.UI)
         {
             m_UIRenderer = MakeScope<UIRenderer>(UIRendererSpec{

@@ -10,6 +10,8 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
+#include <magic_enum/magic_enum.hpp>
+
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
@@ -412,6 +414,23 @@ namespace ByteForge
 
         if (ImGui::MenuItem("Camera"))
             context.CreateEntity("Camera", [](const Entity entity) { entity.AddComponent<CameraComponent>(); });
+
+        if (ImGui::BeginMenu("3D Object"))
+        {
+            for (const PrimitiveShape shape : magic_enum::enum_values<PrimitiveShape>())
+            {
+                const std::string name(magic_enum::enum_name(shape));
+                if (ImGui::MenuItem(name.c_str()))
+                {
+                    context.CreateEntity(name, [shape](const Entity entity)
+                    {
+                        entity.AddComponent<MeshRendererComponent>().Shape = shape;
+                    });
+                }
+            }
+
+            ImGui::EndMenu();
+        }
 
         if (ImGui::BeginMenu("Light"))
         {

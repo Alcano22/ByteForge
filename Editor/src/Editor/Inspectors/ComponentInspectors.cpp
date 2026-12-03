@@ -162,6 +162,12 @@ namespace ByteForge
                 ImGui::DragFloat("Aspect Ratio", &camera.FixedAspect, 0.01f, 0.1f, 10.0f);
         }
 
+        void DrawMeshRenderer(MeshRendererComponent& meshRenderer, Entity, EditorContext&)
+        {
+            EditorUI::EnumCombo<PrimitiveShape>("Mesh", meshRenderer.Shape, magic_enum::enum_values<PrimitiveShape>());
+            ImGui::ColorEdit3("Color", glm::value_ptr(meshRenderer.Color));
+        }
+
         void DrawLight2D(Light2DComponent& light, Entity, EditorContext&)
         {
             constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
@@ -661,6 +667,7 @@ namespace ByteForge
             InspectTransform(),
             Inspect<SpriteRendererComponent, DrawSpriteRenderer>("Sprite Renderer", EditorIcon::ComponentSprite),
             Inspect<TilemapComponent, DrawTilemap>("Tilemap", EditorIcon::FileTileset),
+            Inspect<MeshRendererComponent, DrawMeshRenderer>("Mesh Renderer", EditorIcon::FileGeneric),
             Inspect<CameraComponent, DrawCamera>("Camera", EditorIcon::ComponentCamera),
             Inspect<Light2DComponent, DrawLight2D>("Light 2D", EditorIcon::ComponentLight),
             Inspect<Rigidbody2DComponent, DrawRigidbody2D>("Rigidbody 2D", EditorIcon::ComponentRigidbody),

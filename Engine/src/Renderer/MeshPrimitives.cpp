@@ -1,7 +1,10 @@
 #include "Engine/Renderer/MeshPrimitives.h"
 #include "Engine/Renderer/MeshVertex.h"
 
+#include <glm/gtc/constants.hpp>
+
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <stdexcept>
 #include <utility>
@@ -32,6 +35,15 @@ namespace ByteForge::MeshPrimitives
         }};
 
         constexpr std::array<u32, 6> FaceIndices{ 0, 1, 2, 2, 3, 0 };
+
+        Ref<Mesh> Upload(const std::vector<MeshVertex>& vertices, const std::vector<u32>& indices)
+        {
+            Ref<VertexBuffer> vertexBuffer = VertexBuffer::Create(
+                vertices.data(), static_cast<u32>(vertices.size() * sizeof(MeshVertex)));
+            vertexBuffer->SetLayout(MeshVertex::GetLayout());
+
+            return MakeRef<Mesh>(std::move(vertexBuffer), IndexBuffer::Create(indices));
+        }
     }
 
     Ref<Mesh> CreateCube(const f32 size)
@@ -63,10 +75,80 @@ namespace ByteForge::MeshPrimitives
                 indices.push_back(first + index);
         }
 
-        Ref<VertexBuffer> vertexBuffer = VertexBuffer::Create(
-            vertices.data(), static_cast<u32>(vertices.size() * sizeof(MeshVertex)));
-        vertexBuffer->SetLayout(MeshVertex::GetLayout());
+        return Upload(vertices, indices);
+    }
 
-        return MakeRef<Mesh>(std::move(vertexBuffer), IndexBuffer::Create(indices));
+    Ref<Mesh> CreateSphere(const f32 diameter, const u32 rings, const u32 sectors)
+    {
+        if (diameter <= 0.0f)
+            throw LogicError("MeshPrimitives::CreateSphere: the diameter must be greater than zero");
+        if (rings < 2 || sectors < 3)
+            throw LogicError("MeshPrimitives::CreateSphere: a sphere needs at least 2 rings and 3 sectors");
+
+        const f32 radius = diameter * 0.5f;
+        const u32 stride = sectors + 1;
+
+        std::vector<MeshVertex> vertices;
+        vertices.reserve(static_cast<usize>(rings + 1) * stride);
+
+        for (u32 ring = 0; ring <= rings; ++ring)
+        {
+            const f32 polar = glm::pi<f32>() * static_cast<f32>(ring) / static_cast<f32>(rings);
+
+            for (u32 sector = 0; sector <= sectors; ++sector)
+            {
+                const f32 azimuth = glm::two_pi<f32>() * static_cast<f32>(sector) / static_cast<f32>(sectors);
+                const glm::vec3 normal{ std::sin(polar) * std::sin(azimuth), std::cos(polar),
+                                        std::sin(polar) * std::cos(azimuth) };
+
+                vertices.push_back({ .Position = normal * radius, .Normal = normal });
+            }
+        }
+
+        std::vector<u32> indices;
+        indices.reserve(static_cast<usize>(rings) * sectors * 6);
+
+        for (u32 ring = 0; ring < rings; ++ring)
+        {
+            for (u32 sector = 0; sector < sectors; ++sector)
+            {
+                const u32 top = ring * stride + sector;
+                const u32 bottom = top + stride;
+
+                indices.insert(indices.end(), { top, bottom, top + 1, top + 1, bottom, bottom + 1 });
+            }
+        }
+
+        return Upload(vertices, indices);
+    }
+
+    Ref<Mesh> CreatePlane(const f32 size)
+    {
+        if (size <= 0.0f)
+            throw LogicError("MeshPrimitives::CreatePlane: the size must be greater than zero");
+
+        const f32 half = size * 0.5f;
+        constexpr glm::vec3 up{ 0.0f, 1.0f, 0.0f };
+
+        const std::vector<MeshVertex> vertices{
+            { .Position = { -half, 0.0f,  half }, .Normal = up },
+            { .Position = {  half, 0.0f,  half }, .Normal = up },
+            { .Position = {  half, 0.0f, -half }, .Normal = up },
+            { .Position = { -half, 0.0f, -half }, .Normal = up }
+        };
+
+        return Upload(vertices, { 0, 1, 2, 2, 3, 0 });
+    }
+
+    Ref<Mesh> Create(const PrimitiveShape shape)
+    {
+        switch (shape)
+        {
+            case PrimitiveShape::Cube:   return CreateCube();
+            case PrimitiveShape::Sphere: return CreateSphere();
+            case PrimitiveShape::Plane:  return CreatePlane();
+        }
+
+        throw LogicError("MeshPrimitives::Create: unknown shape");
     }
 }

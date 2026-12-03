@@ -14,6 +14,7 @@
 #include <Engine/Project/ProjectSettings.h>
 #include <Engine/Renderer/Renderer.h>
 #include <Engine/Renderer/Renderer2D.h>
+#include <Engine/Renderer/MeshRenderer.h>
 #include <Engine/Renderer/UIRenderer.h>
 #include <Engine/Renderer/ShaderLibrary.h>
 #include <Engine/Scene/Entity.h>
@@ -86,7 +87,8 @@ namespace ByteForge
         {
             MountAssets();
 
-            m_Renderer = MakeScope<Renderer2D>();
+            m_Renderer = MakeScope<Renderer2D>(Renderer2DSpec{ .DepthFormat = ImageFormat::Depth32F });
+            m_MeshRenderer = MakeScope<MeshRenderer>(MeshRendererSpec{ .DepthFormat = ImageFormat::Depth32F });
             m_UIRenderer = MakeScope<UIRenderer>();
             m_Splash = MakeScope<SplashScreen>();
         }
@@ -145,7 +147,7 @@ namespace ByteForge
 
             const GameView view = ComputeGameView(settings, width, height);
             Renderer::SetViewport(view.Rect);
-            m_Scene.Render(*m_Renderer, MakeSceneCamera(settings, transform, view.Aspect));
+            m_Scene.Render(*m_Renderer, *m_MeshRenderer, MakeSceneCamera(settings, transform, view.Aspect));
 
             GameUI::Render(m_Scene, *m_UIRenderer,
                            glm::vec2(static_cast<f32>(view.Rect.Width), static_cast<f32>(view.Rect.Height)));
@@ -291,6 +293,7 @@ namespace ByteForge
         InputActionSystem m_InputActions;
         Scene m_Scene;
         Scope<Renderer2D> m_Renderer;
+        Scope<MeshRenderer> m_MeshRenderer;
         Scope<UIRenderer> m_UIRenderer;
         Scope<SplashScreen> m_Splash;
         bool m_Loaded = false;

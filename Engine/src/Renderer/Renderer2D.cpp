@@ -198,9 +198,47 @@ namespace ByteForge
         SubmitQuad(position, size, rotation, texture, uvMin, uvMax, tint, material, entityId);
     }
 
+    void Renderer2D::DrawQuad(const glm::mat4& transform, const Ref<Texture2D>& texture, const glm::vec2& uvMin,
+                              const glm::vec2& uvMax, const glm::vec4& tint, const Ref<MaterialAsset>& material,
+                              const u32 entityId)
+    {
+        static constexpr std::array<glm::vec4, VerticesPerQuad> corners{{
+            { -0.5f, -0.5f, 0.0f, 1.0f }, { 0.5f, -0.5f, 0.0f, 1.0f },
+            {  0.5f,  0.5f, 0.0f, 1.0f }, { -0.5f, 0.5f, 0.0f, 1.0f }
+        }};
+
+        std::array<glm::vec3, VerticesPerQuad> positions;
+        for (usize i = 0; i < VerticesPerQuad; ++i)
+            positions[i] = glm::vec3(transform * corners[i]);
+
+        AppendQuad(positions, texture, uvMin, uvMax, tint, material, entityId);
+    }
+
     void Renderer2D::SubmitQuad(const glm::vec3& position, const glm::vec2& size, const f32 rotation,
                                 const Ref<Texture2D>& texture, const glm::vec2& uvMin, const glm::vec2& uvMax,
                                 const glm::vec4& color, const Ref<MaterialAsset>& material, const u32 entityId)
+    {
+        static constexpr std::array<glm::vec2, VerticesPerQuad> corners{{
+            { -0.5f, -0.5f }, { 0.5f, -0.5f }, { 0.5f, 0.5f }, { -0.5f, 0.5f }
+        }};
+
+        const f32 sine = glm::sin(rotation);
+        const f32 cosine = glm::cos(rotation);
+
+        std::array<glm::vec3, VerticesPerQuad> positions;
+        for (usize i = 0; i < VerticesPerQuad; ++i)
+        {
+            const glm::vec2 local = corners[i] * size;
+            const glm::vec2 rotated{ local.x * cosine - local.y * sine, local.x * sine + local.y * cosine };
+            positions[i] = { position.x + rotated.x, position.y + rotated.y, position.z };
+        }
+
+        AppendQuad(positions, texture, uvMin, uvMax, color, material, entityId);
+    }
+
+    void Renderer2D::AppendQuad(const std::array<glm::vec3, 4>& positions, const Ref<Texture2D>& texture,
+                                const glm::vec2& uvMin, const glm::vec2& uvMax, const glm::vec4& color,
+                                const Ref<MaterialAsset>& material, const u32 entityId)
     {
         if (!m_InScene)
             throw LogicError("Renderer2D: quads can only be drawn between BeginScene and EndScene");
@@ -227,27 +265,17 @@ namespace ByteForge
             return;
         }
 
-        static constexpr std::array<glm::vec2, VerticesPerQuad> corners{{
-            { -0.5f, -0.5f }, { 0.5f, -0.5f }, { 0.5f, 0.5f }, { -0.5f, 0.5f }
-        }};
-
         const std::array<glm::vec2, VerticesPerQuad> uvs{{
             { uvMin.x, uvMax.y }, { uvMax.x, uvMax.y }, { uvMax.x, uvMin.y }, { uvMin.x, uvMin.y }
         }};
 
         const glm::vec4 vertexColor = m_LinearizeColors ? SrgbToLinear(color) : color;
 
-        const f32 sine = glm::sin(rotation);
-        const f32 cosine = glm::cos(rotation);
-
         Vertex* vertices = &m_Vertices[static_cast<usize>(m_FrameQuads) * VerticesPerQuad];
         for (usize i = 0; i < VerticesPerQuad; ++i)
         {
-            const glm::vec2 local = corners[i] * size;
-            const glm::vec2 rotated{ local.x * cosine - local.y * sine, local.x * sine + local.y * cosine };
-
             vertices[i] = {
-                .Position = { position.x + rotated.x, position.y + rotated.y, position.z },
+                .Position = positions[i],
                 .UV       = uvs[i],
                 .Color    = vertexColor,
                 .EntityId = entityId

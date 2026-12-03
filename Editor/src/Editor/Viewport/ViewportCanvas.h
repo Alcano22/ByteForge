@@ -4,6 +4,7 @@
 #include <Engine/Renderer/LineRenderer.h>
 #include <Engine/Renderer/Renderer.h>
 #include <Engine/Renderer/Renderer2D.h>
+#include <Engine/Renderer/MeshRenderer.h>
 #include <Engine/Renderer/UIRenderer.h>
 #include <Engine/Renderer/RenderTarget.h>
 
@@ -38,7 +39,7 @@ namespace ByteForge
             EnsureTargetSize();
 
             Renderer::BeginRenderTarget(m_Target);
-            std::forward<Fn>(draw)(*m_Renderer2D, *m_LineRenderer);
+            std::forward<Fn>(draw)(*m_Renderer2D, *m_MeshRenderer, *m_LineRenderer);
             Renderer::EndRenderTarget();
         }
 
@@ -72,6 +73,7 @@ namespace ByteForge
     private:
         ViewportCanvasSpec m_Spec;
         Scope<Renderer2D> m_Renderer2D;
+        Scope<MeshRenderer> m_MeshRenderer;
         Scope<UIRenderer> m_UIRenderer;
         Scope<LineRenderer> m_LineRenderer;
         Ref<RenderTarget> m_Target;

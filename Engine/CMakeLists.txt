@@ -122,6 +122,7 @@ add_library(Engine SHARED
         src/Scene/Components/Light2DComponent.cpp
         src/Scene/Components/TilemapComponent.cpp
         src/Scene/Components/TilemapCollider2DComponent.cpp
+        src/Scene/Components/MeshRendererComponent.cpp
         src/UI/GameUI.cpp
         src/Assets/AssetManager.cpp
         src/Assets/AssetType.cpp

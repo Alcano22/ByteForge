@@ -63,10 +63,15 @@ namespace ByteForge
             entt::entity Handle;
             i32 Layer;
             TransformComponent World;
+            f32 Depth = 0.0f;
             bool IsTilemap = false;
         };
 
         constexpr f32 MinScaleMagnitude = 1e-6f;
+
+        constexpr SceneLighting MeshLighting{ .Ambient = glm::vec3(0.2f) };
+
+        constexpr f32 FlatThreshold = 0.9999f;
 
         f32 SafeDivide(const f32 value, const f32 divisor)
         {
@@ -159,27 +164,36 @@ namespace ByteForge
         {
             if (tilemap.IsEmpty()) return;
 
-            const f32 angle = world.GetRotation2D();
-            const glm::vec2 scale = world.GetScale2D();
-            const f32 cosine = std::cos(angle);
-            const f32 sine = std::sin(angle);
-            const glm::vec2 origin(world.Position);
+            const glm::mat4 worldMatrix = world.GetMatrix();
+            const glm::mat4 cellScale = glm::scale(glm::mat4(1.0f), glm::vec3(tilemap.CellSize, 1.0f));
 
-            const auto toLocal = [&](const glm::vec2 point)
-            {
-                const glm::vec2 offset = point - origin;
-                const glm::vec2 unrotated{ cosine * offset.x + sine * offset.y, -sine * offset.x + cosine * offset.y };
-                return glm::vec2(SafeDivide(unrotated.x, scale.x), SafeDivide(unrotated.y, scale.y));
-            };
+            glm::vec2 localMin(std::numeric_limits<f32>::lowest());
+            glm::vec2 localMax(std::numeric_limits<f32>::max());
 
-            glm::vec2 localMin(std::numeric_limits<f32>::max());
-            glm::vec2 localMax(std::numeric_limits<f32>::lowest());
-            for (const glm::vec2 corner : { visible.Min, glm::vec2(visible.Max.x, visible.Min.y),
-                                            glm::vec2(visible.Min.x, visible.Max.y), visible.Max })
+            if ((world.Rotation * glm::vec3(0.0f, 0.0f, 1.0f)).z > FlatThreshold)
             {
-                const glm::vec2 local = toLocal(corner);
-                localMin = glm::min(localMin, local);
-                localMax = glm::max(localMax, local);
+                const f32 angle = world.GetRotation2D();
+                const glm::vec2 scale = world.GetScale2D();
+                const f32 cosine = std::cos(angle);
+                const f32 sine = std::sin(angle);
+                const glm::vec2 origin(world.Position);
+
+                const auto toLocal = [&](const glm::vec2 point)
+                {
+                    const glm::vec2 offset = point - origin;
+                    const glm::vec2 unrotated{ cosine * offset.x + sine * offset.y, -sine * offset.x + cosine * offset.y };
+                    return glm::vec2(SafeDivide(unrotated.x, scale.x), SafeDivide(unrotated.y, scale.y));
+                };
+
+                localMin = glm::vec2(std::numeric_limits<f32>::max());
+                localMax = glm::vec2(std::numeric_limits<f32>::lowest());
+                for (const glm::vec2 corner : { visible.Min, glm::vec2(visible.Max.x, visible.Min.y),
+                                                glm::vec2(visible.Min.x, visible.Max.y), visible.Max })
+                {
+                    const glm::vec2 local = toLocal(corner);
+                    localMin = glm::min(localMin, local);
+                    localMax = glm::max(localMax, local);
+                }
             }
 
             const std::span<const TileRef> palette = tilemap.GetPalette();
@@ -188,7 +202,6 @@ namespace ByteForge
             for (const TileRef& ref : palette)
                 resolved.push_back(ResolveTile(ref));
 
-            const glm::vec2 quadSize = tilemap.CellSize * scale;
             const glm::vec2 chunkExtent = tilemap.CellSize * static_cast<f32>(TilemapChunk::Size);
 
             for (const auto& [coord, chunk] : tilemap.GetChunks())
@@ -206,13 +219,11 @@ namespace ByteForge
 
                     const ResolvedTile& tile = *resolved[value - 1];
                     const glm::ivec2 cell = coord * TilemapChunk::Size + TilemapComponent::LocalCell(i);
-                    const glm::vec2 local = tilemap.GetCellCenter(cell) * scale;
-                    const glm::vec3 center{ origin.x + cosine * local.x - sine * local.y,
-                                            origin.y + sine * local.x + cosine * local.y,
-                                            world.Position.z };
+                    const glm::vec2 center = tilemap.GetCellCenter(cell);
 
-                    renderer.DrawRotatedQuad(center, quadSize, angle, tile.Texture, tile.UVMin, tile.UVMax,
-                                             tilemap.Color, tilemap.Material, pickingId);
+                    const glm::mat4 transform = glm::translate(worldMatrix, glm::vec3(center, 0.0f)) * cellScale;
+                    renderer.DrawQuad(transform, tile.Texture, tile.UVMin, tile.UVMax,
+                                      tilemap.Color, tilemap.Material, pickingId);
                 }
             }
         }
@@ -501,7 +512,7 @@ namespace ByteForge
         OnUpdateRuntime(Timestep(Physics2DWorld::FixedTimestep));
     }
 
-    void Scene::Render(Renderer2D& renderer, const Camera& camera)
+    void Scene::Render(Renderer2D& sprites, MeshRenderer& meshes, const Camera& camera)
     {
         std::vector<Light2D> lights;
         for (const auto handle : m_Registry.view<TransformComponent, Light2DComponent>())
@@ -524,13 +535,12 @@ namespace ByteForge
             });
         }
 
-        renderer.BeginScene(camera, lights);
-
         const auto view = m_Registry.view<TransformComponent, SpriteRendererComponent>();
         const auto tilemaps = m_Registry.view<TransformComponent, TilemapComponent>();
+        const auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent>();
 
         std::unordered_map<entt::entity, TransformComponent> worlds;
-        worlds.reserve(view.size_hint() + tilemaps.size_hint());
+        worlds.reserve(view.size_hint() + tilemaps.size_hint() + meshView.size_hint());
 
         Scene& scene = *this;
         const auto worldOf = [&worlds, &scene](this const auto& self, const entt::entity handle) -> TransformComponent&
@@ -546,18 +556,38 @@ namespace ByteForge
             return worlds.emplace(handle, world).first->second;
         };
 
+        meshes.BeginScene(camera, MeshLighting);
+        for (const auto handle : meshView)
+        {
+            const auto& meshRenderer = meshView.get<MeshRendererComponent>(handle);
+            meshes.DrawMesh(meshes.GetPrimitive(meshRenderer.Shape), worldOf(handle).GetMatrix(),
+                            meshRenderer.Color, ToPickingId(handle));
+        }
+        meshes.EndScene();
+
+        sprites.BeginScene(camera, lights);
+
+        const glm::vec3 eye = camera.GetPosition();
+        const glm::vec3 forward = camera.GetForward();
+        const auto depthOf = [&eye, &forward](const TransformComponent& world)
+        {
+            return glm::dot(world.Position - eye, forward);
+        };
+
         std::vector<SpriteDrawItem> queue;
         queue.reserve(view.size_hint() + tilemaps.size_hint());
         for (const auto handle : view)
         {
             const auto& spriteRenderer = view.get<SpriteRendererComponent>(handle);
-            queue.push_back({ handle, spriteRenderer.SortingLayer, worldOf(handle) });
+            const TransformComponent& world = worldOf(handle);
+            queue.push_back({ handle, spriteRenderer.SortingLayer, world, depthOf(world) });
         }
 
         for (const auto handle : tilemaps)
         {
             const auto& tilemap = tilemaps.get<TilemapComponent>(handle);
-            queue.push_back({ handle, tilemap.SortingLayer, worldOf(handle), true });
+            const TransformComponent& world = worldOf(handle);
+            queue.push_back({ handle, tilemap.SortingLayer, world, depthOf(world), true });
         }
 
         std::ranges::stable_sort(queue, [](const SpriteDrawItem& a, const SpriteDrawItem& b)
@@ -565,7 +595,7 @@ namespace ByteForge
             if (a.Layer != b.Layer)
                 return a.Layer < b.Layer;
 
-            return std::strong_order(a.World.Position.z, b.World.Position.z) < 0;
+            return std::strong_order(b.Depth, a.Depth) < 0;
         });
 
         for (const SpriteDrawItem& item : queue)
@@ -574,7 +604,7 @@ namespace ByteForge
 
             if (item.IsTilemap)
             {
-                DrawTilemap(renderer, tilemaps.get<TilemapComponent>(item.Handle), item.World,
+                DrawTilemap(sprites, tilemaps.get<TilemapComponent>(item.Handle), item.World,
                             GetVisibleRect(camera, item.World.Position.z), pickingId);
                 continue;
             }
@@ -582,17 +612,19 @@ namespace ByteForge
             const auto& spriteRenderer = view.get<SpriteRendererComponent>(item.Handle);
 
             const Ref<Sprite>& sprite = spriteRenderer.Sprite;
-            const Ref<Texture2D>& texture = sprite ? sprite->GetTexture() : renderer.GetWhiteTexture();
+            const Ref<Texture2D>& texture = sprite ? sprite->GetTexture() : sprites.GetWhiteTexture();
             const glm::vec2 uvMin = sprite ? sprite->GetUVMin() : glm::vec2(0.0f);
             const glm::vec2 uvMax = sprite ? sprite->GetUVMax() : glm::vec2(1.0f);
 
-            const SpriteQuad quad = spriteRenderer.GetWorldQuad(item.World);
+            const glm::vec2 size = sprite ? sprite->GetWorldSize() : glm::vec2(1.0f);
+            const glm::vec2 pivot = sprite ? sprite->GetPivot() : glm::vec2(0.5f);
+            const glm::mat4 transform = glm::translate(item.World.GetMatrix(), glm::vec3((glm::vec2(0.5f) - pivot) * size, 0.0f))
+                                      * glm::scale(glm::mat4(1.0f), glm::vec3(size, 1.0f));
 
-            renderer.DrawRotatedQuad(quad.Center, quad.Size, item.World.GetRotation2D(), texture,
-                                     uvMin, uvMax, spriteRenderer.Color, spriteRenderer.Material, pickingId);
+            sprites.DrawQuad(transform, texture, uvMin, uvMax, spriteRenderer.Color, spriteRenderer.Material, pickingId);
         }
 
-        renderer.EndScene();
+        sprites.EndScene();
     }
 
     void Scene::OnRuntimeStart()
