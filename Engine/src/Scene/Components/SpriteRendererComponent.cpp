@@ -3,6 +3,7 @@
 #include "Engine/Assets/SpriteReference.h"
 #include "Scripting/ScriptValueJson.h"
 
+#include <glm/gtc/matrix_transform.hpp>
 #include <nlohmann/json.hpp>
 
 #include <cmath>
@@ -26,6 +27,15 @@ namespace ByteForge
                                                  sine * offset.x + cosine * offset.y, 0.0f),
             .Size   = size
         };
+    }
+
+    glm::mat4 SpriteRendererComponent::GetWorldMatrix(const TransformComponent& world) const
+    {
+        const glm::vec2 size = Sprite ? Sprite->GetWorldSize() : glm::vec2(1.0f);
+        const glm::vec2 pivot = Sprite ? Sprite->GetPivot() : glm::vec2(0.5f);
+
+        return glm::translate(world.GetMatrix(), glm::vec3((glm::vec2(0.5f) - pivot) * size, 0.0f))
+             * glm::scale(glm::mat4(1.0f), glm::vec3(size, 1.0f));
     }
 
     void SpriteRendererComponent::Write(const SpriteRendererComponent& component, nlohmann::json& json)

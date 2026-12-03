@@ -66,4 +66,12 @@ namespace ByteForge
 
         CORE_TRACE("Texture created ({}x{}, mip levels: {})", width, height, m_MipLevels);
     }
+
+    VulkanTexture2D::VulkanTexture2D(const VkImageView view, const u32 width,
+                                     const u32 height, const VkSampler sampler)
+        : m_Width(width), m_Height(height), m_Filter(TextureFilter::Nearest), m_Sampler(sampler), m_View(view)
+    {
+        if (view == nullptr)
+            throw LogicError("Texture2D: the wrapped image view must not be null");
+    }
 }

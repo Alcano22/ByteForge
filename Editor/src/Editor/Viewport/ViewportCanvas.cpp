@@ -78,6 +78,14 @@ namespace ByteForge
         m_Hovered = ImGui::IsItemHovered();
     }
 
+    void ViewportCanvas::DrawOverlay(const Ref<RenderTarget>& overlay) const
+    {
+        if (!overlay || m_Size.x == 0 || m_Size.y == 0) return;
+
+        const ImVec2 max{ m_ScreenMin.x + static_cast<f32>(m_Size.x), m_ScreenMin.y + static_cast<f32>(m_Size.y) };
+        UI::DrawImage(*ImGui::GetWindowDrawList(), overlay, m_ScreenMin, max);
+    }
+
     u32 ViewportCanvas::ReadEntityId(const glm::vec2& viewportPoint) const
     {
         if (!m_Spec.EntityIds || viewportPoint.x < 0.0f || viewportPoint.y < 0.0f)

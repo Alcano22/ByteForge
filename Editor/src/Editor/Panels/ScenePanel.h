@@ -11,6 +11,7 @@
 
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/UUID.h>
+#include <Engine/Renderer/OutlineRenderer.h>
 
 #include <nlohmann/json.hpp>
 
@@ -49,6 +50,8 @@ namespace ByteForge
         void SetViewMode(SceneViewMode mode);
         [[nodiscard]] std::optional<glm::vec2> ViewportToPlane(const glm::vec2& viewportPoint) const;
         [[nodiscard]] SceneGizmos::GizmoView MakeGizmoView() const;
+
+        bool CollectOutline(Scene& scene, Entity selected, const Camera& camera);
 
         void DrawToolOverlay();
 
@@ -105,6 +108,9 @@ namespace ByteForge
         SceneViewMode m_ViewMode = SceneViewMode::View2D;
         EditorCamera3D m_Camera3D;
         Navigation3D m_Navigation = Navigation3D::None;
+
+        OutlineRenderer m_Outline;
+        bool m_HasOutline = false;
 
         TransformTool m_Tool = TransformTool::Move;
         TransformSpace m_Space = TransformSpace::Global;

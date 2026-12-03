@@ -64,6 +64,11 @@ namespace ByteForge::UI
         drawList.AddImage(ImGuiRenderer::Get().GetTextureId(texture), min, max, uvMin, uvMax, tint);
     }
 
+    void DrawImage(ImDrawList& drawList, const Ref<RenderTarget>& target, const ImVec2& min, const ImVec2& max)
+    {
+        drawList.AddImage(ImGuiRenderer::Get().GetTextureId(target), min, max);
+    }
+
     void DrawImageQuad(ImDrawList& drawList, const Ref<Texture2D>& texture,
                        const std::array<ImVec2, 4>& corners, const std::array<ImVec2, 4>& uvs, const ImU32 tint)
     {

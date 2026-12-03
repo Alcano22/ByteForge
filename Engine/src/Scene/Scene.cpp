@@ -561,8 +561,7 @@ namespace ByteForge
         {
             const auto& meshRenderer = meshView.get<MeshRendererComponent>(handle);
 
-            const Ref<Mesh> mesh = meshRenderer.Mesh.IsSet() ? AssetManager::LoadMesh(meshRenderer.Mesh)
-                                                             : meshes.GetPrimitive(meshRenderer.Shape);
+            const Ref<Mesh> mesh = ResolveMesh(meshRenderer, meshes);
             if (!mesh) continue;
 
             meshes.DrawMesh(mesh, worldOf(handle).GetMatrix(), meshRenderer.Color, ToPickingId(handle));
@@ -620,15 +619,16 @@ namespace ByteForge
             const glm::vec2 uvMin = sprite ? sprite->GetUVMin() : glm::vec2(0.0f);
             const glm::vec2 uvMax = sprite ? sprite->GetUVMax() : glm::vec2(1.0f);
 
-            const glm::vec2 size = sprite ? sprite->GetWorldSize() : glm::vec2(1.0f);
-            const glm::vec2 pivot = sprite ? sprite->GetPivot() : glm::vec2(0.5f);
-            const glm::mat4 transform = glm::translate(item.World.GetMatrix(), glm::vec3((glm::vec2(0.5f) - pivot) * size, 0.0f))
-                                      * glm::scale(glm::mat4(1.0f), glm::vec3(size, 1.0f));
-
-            sprites.DrawQuad(transform, texture, uvMin, uvMax, spriteRenderer.Color, spriteRenderer.Material, pickingId);
+            sprites.DrawQuad(spriteRenderer.GetWorldMatrix(item.World), texture, uvMin, uvMax,
+                             spriteRenderer.Color, spriteRenderer.Material, pickingId);
         }
 
         sprites.EndScene();
+    }
+
+    Ref<Mesh> Scene::ResolveMesh(const MeshRendererComponent& component, MeshRenderer& meshes)
+    {
+        return component.Mesh.IsSet() ? AssetManager::LoadMesh(component.Mesh) : meshes.GetPrimitive(component.Shape);
     }
 
     void Scene::OnRuntimeStart()

@@ -3,6 +3,8 @@
 #include "Platform/Vulkan/VulkanDevice.h"
 #include "Platform/Vulkan/VulkanUploader.h"
 #include "Platform/Vulkan/VulkanHelpers.h"
+#include "Platform/Vulkan/VulkanSamplerCache.h"
+#include "Platform/Vulkan/VulkanTexture2D.h"
 #include "Engine/Core/Log.h"
 
 #include <algorithm>
@@ -133,6 +135,17 @@ namespace ByteForge
         u32 value = 0;
         m_ReadbackBuffer->GetData(&value, sizeof(value));
         return value;
+    }
+
+    Ref<Texture2D> VulkanRenderTarget::GetColorTexture(const u32 attachment) const
+    {
+        if (attachment >= m_Colors.size() || m_Colors[attachment].IsInteger)
+            throw LogicError("RenderTarget::GetColorTexture: attachment {} is missing or holds integers, "
+                             "which cannot be sampled", attachment);
+
+        return MakeRef<VulkanTexture2D>(m_Colors[attachment].Image->GetView(), m_Spec.Width, m_Spec.Height,
+                                        VulkanContext::Get().GetSamplerCache().Get(TextureFilter::Nearest,
+                                                                                   TextureWrap::ClampToEdge));
     }
 
     VkImageView VulkanRenderTarget::GetColorDisplayView() const

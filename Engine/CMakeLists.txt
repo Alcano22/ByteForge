@@ -166,6 +166,7 @@ add_library(Engine SHARED
         src/Renderer/MeshRenderer.cpp
         src/Renderer/ShaderLibrary.cpp
         src/Renderer/Light2D.cpp
+        src/Renderer/OutlineRenderer.cpp
         src/Text/FontAtlas.cpp
         src/Text/FontAtlasFile.cpp
         src/Text/Font.cpp

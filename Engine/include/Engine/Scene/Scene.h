@@ -30,6 +30,7 @@ namespace ByteForge
     class ScriptRuntime;
     class ScriptInstance;
     class InputActionSystem;
+    struct MeshRendererComponent;
 
     class BYTEFORGE_API Scene : NonCopyable
     {
@@ -67,6 +68,8 @@ namespace ByteForge
         void OnStepRuntime();
 
         void Render(Renderer2D& sprites, MeshRenderer& meshes, const Camera& camera);
+
+        [[nodiscard]] static Ref<Mesh> ResolveMesh(const MeshRendererComponent& component, MeshRenderer& meshes);
 
         void OnRuntimeStart();
         void OnRuntimeStop();

@@ -25,10 +25,20 @@ namespace ByteForge
         [[nodiscard]] const Ref<IndexBuffer>& GetIndexBuffer() const { return m_IndexBuffer; }
         [[nodiscard]] bool HasIndexBuffer() const { return m_IndexBuffer != nullptr; }
 
+        [[nodiscard]] const glm::vec3& GetBoundsMin() const { return m_BoundsMin; }
+        [[nodiscard]] const glm::vec3& GetBoundsMax() const { return m_BoundsMax; }
+        void SetBounds(const glm::vec3& min, const glm::vec3& max)
+        {
+            m_BoundsMin = min;
+            m_BoundsMax = max;
+        }
+
     private:
         Ref<VertexBuffer> m_VertexBuffer;
         Ref<IndexBuffer> m_IndexBuffer;
         u32 m_VertexCount = 0;
+        glm::vec3 m_BoundsMin{ 0.0f };
+        glm::vec3 m_BoundsMax{ 0.0f };
     };
 
     [[nodiscard]] BYTEFORGE_API Ref<Mesh> CreateMesh(std::span<const MeshVertex> vertices,

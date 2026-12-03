@@ -50,13 +50,17 @@ namespace ByteForge
 
         [[nodiscard]] u32 ReadEntityId(const glm::vec2& viewportPoint) const;
 
-        [[nodiscard]] UIRenderer& GetUIRenderer()
+        [[nodiscard]] UIRenderer& GetUIRenderer() const
         {
             if (!m_UIRenderer)
                 throw LogicError("ViewportCanvas::GetUIRenderer: the canvas was created without ViewportCanvasSpec::UI");
 
             return *m_UIRenderer;
         }
+
+        [[nodiscard]] MeshRenderer& GetMeshRenderer() const { return *m_MeshRenderer; }
+
+        void DrawOverlay(const Ref<RenderTarget>& overlay) const;
 
         [[nodiscard]] bool IsHovered() const { return m_Hovered; }
         [[nodiscard]] glm::vec2 GetSize() const { return glm::vec2(m_Size); }

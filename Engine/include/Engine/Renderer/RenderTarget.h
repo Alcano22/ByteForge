@@ -2,6 +2,7 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Renderer/ImageFormat.h"
+#include "Engine/Renderer/Texture2D.h"
 
 #include <glm/glm.hpp>
 
@@ -29,6 +30,8 @@ namespace ByteForge
         [[nodiscard]] virtual u32 GetHeight() const = 0;
 
         [[nodiscard]] virtual u32 ReadPixel(u32 attachment, u32 x, u32 y) const = 0;
+
+        [[nodiscard]] virtual Ref<Texture2D> GetColorTexture(u32 attachment) const = 0;
 
         static Ref<RenderTarget> Create(const RenderTargetSpec& spec);
     };

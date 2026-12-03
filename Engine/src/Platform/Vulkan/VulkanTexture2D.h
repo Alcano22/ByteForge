@@ -13,15 +13,19 @@ namespace ByteForge
         VulkanTexture2D(u32 width, u32 height, std::span<const std::byte> pixels,
                         const TextureSettings& settings);
 
+        VulkanTexture2D(VkImageView view, u32 width, u32 height, VkSampler sampler);
+
         [[nodiscard]] u32 GetWidth() const override { return m_Width; }
         [[nodiscard]] u32 GetHeight() const override { return m_Height; }
         [[nodiscard]] u32 GetMipLevels() const override { return m_MipLevels; }
         [[nodiscard]] TextureFilter GetFilter() const override { return m_Filter; }
-        [[nodiscard]] VkImageView GetView() const { return m_Image->GetView(); }
+        [[nodiscard]] VkImageView GetView() const { return m_Image ? m_Image->GetView() : m_View; }
         [[nodiscard]] VkSampler GetSampler() const { return m_Sampler; }
 
         [[nodiscard]] VkImageView GetDisplayView() const
         {
+            if (!m_Image)
+                return m_View;
             return m_Image->GetAlternateView() != nullptr ? m_Image->GetAlternateView() : m_Image->GetView();
         }
 
@@ -32,5 +36,6 @@ namespace ByteForge
         TextureFilter m_Filter;
         Scope<VulkanImage> m_Image;
         VkSampler m_Sampler = nullptr;
+        VkImageView m_View = nullptr;
     };
 }

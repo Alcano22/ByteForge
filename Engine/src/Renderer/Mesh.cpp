@@ -13,6 +13,17 @@ namespace ByteForge
             vertices.data(), static_cast<u32>(vertices.size_bytes()));
         vertexBuffer->SetLayout(MeshVertex::GetLayout());
 
-        return MakeRef<Mesh>(std::move(vertexBuffer), IndexBuffer::Create(indices));
+        auto mesh = MakeRef<Mesh>(std::move(vertexBuffer), IndexBuffer::Create(indices));
+
+        glm::vec3 min = vertices.front().Position;
+        glm::vec3 max = min;
+        for (const MeshVertex& vertex : vertices)
+        {
+            min = glm::min(min, vertex.Position);
+            max = glm::max(max, vertex.Position);
+        }
+        mesh->SetBounds(min, max);
+
+        return mesh;
     }
 }

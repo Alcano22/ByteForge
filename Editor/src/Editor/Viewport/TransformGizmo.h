@@ -2,6 +2,7 @@
 
 namespace ByteForge
 {
+    class Camera;
     class EditorCamera2D;
     class ViewportCanvas;
     struct TransformComponent;
@@ -22,5 +23,8 @@ namespace ByteForge
 
         GizmoInteraction Manipulate(TransformComponent& transform, TransformTool tool, TransformSpace space,
                                     const EditorCamera2D& camera, const ViewportCanvas& canvas, bool snap);
+
+        GizmoInteraction Manipulate3D(TransformComponent& transform, TransformTool tool, TransformSpace space,
+                                      const Camera& camera, const ViewportCanvas& canvas, bool snap);
     }
 }
