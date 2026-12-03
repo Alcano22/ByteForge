@@ -65,14 +65,15 @@ namespace ByteForge
     {
         switch (format)
         {
-            case VK_FORMAT_UNDEFINED:      return "none";
-            case VK_FORMAT_B8G8R8A8_UNORM: return "B8G8R8A8_UNORM";
-            case VK_FORMAT_B8G8R8A8_SRGB:  return "B8G8R8A8_SRGB";
-            case VK_FORMAT_R8G8B8A8_UNORM: return "R8G8B8A8_UNORM";
-            case VK_FORMAT_R8G8B8A8_SRGB:  return "R8G8B8A8_SRGB";
-            case VK_FORMAT_R32_UINT:       return "R32_UINT";
-            case VK_FORMAT_D32_SFLOAT:     return "D32_SFLOAT";
-            default:                       return "another format";
+            case VK_FORMAT_UNDEFINED:           return "none";
+            case VK_FORMAT_B8G8R8A8_UNORM:      return "B8G8R8A8_UNORM";
+            case VK_FORMAT_B8G8R8A8_SRGB:       return "B8G8R8A8_SRGB";
+            case VK_FORMAT_R8G8B8A8_UNORM:      return "R8G8B8A8_UNORM";
+            case VK_FORMAT_R8G8B8A8_SRGB:       return "R8G8B8A8_SRGB";
+            case VK_FORMAT_R16G16B16A16_SFLOAT: return "R16G16B16A16_SFLOAT";
+            case VK_FORMAT_R32_UINT:            return "R32_UINT";
+            case VK_FORMAT_D32_SFLOAT:          return "D32_SFLOAT";
+            default:                            return "another format";
         }
     }
 
@@ -83,6 +84,7 @@ namespace ByteForge
             case ImageFormat::None:        return VK_FORMAT_UNDEFINED;
             case ImageFormat::RGBA8_SRGB:  return VK_FORMAT_R8G8B8A8_SRGB;
             case ImageFormat::RGBA8_UNORM: return VK_FORMAT_R8G8B8A8_UNORM;
+            case ImageFormat::RGBA16F:     return VK_FORMAT_R16G16B16A16_SFLOAT;
             case ImageFormat::R32_UINT:    return VK_FORMAT_R32_UINT;
             case ImageFormat::Depth32F:    return VK_FORMAT_D32_SFLOAT;
             case ImageFormat::Swapchain:   break;

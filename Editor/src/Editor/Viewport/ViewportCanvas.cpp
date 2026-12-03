@@ -20,6 +20,12 @@ namespace ByteForge
     {
         const ImageFormat idFormat = m_Spec.EntityIds ? EntityIdFormat : ImageFormat::None;
 
+        m_Tonemap = MakeScope<TonemapRenderer>(TonemapRendererSpec{
+            .ColorFormat = ColorFormat,
+            .DepthFormat = DepthFormat,
+            .EntityIds   = m_Spec.EntityIds
+        });
+
         m_Renderer2D = MakeScope<Renderer2D>(Renderer2DSpec{
             .ColorFormat    = ColorFormat,
             .DepthFormat    = DepthFormat,
@@ -27,9 +33,9 @@ namespace ByteForge
         });
 
         m_MeshRenderer = MakeScope<MeshRenderer>(MeshRendererSpec{
-            .ColorFormat    = ColorFormat,
-            .DepthFormat    = DepthFormat,
-            .EntityIdFormat = idFormat
+            .ColorFormat    = TonemapRenderer::SceneColorFormat,
+            .DepthFormat    = TonemapRenderer::SceneDepthFormat,
+            .EntityIdFormat = m_Tonemap->GetSceneEntityIdFormat()
         });
 
         if (m_Spec.UI)
@@ -101,6 +107,8 @@ namespace ByteForge
 
     void ViewportCanvas::EnsureTargetSize()
     {
+        m_Tonemap->Resize(m_Size);
+
         if (m_Target && m_Target->GetWidth() == m_Size.x && m_Target->GetHeight() == m_Size.y
             && m_TargetClearColor == m_Spec.ClearColor) return;
 

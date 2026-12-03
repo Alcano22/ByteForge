@@ -496,6 +496,20 @@ namespace ByteForge
         return static_cast<u32>(entt::to_integral(handle)) + 1u;
     }
 
+    const TransformComponent& Scene::GetCachedWorldTransform(const entt::entity handle, WorldCache& cache) const
+    {
+        if (const auto it = cache.find(handle); it != cache.end())
+            return it->second;
+
+        const auto& local = m_Registry.get<TransformComponent>(handle);
+        const Entity parent = GetParent(Entity(handle, const_cast<Scene*>(this)));
+
+        const TransformComponent world = parent.IsValid()
+            ? ComposeTransforms(GetCachedWorldTransform(parent.m_Handle, cache), local)
+            : local;
+        return cache.emplace(handle, world).first->second;
+    }
+
     void Scene::OnUpdateRuntime(const Timestep ts)
     {
         OnRuntimeStart();
@@ -515,7 +529,48 @@ namespace ByteForge
         OnUpdateRuntime(Timestep(Physics2DWorld::FixedTimestep));
     }
 
-    void Scene::Render(Renderer2D& sprites, MeshRenderer& meshes, const Camera& camera)
+    void Scene::RenderMeshes(MeshRenderer& meshes, const Camera& camera)
+    {
+        const auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent>();
+        const auto lightView = m_Registry.view<TransformComponent, Light3DComponent>();
+
+        WorldCache worlds;
+        worlds.reserve(meshView.size_hint() + lightView.size_hint());
+
+        std::vector<Light3D> lights;
+        for (const auto handle : lightView)
+        {
+            const auto& light = m_Registry.get<Light3DComponent>(handle);
+            const TransformComponent& world = GetCachedWorldTransform(handle, worlds);
+
+            lights.push_back({
+                .Type       = light.Type,
+                .Position   = world.Position,
+                .Direction  = world.Rotation * glm::vec3(0.0f, 0.0f, -1.0f),
+                .Color      = light.Color,
+                .Intensity  = light.Intensity,
+                .Range      = light.Range,
+                .InnerAngle = light.InnerAngle,
+                .OuterAngle = light.OuterAngle
+            });
+        }
+
+        meshes.BeginScene(camera, lights.empty() ? std::span<const Light3D>(DefaultLights3D)
+                                                 : std::span<const Light3D>(lights));
+        for (const auto handle : meshView)
+        {
+            const auto& meshRenderer = meshView.get<MeshRendererComponent>(handle);
+
+            const Ref<Mesh> mesh = ResolveMesh(meshRenderer, meshes);
+            if (!mesh) continue;
+
+            meshes.DrawMesh(mesh, GetCachedWorldTransform(handle, worlds).GetMatrix(), meshRenderer.Color,
+                            ToPickingId(handle), meshRenderer.Shininess, meshRenderer.Specular);
+        }
+        meshes.EndScene();
+    }
+
+    void Scene::RenderSprites(Renderer2D& sprites, const Camera& camera)
     {
         std::vector<Light2D> lights;
         for (const auto handle : m_Registry.view<TransformComponent, Light2DComponent>())
@@ -540,56 +595,9 @@ namespace ByteForge
 
         const auto view = m_Registry.view<TransformComponent, SpriteRendererComponent>();
         const auto tilemaps = m_Registry.view<TransformComponent, TilemapComponent>();
-        const auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent>();
 
-        std::unordered_map<entt::entity, TransformComponent> worlds;
-        worlds.reserve(view.size_hint() + tilemaps.size_hint() + meshView.size_hint());
-
-        Scene& scene = *this;
-        const auto worldOf = [&worlds, &scene](this const auto& self, const entt::entity handle) -> TransformComponent&
-        {
-            if (const auto it = worlds.find(handle); it != worlds.end())
-                return it->second;
-
-            const auto& local = scene.m_Registry.get<TransformComponent>(handle);
-            const Entity parent = scene.GetParent(Entity(handle, &scene));
-
-            const TransformComponent world = parent.IsValid() ? ComposeTransforms(self(parent.m_Handle), local)
-                                                              : local;
-            return worlds.emplace(handle, world).first->second;
-        };
-
-        std::vector<Light3D> lights3D;
-        for (const auto handle : m_Registry.view<TransformComponent, Light3DComponent>())
-        {
-            const auto& light = m_Registry.get<Light3DComponent>(handle);
-            const TransformComponent& world = worldOf(handle);
-
-            lights3D.push_back({
-                .Type       = light.Type,
-                .Position   = world.Position,
-                .Direction  = world.Rotation * glm::vec3(0.0f, 0.0f, -1.0f),
-                .Color      = light.Color,
-                .Intensity  = light.Intensity,
-                .Range      = light.Range,
-                .InnerAngle = light.InnerAngle,
-                .OuterAngle = light.OuterAngle
-            });
-        }
-
-        meshes.BeginScene(camera, lights3D.empty() ? std::span<const Light3D>(DefaultLights3D)
-                                                   : std::span<const Light3D>(lights3D));
-        for (const auto handle : meshView)
-        {
-            const auto& meshRenderer = meshView.get<MeshRendererComponent>(handle);
-
-            const Ref<Mesh> mesh = ResolveMesh(meshRenderer, meshes);
-            if (!mesh) continue;
-
-            meshes.DrawMesh(mesh, worldOf(handle).GetMatrix(), meshRenderer.Color, ToPickingId(handle),
-                            meshRenderer.Shininess, meshRenderer.Specular);
-        }
-        meshes.EndScene();
+        WorldCache worlds;
+        worlds.reserve(view.size_hint() + tilemaps.size_hint());
 
         sprites.BeginScene(camera, lights);
 
@@ -605,14 +613,14 @@ namespace ByteForge
         for (const auto handle : view)
         {
             const auto& spriteRenderer = view.get<SpriteRendererComponent>(handle);
-            const TransformComponent& world = worldOf(handle);
+            const TransformComponent& world = GetCachedWorldTransform(handle, worlds);
             queue.push_back({ handle, spriteRenderer.SortingLayer, world, depthOf(world) });
         }
 
         for (const auto handle : tilemaps)
         {
             const auto& tilemap = tilemaps.get<TilemapComponent>(handle);
-            const TransformComponent& world = worldOf(handle);
+            const TransformComponent& world = GetCachedWorldTransform(handle, worlds);
             queue.push_back({ handle, tilemap.SortingLayer, world, depthOf(world), true });
         }
 

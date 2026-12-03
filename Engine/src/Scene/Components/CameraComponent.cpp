@@ -25,6 +25,8 @@ namespace ByteForge
         json["clearColor"]       = ToJson(component.ClearColor);
         json["useFixedAspect"]   = component.UseFixedAspect;
         json["fixedAspect"]      = component.FixedAspect;
+        json["tonemapper"]       = std::string(magic_enum::enum_name(component.Tonemap.Mode));
+        json["exposure"]         = component.Tonemap.Exposure;
     }
 
     void CameraComponent::Read(CameraComponent& component, const nlohmann::json& json)
@@ -55,5 +57,19 @@ namespace ByteForge
 
         component.UseFixedAspect = json.value("useFixedAspect", defaults.UseFixedAspect);
         component.FixedAspect    = json.value("fixedAspect", defaults.FixedAspect);
+
+        component.Tonemap.Mode = defaults.Tonemap.Mode;
+        if (const auto mode = json.find("tonemapper"); mode != json.end() && mode->is_string())
+        {
+            const std::string name = mode->get<std::string>();
+            if (const std::optional<Tonemapper> parsed = magic_enum::enum_cast<Tonemapper>(name))
+                component.Tonemap.Mode = *parsed;
+            else
+            {
+                CORE_WARN("Camera: unknown tonemapper '{}', using {}",
+                          name, magic_enum::enum_name(defaults.Tonemap.Mode));
+            }
+        }
+        component.Tonemap.Exposure = json.value("exposure", defaults.Tonemap.Exposure);
     }
 }

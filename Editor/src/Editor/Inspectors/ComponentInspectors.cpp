@@ -160,6 +160,11 @@ namespace ByteForge
             ImGui::Checkbox("Fixed Aspect", &camera.UseFixedAspect);
             if (camera.UseFixedAspect)
                 ImGui::DragFloat("Aspect Ratio", &camera.FixedAspect, 0.01f, 0.1f, 10.0f);
+
+            EditorUI::EnumCombo<Tonemapper>("Tonemapping", camera.Tonemap.Mode, magic_enum::enum_values<Tonemapper>());
+            ImGui::SetItemTooltip("Maps HDR mesh lighting to the screen; sprites and UI are not affected");
+            ImGui::DragFloat("Exposure", &camera.Tonemap.Exposure, 0.01f, -10.0f, 10.0f, "%.2f EV", clamp);
+            ImGui::SetItemTooltip("Brightness in stops before tonemapping, +1 doubles it");
         }
 
         void DrawMeshRenderer(MeshRendererComponent& meshRenderer, Entity, EditorContext& context)

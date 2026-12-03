@@ -132,3 +132,43 @@ TEST_CASE("Perspective settings survive the round trip through JSON", "[scene][c
     CHECK(read.PerspectiveNear == 0.3f);
     CHECK(read.PerspectiveFar == 250.0f);
 }
+
+TEST_CASE("Tonemapping settings survive the round trip through JSON", "[scene][camera][serializer]")
+{
+    Scene scene;
+    const Entity entity = scene.CreateEntity("Camera");
+
+    auto& camera = entity.AddComponent<CameraComponent>();
+    camera.Tonemap.Mode = Tonemapper::None;
+    camera.Tonemap.Exposure = 1.5f;
+
+    Scene loaded;
+    SceneSerializer::Deserialize(loaded, SceneSerializer::Serialize(scene));
+
+    const Entity copy = loaded.FindEntityByUUID(entity.GetUUID());
+    REQUIRE(copy.IsValid());
+
+    const auto& read = copy.GetComponent<CameraComponent>();
+    CHECK(read.Tonemap.Mode == Tonemapper::None);
+    CHECK(read.Tonemap.Exposure == 1.5f);
+}
+
+TEST_CASE("Cameras saved before HDR use ACES at zero exposure", "[scene][camera][serializer]")
+{
+    const nlohmann::json data = {
+        { "entities", nlohmann::json::array({ {
+            { "uuid", 11 },
+            { "camera", { { "orthographicSize", 4.0f } } }
+        } }) }
+    };
+
+    Scene scene;
+    SceneSerializer::Deserialize(scene, data);
+
+    const Entity entity = scene.FindEntityByUUID(UUID(11));
+    REQUIRE(entity.IsValid());
+
+    const auto& camera = entity.GetComponent<CameraComponent>();
+    CHECK(camera.Tonemap.Mode == Tonemapper::ACES);
+    CHECK(camera.Tonemap.Exposure == 0.0f);
+}

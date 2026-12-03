@@ -145,4 +145,15 @@ namespace ByteForge::MeshPrimitives
 
         throw LogicError("MeshPrimitives::Create: unknown shape");
     }
+
+    Ref<Mesh> CreateFullscreenTriangle()
+    {
+        const std::vector<MeshVertex> vertices{
+            { .Position = { -1.0f, -1.0f, 0.0f } },
+            { .Position = {  3.0f, -1.0f, 0.0f } },
+            { .Position = { -1.0f,  3.0f, 0.0f } }
+        };
+        const std::vector<u32> indices{ 0, 1, 2 };
+        return CreateMesh(vertices, indices);
+    }
 }

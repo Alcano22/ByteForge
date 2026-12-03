@@ -53,7 +53,7 @@ namespace ByteForge
                              MaxSupportedQuads);
         }
 
-        m_LinearizeColors = Renderer::IsSrgb(spec.ColorFormat);
+        m_LinearizeColors = Renderer::StoresLinearColor(spec.ColorFormat);
 
         CreateBuffers(spec.MaxQuads);
 

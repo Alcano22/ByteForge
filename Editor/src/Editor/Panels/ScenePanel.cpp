@@ -210,29 +210,38 @@ namespace ByteForge
 
         const bool outlined = CollectOutline(*scene, selected, camera);
 
-        m_Canvas.Render([&](Renderer2D& sprites, MeshRenderer& meshes, LineRenderer& lines)
-        {
-            lines.BeginScene(camera);
-            if (view3D)
-                SceneGizmos::DrawGrid(lines, m_Camera3D);
-            else
-                SceneGizmos::DrawGrid(lines, m_Camera);
-            lines.EndScene();
+        const Entity gameCamera = scene->GetPrimaryCamera();
+        const TonemapSettings tonemap = gameCamera.IsValid() ? gameCamera.GetComponent<CameraComponent>().Tonemap
+                                                             : TonemapSettings{};
 
-            scene->Render(sprites, meshes, camera);
+        m_Canvas.Render(tonemap,
+            [&](MeshRenderer& meshes)
+            {
+                scene->RenderMeshes(meshes, camera);
+            },
+            [&](Renderer2D& sprites, LineRenderer& lines)
+            {
+                lines.BeginScene(camera);
+                if (view3D)
+                    SceneGizmos::DrawGrid(lines, m_Camera3D);
+                else
+                    SceneGizmos::DrawGrid(lines, m_Camera);
+                lines.EndScene();
 
-            if (m_ShowUI && !view3D)
-                SceneUI::Render(*scene, m_Canvas.GetUIRenderer(), m_UIFrame, m_Camera);
+                scene->RenderSprites(sprites, camera);
 
-            lines.BeginScene(camera);
-            SceneGizmos::DrawColliders(lines, *scene, MakeGizmoView(), selected, m_Colliders);
-            if (!outlined && selected.IsValid() && !selected.HasComponent<RectTransformComponent>() &&
-                !selected.HasComponent<CanvasComponent>())
-                SceneGizmos::DrawSelection(lines, selected);
-            if (selected.IsValid())
-                SceneGizmos::DrawLight3D(lines, selected);
-            lines.EndScene();
-        });
+                if (m_ShowUI && !view3D)
+                    SceneUI::Render(*scene, m_Canvas.GetUIRenderer(), m_UIFrame, m_Camera);
+
+                lines.BeginScene(camera);
+                SceneGizmos::DrawColliders(lines, *scene, MakeGizmoView(), selected, m_Colliders);
+                if (!outlined && selected.IsValid() && !selected.HasComponent<RectTransformComponent>() &&
+                    !selected.HasComponent<CanvasComponent>())
+                    SceneGizmos::DrawSelection(lines, selected);
+                if (selected.IsValid())
+                    SceneGizmos::DrawLight3D(lines, selected);
+                lines.EndScene();
+            });
 
         m_HasOutline = m_Outline.End(EditorColors::GetVec4(EditorColor::Selection));
     }

@@ -2,6 +2,7 @@
 #include "Engine/Renderer/MeshVertex.h"
 #include "Engine/Renderer/Renderer.h"
 #include "Engine/Renderer/Shader.h"
+#include "Engine/Renderer/MeshPrimitives.h"
 #include "Renderer/BuiltInShaders.h"
 #include "Renderer/ColorSpace.h"
 
@@ -70,17 +71,6 @@ namespace ByteForge
             const std::vector<u32> indices{ 0, 1, 2, 2, 3, 0 };
             return CreateMesh(vertices, indices);
         }
-
-        Ref<Mesh> MakeFullscreenTriangle()
-        {
-            const std::vector<MeshVertex> vertices{
-                { .Position = { -1.0f, -1.0f, 0.0f } },
-                { .Position = {  3.0f, -1.0f, 0.0f } },
-                { .Position = { -1.0f,  3.0f, 0.0f } }
-            };
-            const std::vector<u32> indices{ 0, 1, 2 };
-            return CreateMesh(vertices, indices);
-        }
     }
 
     OutlineRenderer::OutlineRenderer()
@@ -102,7 +92,7 @@ namespace ByteForge
         }));
 
         m_Quad = MakeQuad();
-        m_FullscreenTriangle = MakeFullscreenTriangle();
+        m_FullscreenTriangle = MeshPrimitives::CreateFullscreenTriangle();
     }
 
     void OutlineRenderer::Begin(const Camera& camera, const glm::uvec2 size)

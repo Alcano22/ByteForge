@@ -18,7 +18,7 @@ namespace ByteForge
         if (spec.MaxLines == 0)
             throw LogicError("LineRendererSpec::MaxLines must be at least 1");
 
-        m_LinearizeColors = Renderer::IsSrgb(spec.ColorFormat);
+        m_LinearizeColors = Renderer::StoresLinearColor(spec.ColorFormat);
 
         const BufferLayout layout = {
             { ShaderDataType::Float3, "Position" },

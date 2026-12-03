@@ -169,6 +169,7 @@ add_library(Engine SHARED
         src/Renderer/Light2D.cpp
         src/Renderer/Light3D.cpp
         src/Renderer/OutlineRenderer.cpp
+        src/Renderer/TonemapRenderer.cpp
         src/Text/FontAtlas.cpp
         src/Text/FontAtlasFile.cpp
         src/Text/Font.cpp

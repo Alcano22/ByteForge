@@ -62,11 +62,16 @@ namespace ByteForge
 
         GetContext().GameViewSize = size;
 
-        m_Canvas.Render([&](Renderer2D& sprites, MeshRenderer& meshes, LineRenderer&)
-        {
-            scene->Render(sprites, meshes, camera);
-            GameUI::Render(*scene, m_Canvas.GetUIRenderer(), size);
-        });
+        m_Canvas.Render(settings.Tonemap,
+            [&](MeshRenderer& meshes)
+            {
+                scene->RenderMeshes(meshes, camera);
+            },
+            [&](Renderer2D& sprites, LineRenderer&)
+            {
+                scene->RenderSprites(sprites, camera);
+                GameUI::Render(*scene, m_Canvas.GetUIRenderer(), size);
+            });
     }
 
     void GamePanel::OnImGuiRender()

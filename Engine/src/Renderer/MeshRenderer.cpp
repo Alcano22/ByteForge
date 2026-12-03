@@ -14,7 +14,7 @@ namespace ByteForge
     MeshRenderer::MeshRenderer(const MeshRendererSpec& spec)
         : m_Spec(spec)
     {
-        m_LinearizeColors = Renderer::IsSrgb(spec.ColorFormat);
+        m_LinearizeColors = Renderer::StoresLinearColor(spec.ColorFormat);
 
         const bool hasDepth = spec.DepthFormat != ImageFormat::None;
         const bool writesEntityIds = spec.EntityIdFormat != ImageFormat::None;

@@ -100,4 +100,9 @@ namespace ByteForge
 
         return format == ImageFormat::RGBA8_SRGB;
     }
+
+    bool Renderer::StoresLinearColor(const ImageFormat format)
+    {
+        return format == ImageFormat::RGBA16F || IsSrgb(format);
+    }
 }

@@ -52,5 +52,6 @@ namespace ByteForge
 
         [[nodiscard]] static u64 GetFrameNumber();
         [[nodiscard]] static bool IsSrgb(ImageFormat format);
+        [[nodiscard]] static bool StoresLinearColor(ImageFormat format);
     };
 }

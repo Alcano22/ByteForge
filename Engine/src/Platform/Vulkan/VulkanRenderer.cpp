@@ -236,7 +236,8 @@ namespace ByteForge
         target.CmdTransitionForRendering(m_CurrentCommandBuffer);
 
         const std::vector<VkRenderingAttachmentInfo> colorAttachments = target.GetColorAttachmentInfos();
-        BeginRendering(target.GetExtent(), colorAttachments, target.GetDepthView());
+        BeginRendering(target.GetExtent(), colorAttachments, target.GetDepthView(),
+                       VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE);
 
         m_ActivePass = Pass::Target;
         m_ActiveTarget = &target;

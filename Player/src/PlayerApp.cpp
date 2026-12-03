@@ -17,6 +17,7 @@
 #include <Engine/Renderer/MeshRenderer.h>
 #include <Engine/Renderer/UIRenderer.h>
 #include <Engine/Renderer/ShaderLibrary.h>
+#include <Engine/Renderer/TonemapRenderer.h>
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
 #include <Engine/Scene/SceneCamera.h>
@@ -88,7 +89,14 @@ namespace ByteForge
             MountAssets();
 
             m_Renderer = MakeScope<Renderer2D>(Renderer2DSpec{ .DepthFormat = ImageFormat::Depth32F });
-            m_MeshRenderer = MakeScope<MeshRenderer>(MeshRendererSpec{ .DepthFormat = ImageFormat::Depth32F });
+            m_MeshRenderer = MakeScope<MeshRenderer>(MeshRendererSpec{
+                .ColorFormat = TonemapRenderer::SceneColorFormat,
+                .DepthFormat = TonemapRenderer::SceneDepthFormat
+            });
+            m_Tonemap = MakeScope<TonemapRenderer>(TonemapRendererSpec{
+                .ColorFormat = ImageFormat::Swapchain,
+                .DepthFormat = ImageFormat::Depth32F
+            });
             m_UIRenderer = MakeScope<UIRenderer>();
             m_Splash = MakeScope<SplashScreen>();
         }
@@ -146,8 +154,16 @@ namespace ByteForge
                                                            : DefaultTransform;
 
             const GameView view = ComputeGameView(settings, width, height);
+            const SceneCamera camera = MakeSceneCamera(settings, transform, view.Aspect);
+
+            m_Tonemap->Resize({ view.Rect.Width, view.Rect.Height });
+            Renderer::BeginRenderTarget(m_Tonemap->GetSceneTarget());
+            m_Scene.RenderMeshes(*m_MeshRenderer, camera);
+            Renderer::EndRenderTarget();
+
             Renderer::SetViewport(view.Rect);
-            m_Scene.Render(*m_Renderer, *m_MeshRenderer, MakeSceneCamera(settings, transform, view.Aspect));
+            m_Tonemap->Draw(settings.Tonemap);
+            m_Scene.RenderSprites(*m_Renderer, camera);
 
             GameUI::Render(m_Scene, *m_UIRenderer,
                            glm::vec2(static_cast<f32>(view.Rect.Width), static_cast<f32>(view.Rect.Height)));
@@ -294,6 +310,7 @@ namespace ByteForge
         Scene m_Scene;
         Scope<Renderer2D> m_Renderer;
         Scope<MeshRenderer> m_MeshRenderer;
+        Scope<TonemapRenderer> m_Tonemap;
         Scope<UIRenderer> m_UIRenderer;
         Scope<SplashScreen> m_Splash;
         bool m_Loaded = false;

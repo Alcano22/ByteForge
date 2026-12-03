@@ -7,6 +7,7 @@
 #include <Engine/Renderer/MeshRenderer.h>
 #include <Engine/Renderer/UIRenderer.h>
 #include <Engine/Renderer/RenderTarget.h>
+#include <Engine/Renderer/TonemapRenderer.h>
 
 #include <glm/glm.hpp>
 #include <imgui.h>
@@ -33,13 +34,18 @@ namespace ByteForge
     public:
         explicit ViewportCanvas(ViewportCanvasSpec spec = {});
 
-        template<typename Fn>
-        void Render(Fn&& draw)
+        template<typename MeshFn, typename OverlayFn>
+        void Render(const TonemapSettings& tonemap, MeshFn&& drawMeshes, OverlayFn&& drawOverlay)
         {
             EnsureTargetSize();
 
+            Renderer::BeginRenderTarget(m_Tonemap->GetSceneTarget());
+            std::forward<MeshFn>(drawMeshes)(*m_MeshRenderer);
+            Renderer::EndRenderTarget();
+
             Renderer::BeginRenderTarget(m_Target);
-            std::forward<Fn>(draw)(*m_Renderer2D, *m_MeshRenderer, *m_LineRenderer);
+            m_Tonemap->Draw(tonemap);
+            std::forward<OverlayFn>(drawOverlay)(*m_Renderer2D, *m_LineRenderer);
             Renderer::EndRenderTarget();
         }
 
@@ -78,6 +84,7 @@ namespace ByteForge
         ViewportCanvasSpec m_Spec;
         Scope<Renderer2D> m_Renderer2D;
         Scope<MeshRenderer> m_MeshRenderer;
+        Scope<TonemapRenderer> m_Tonemap;
         Scope<UIRenderer> m_UIRenderer;
         Scope<LineRenderer> m_LineRenderer;
         Ref<RenderTarget> m_Target;

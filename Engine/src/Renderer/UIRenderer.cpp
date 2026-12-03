@@ -52,7 +52,7 @@ namespace ByteForge
         if (spec.MaxQuads == 0 || spec.MaxQuads > MaxSupportedQuads)
             throw LogicError("UIRendererSpec::MaxQuads must be between 1 and {}", MaxSupportedQuads);
 
-        m_LinearizeColors = Renderer::IsSrgb(spec.ColorFormat);
+        m_LinearizeColors = Renderer::StoresLinearColor(spec.ColorFormat);
 
         CreateBuffers(spec.MaxQuads);
 

@@ -67,7 +67,8 @@ namespace ByteForge
         void OnUpdateRuntime(Timestep ts);
         void OnStepRuntime();
 
-        void Render(Renderer2D& sprites, MeshRenderer& meshes, const Camera& camera);
+        void RenderMeshes(MeshRenderer& meshes, const Camera& camera);
+        void RenderSprites(Renderer2D& sprites, const Camera& camera);
 
         [[nodiscard]] static Ref<Mesh> ResolveMesh(const MeshRendererComponent& component, MeshRenderer& meshes);
 
@@ -115,6 +116,9 @@ namespace ByteForge
         [[nodiscard]] Entity CopyEntityTree(Entity source, std::unordered_map<UUID, UUID>& remap);
 
         [[nodiscard]] static u32 ToPickingId(entt::entity handle);
+
+        using WorldCache = std::unordered_map<entt::entity, TransformComponent>;
+        const TransformComponent& GetCachedWorldTransform(entt::entity handle, WorldCache& cache) const;
 
         static void DispatchSensorEvent(Entity self, Entity other, bool entered);
         static void DispatchCollisionEvent(Entity self, Entity other, bool entered);

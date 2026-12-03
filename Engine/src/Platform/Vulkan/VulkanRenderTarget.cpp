@@ -41,8 +41,9 @@ namespace ByteForge
             const VkFormat unormFormat = ToUnormEquivalent(format);
 
             const VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
+                                          | VK_IMAGE_USAGE_SAMPLED_BIT
                                           | (integer ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT
-                                                     : VK_IMAGE_USAGE_SAMPLED_BIT);
+                                                     : 0);
 
             m_Colors.push_back(ColorAttachment{
                 .Image = MakeScope<VulkanImage>(device, context.GetAllocator(), VulkanImageSpec{
@@ -64,7 +65,7 @@ namespace ByteForge
                 .Width  = spec.Width,
                 .Height = spec.Height,
                 .Format = ImageFormatToVk(spec.DepthFormat),
-                .Usage  = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+                .Usage  = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                 .Aspect = VK_IMAGE_ASPECT_DEPTH_BIT
             });
         }
@@ -94,7 +95,7 @@ namespace ByteForge
         VulkanContext::Get().GetUploader().SubmitAndWait([&](const VkCommandBuffer commandBuffer)
         {
             CmdImageBarrier(commandBuffer, image,
-                            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                             VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
                             VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
 
@@ -110,6 +111,11 @@ namespace ByteForge
                 .imageExtent      = { 1, 1, 1 }
             };
             vkCmdCopyImageToBuffer(commandBuffer, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, buffer, 1, &region);
+
+            CmdImageBarrier(commandBuffer, image,
+                            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                            VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_NONE,
+                            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
 
             const VkBufferMemoryBarrier2 hostBarrier{
                 .sType               = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
@@ -139,11 +145,20 @@ namespace ByteForge
 
     Ref<Texture2D> VulkanRenderTarget::GetColorTexture(const u32 attachment) const
     {
-        if (attachment >= m_Colors.size() || m_Colors[attachment].IsInteger)
-            throw LogicError("RenderTarget::GetColorTexture: attachment {} is missing or holds integers, "
-                             "which cannot be sampled", attachment);
+        if (attachment >= m_Colors.size())
+            throw LogicError("RenderTarget::GetColorTexture: attachment {} is missing", attachment);
 
         return MakeRef<VulkanTexture2D>(m_Colors[attachment].Image->GetView(), m_Spec.Width, m_Spec.Height,
+                                        VulkanContext::Get().GetSamplerCache().Get(TextureFilter::Nearest,
+                                                                                   TextureWrap::ClampToEdge));
+    }
+
+    Ref<Texture2D> VulkanRenderTarget::GetDepthTexture() const
+    {
+        if (!m_Depth)
+            throw LogicError("RenderTarget::GetDepthTexture: the render target has no depth attachment");
+
+        return MakeRef<VulkanTexture2D>(m_Depth->GetView(), m_Spec.Width, m_Spec.Height,
                                         VulkanContext::Get().GetSamplerCache().Get(TextureFilter::Nearest,
                                                                                    TextureWrap::ClampToEdge));
     }
@@ -184,8 +199,8 @@ namespace ByteForge
     {
         for (const ColorAttachment& attachment : m_Colors)
         {
-            const VkPipelineStageFlags2 previousReads = attachment.IsInteger ? VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT
-                                                                             : VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+            const VkPipelineStageFlags2 previousReads = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT
+                | (attachment.IsInteger ? VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT : VK_PIPELINE_STAGE_2_NONE);
 
             CmdImageBarrier(commandBuffer, attachment.Image->GetHandle(),
                             VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -199,7 +214,8 @@ namespace ByteForge
         {
             CmdImageBarrier(commandBuffer, m_Depth->GetHandle(),
                             VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
-                            DepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                            DepthStages | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                            VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                             DepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT
                                        | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                             VK_IMAGE_ASPECT_DEPTH_BIT);
@@ -210,19 +226,19 @@ namespace ByteForge
     {
         for (const ColorAttachment& attachment : m_Colors)
         {
-            if (attachment.IsInteger)
-            {
-                CmdImageBarrier(commandBuffer, attachment.Image->GetHandle(),
-                                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-                                VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-            } else
-            {
-                CmdImageBarrier(commandBuffer, attachment.Image->GetHandle(),
-                                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-                                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-            }
+            CmdImageBarrier(commandBuffer, attachment.Image->GetHandle(),
+                            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                            VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        }
+
+        if (m_Depth)
+        {
+            CmdImageBarrier(commandBuffer, m_Depth->GetHandle(),
+                            VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                            VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+                            VK_IMAGE_ASPECT_DEPTH_BIT);
         }
     }
 
@@ -259,9 +275,19 @@ namespace ByteForge
                 vkCmdClearColorImage(commandBuffer, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &range);
 
                 CmdImageBarrier(commandBuffer, image,
-                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                                 VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                                VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+                                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                                VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT);
+            }
+
+            if (m_Depth)
+            {
+                CmdImageBarrier(commandBuffer, m_Depth->GetHandle(),
+                                VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE,
+                                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+                                VK_IMAGE_ASPECT_DEPTH_BIT);
             }
         });
     }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/Core/Core.h"
+#include "Engine/Renderer/Tonemapping.h"
 
 #include <glm/glm.hpp>
 #include <nlohmann/json_fwd.hpp>
@@ -30,6 +31,8 @@ namespace ByteForge
 
         bool UseFixedAspect = true;
         f32 FixedAspect = 16.0f / 9.0f;
+
+        TonemapSettings Tonemap;
 
         static void Write(const CameraComponent& component, nlohmann::json& json);
         static void Read(CameraComponent& component, const nlohmann::json& json);
