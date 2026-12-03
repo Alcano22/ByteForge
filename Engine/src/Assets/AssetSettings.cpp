@@ -119,6 +119,7 @@ namespace ByteForge
             case AssetType::Tileset:            return std::monostate{};
             case AssetType::Mesh:               return std::monostate{};
             case AssetType::Model:              return ModelAssetSettings{};
+            case AssetType::Shader:             return std::monostate{};
             case AssetType::None:               break;
         }
         return std::monostate{};
@@ -229,6 +230,7 @@ namespace ByteForge
 
                 return settings;
             }
+            case AssetType::Shader:             return std::monostate{};
             case AssetType::None:               break;
         }
 

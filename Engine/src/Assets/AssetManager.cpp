@@ -44,6 +44,7 @@ namespace ByteForge
         std::unordered_map<UUID, Ref<AnimatorControllerAsset>> s_AnimatorControllers;
         std::unordered_map<UUID, Ref<InputActionsAsset>> s_InputActions;
         std::unordered_map<UUID, Ref<MaterialAsset>> s_Materials;
+        std::unordered_map<UUID, Ref<ShaderAsset>> s_Shaders;
         std::unordered_map<UUID, Ref<TilesetAsset>> s_Tilesets;
         std::unordered_map<UUID, Ref<FontAsset>> s_Fonts;
         std::unordered_map<UUID, Ref<const ModelData>> s_Models;
@@ -162,6 +163,25 @@ namespace ByteForge
                 return Unexpected(data.error());
 
             return ParseMaterial(*data);
+        }
+
+        void CompileShader(ShaderAsset& asset, const AssetMetadata& metadata)
+        {
+            const Result<std::vector<std::byte>> bytes = AssetRegistry::Read(asset.GetHandle());
+            if (!bytes)
+            {
+                CORE_ERROR("AssetManager: cannot read shader '{}': {}", ToGenericUtf8(metadata.Path), bytes.error());
+                asset.ApplyCompileResult({ .Error = bytes.error() });
+                return;
+            }
+
+            ShaderCompileResult result = CompileShaderAsset(AssetRegistry::GetAssetRoot() / metadata.Path,
+                                                            std::string(reinterpret_cast<const char*>(bytes->data()),
+                                                                        bytes->size()));
+            if (result.State == ShaderAssetState::Failed)
+                CORE_ERROR("Shader '{}' does not compile:\n{}", ToGenericUtf8(metadata.Path), result.Error);
+
+            asset.ApplyCompileResult(std::move(result));
         }
 
         Result<TilesetData> ReadTileset(const UUID handle)
@@ -730,6 +750,40 @@ namespace ByteForge
         return AssetRegistry::Import(relativePath);
     }
 
+    Ref<ShaderAsset> AssetManager::LoadShader(const UUID handle)
+    {
+        if (const auto it = s_Shaders.find(handle); it != s_Shaders.end())
+            return it->second;
+
+        auto asset = MakeRef<ShaderAsset>(handle);
+        s_Shaders.emplace(handle, asset);
+
+        AssetMetadata metadata;
+        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Shader)
+        {
+            CORE_ERROR("AssetManager: {} is not a known shader", static_cast<u64>(handle));
+            asset->ApplyCompileResult({ .Error = "not a known shader asset" });
+            return asset;
+        }
+
+        CompileShader(*asset, metadata);
+        return asset;
+    }
+
+    Result<UUID> AssetManager::CreateShader(const fs::path& relativePath, const ShaderDomain domain)
+    {
+        const fs::path path = AssetRegistry::GetAssetRoot() / relativePath;
+
+        std::error_code error;
+        if (fs::exists(path, error))
+            return Unexpected("'{}' already exists", ToGenericUtf8(relativePath));
+
+        if (const auto written = WriteFileAtomic(path, GetShaderTemplate(domain)); !written)
+            return Unexpected(written.error());
+
+        return AssetRegistry::Import(relativePath);
+    }
+
     Ref<TilesetAsset> AssetManager::LoadTileset(const UUID handle)
     {
         if (const auto it = s_Tilesets.find(handle); it != s_Tilesets.end())
@@ -885,6 +939,9 @@ namespace ByteForge
             else
                 CORE_ERROR("AssetManager: cannot reload '{}': {}", ToGenericUtf8(metadata.Path), tileset.error());
         }
+
+        if (const auto it = s_Shaders.find(handle); it != s_Shaders.end())
+            CompileShader(*it->second, metadata);
     }
 
     void AssetManager::Update()
@@ -932,6 +989,7 @@ namespace ByteForge
         s_AnimatorControllers.clear();
         s_InputActions.clear();
         s_Materials.clear();
+        s_Shaders.clear();
         s_Tilesets.clear();
         s_PendingFonts.clear();
         s_Fonts.clear();

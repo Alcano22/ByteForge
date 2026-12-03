@@ -1,0 +1,179 @@
+#include "TestUtilities.h"
+
+#include <Engine/Assets/ShaderAsset.h>
+
+#include <catch2/catch_test_macros.hpp>
+
+using namespace ByteForge;
+using namespace ByteForge::Tests;
+
+namespace
+{
+    ShaderSourceInfo Parse(const std::string_view code)
+    {
+        const Result<ShaderSourceInfo> info = ParseShaderSource(code);
+        RequireSuccess(info);
+        return *info;
+    }
+
+    std::string ParseError(const std::string_view code)
+    {
+        const Result<ShaderSourceInfo> info = ParseShaderSource(code);
+        REQUIRE_FALSE(info);
+        return info.error();
+    }
+}
+
+TEST_CASE("Shader annotations attach to the declaration above or beside them", "[assets][shader]")
+{
+    const ShaderSourceInfo info = Parse(R"(// @domain sprite
+[[vk::binding(2, 1)]] cbuffer MaterialUBO
+{
+    // @color
+    // @tooltip Main tint
+    float4 u_Tint;
+    float u_Glow; // @range(0, 2.5) @name Glow Strength
+    float3 _Padding;
+};
+// @tooltip Mask texture
+[[vk::binding(3, 1)]] Texture2D<float4> u_Mask;
+)");
+
+    CHECK(info.Domain == ShaderDomain::Sprite);
+    REQUIRE(info.Annotations.size() == 3);
+
+    const ShaderAnnotations& tint = info.Annotations.at("u_Tint");
+    CHECK(tint.Color);
+    CHECK(tint.Tooltip == "Main tint");
+
+    const ShaderAnnotations& glow = info.Annotations.at("u_Glow");
+    REQUIRE(glow.Range);
+    CHECK(glow.Range->x == 0.0f);
+    CHECK(glow.Range->y == 2.5f);
+    CHECK(glow.DisplayName == "Glow Strength");
+
+    CHECK(info.Annotations.at("u_Mask").Tooltip == "Mask texture");
+}
+
+TEST_CASE("A shader without @domain is an include file", "[assets][shader]")
+{
+    const ShaderSourceInfo info = Parse("// Helpers\nfloat Square(float x) { return x * x; }\n");
+    CHECK(info.Domain == ShaderDomain::None);
+    CHECK(info.Annotations.empty());
+}
+
+TEST_CASE("Broken shader annotations name their line", "[assets][shader]")
+{
+    CHECK(ParseError("// @domain Sprite\n// @colour\nfloat4 u_Tint;") == "line 2: unknown annotation '@colour'");
+    CHECK(ParseError("// @domain Particles") == "line 1: unknown domain 'Particles', use Sprite or Mesh");
+    CHECK(ParseError("// @domain Sprite\n// @domain Mesh") == "line 2: the file already has a @domain");
+    CHECK(ParseError("// @range(1, 0)\nfloat x;") == "line 1: @range needs min below max");
+    CHECK(ParseError("// @range(0)\nfloat x;") == "line 1: write @range(min, max) with two numbers");
+    CHECK(ParseError("// @color\n\nfloat4 u_Tint;") == "line 1: annotation is not followed by a declaration");
+    CHECK(ParseError("// @color\n{") == "line 1: annotations must stand directly above or behind a declaration");
+}
+
+TEST_CASE("Include lines are scanned without running the preprocessor", "[assets][shader]")
+{
+    const std::vector<std::string> includes = ScanShaderIncludes(
+        "#include \"ByteForge/Scene.hlsl\"\n  #  include <Common.hlsl>\n// #include \"Skipped.hlsl\"\n#define X\n");
+
+    REQUIRE(includes.size() == 2);
+    CHECK(includes[0] == "ByteForge/Scene.hlsl");
+    CHECK(includes[1] == "Common.hlsl");
+}
+
+TEST_CASE("Shader includes resolve relatively, through include roots and through cycles", "[assets][shader]")
+{
+    const TemporaryDirectory directory;
+    WriteTextFile(directory / "assets/Shaders/Common.hlsl", "#include \"Noise.hlsl\"\n#include \"Missing.hlsl\"\n");
+    WriteTextFile(directory / "assets/Shaders/Noise.hlsl", "#include \"Common.hlsl\"\n");
+    WriteTextFile(directory / "engine/ByteForge/Scene.hlsl", "");
+
+    const std::vector<fs::path> roots{ directory / "engine" };
+    const std::vector<fs::path> includes = ResolveShaderIncludes(
+        directory / "assets/Shaders/Glow.hlsl", "#include \"Common.hlsl\"\n#include \"ByteForge/Scene.hlsl\"\n", roots);
+
+    REQUIRE(includes.size() == 3);
+    CHECK(includes[0].filename() == "Common.hlsl");
+    CHECK(includes[1].filename() == "Noise.hlsl");
+    CHECK(includes[2].filename() == "Scene.hlsl");
+}
+
+TEST_CASE("Material properties come from reflection, shaped by annotations", "[assets][shader]")
+{
+    const ShaderMaterialLayout layout{
+        .Values = {
+            { "u_Tint",    ShaderDataType::Float4, 0,  16 },
+            { "u_Glow",    ShaderDataType::Float,  16, 4  },
+            { "_Padding",  ShaderDataType::Float3, 20, 12 }
+        },
+        .Textures = { "u_Texture", "u_Mask" },
+        .UniformBlockCount = 1
+    };
+
+    ShaderSourceInfo info{ .Domain = ShaderDomain::Sprite };
+    info.Annotations["u_Tint"] = { .Color = true, .Tooltip = "Tint" };
+    info.Annotations["u_Glow"] = { .Range = glm::vec2(0.0f, 2.0f) };
+
+    const Result<std::vector<ShaderProperty>> properties = BuildShaderProperties(layout, info);
+    RequireSuccess(properties);
+    REQUIRE(properties->size() == 3);
+
+    CHECK((*properties)[0].DisplayName == "Tint");
+    CHECK((*properties)[0].Type == ShaderPropertyType::Color);
+    CHECK((*properties)[0].HasAlpha);
+    CHECK((*properties)[0].Tooltip == "Tint");
+
+    CHECK((*properties)[1].Type == ShaderPropertyType::Float);
+    CHECK((*properties)[1].Offset == 16);
+    CHECK((*properties)[1].Range == glm::vec2(0.0f, 2.0f));
+
+    CHECK((*properties)[2].Name == "u_Mask");
+    CHECK((*properties)[2].Type == ShaderPropertyType::Texture);
+}
+
+TEST_CASE("Annotations that do not fit the reflected type are rejected", "[assets][shader]")
+{
+    ShaderSourceInfo info{ .Domain = ShaderDomain::Sprite };
+    info.Annotations["u_Glow"] = { .Color = true };
+
+    const ShaderMaterialLayout floatLayout{ .Values = { { "u_Glow", ShaderDataType::Float, 0, 4 } },
+                                            .UniformBlockCount = 1 };
+    const auto colorOnFloat = BuildShaderProperties(floatLayout, info);
+    REQUIRE_FALSE(colorOnFloat);
+    CHECK(colorOnFloat.error() == "'u_Glow': @color needs a float3 or float4");
+
+    const ShaderMaterialLayout twoBlocks{ .UniformBlockCount = 2 };
+    CHECK_FALSE(BuildShaderProperties(twoBlocks, {}));
+
+    const ShaderMaterialLayout matrixLayout{ .Values = { { "u_Matrix", ShaderDataType::Mat4, 0, 64 } },
+                                             .UniformBlockCount = 1 };
+    CHECK_FALSE(BuildShaderProperties(matrixLayout, {}));
+}
+
+TEST_CASE("Shader display names drop the u_ prefix", "[assets][shader]")
+{
+    CHECK(MakeShaderDisplayName("u_BaseColor") == "Base Color");
+    CHECK(MakeShaderDisplayName("u_UVScale") == "UV Scale");
+    CHECK(MakeShaderDisplayName("glowStrength") == "Glow Strength");
+}
+
+TEST_CASE("A failed compile keeps the last working shader data", "[assets][shader]")
+{
+    ShaderAsset asset(UUID(5));
+
+    ShaderProperty tint;
+    tint.Name = "u_Tint";
+    asset.ApplyCompileResult({ .State = ShaderAssetState::Compiled, .Domain = ShaderDomain::Sprite,
+                               .Properties = { tint } });
+
+    asset.ApplyCompileResult({ .Error = "syntax error", .Includes = { "Common.hlsl" } });
+
+    CHECK(asset.GetState() == ShaderAssetState::Failed);
+    CHECK(asset.GetError() == "syntax error");
+    CHECK(asset.GetDomain() == ShaderDomain::Sprite);
+    REQUIRE(asset.GetProperties().size() == 1);
+    CHECK(asset.GetIncludes().size() == 1);
+    CHECK(asset.GetRevision() == 2);
+}

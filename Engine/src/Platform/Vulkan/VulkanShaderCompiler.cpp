@@ -153,6 +153,11 @@ namespace ByteForge
         for (const std::string& define : source.Defines)
             defines.emplace_back(define.begin(), define.end());
 
+        std::vector<std::wstring> includeDirectories;
+        includeDirectories.reserve(source.IncludeDirectories.size());
+        for (const fs::path& includeRoot : source.IncludeDirectories)
+            includeDirectories.push_back(includeRoot.wstring());
+
         std::vector<LPCWSTR> arguments;
         if (fromFile)
             arguments.push_back(path.c_str());
@@ -168,6 +173,12 @@ namespace ByteForge
         {
             arguments.push_back(L"-I");
             arguments.push_back(includeDirectory.c_str());
+
+            for (const std::wstring& includeRoot : includeDirectories)
+            {
+                arguments.push_back(L"-I");
+                arguments.push_back(includeRoot.c_str());
+            }
         }
 
         for (const std::wstring& define : defines)

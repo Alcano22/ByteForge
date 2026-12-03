@@ -7,6 +7,7 @@
 #include <Engine/Assets/TextureAsset.h>
 #include <Engine/Assets/AssetType.h>
 #include <Engine/Assets/Sprite.h>
+#include <Engine/Assets/ShaderAsset.h>
 #include <Engine/Scene/UUID.h>
 #include <Engine/Renderer/Texture2D.h>
 
@@ -89,6 +90,7 @@ namespace ByteForge
         void CreateScript();
         void CreateScene();
         void CreateMaterial();
+        void CreateShader(ShaderDomain domain);
         void CreateTileset();
         void CreatePrefab(Entity entity);
 

@@ -45,4 +45,15 @@ namespace ByteForge
 
         return RenderBackend::Get().CreateShader(source);
     }
+
+    Ref<Shader> Shader::CreateFromSource(const fs::path& path, std::string code, ShaderCompileOptions options)
+    {
+        const ShaderSource source{
+            .Path               = path,
+            .Code               = std::move(code),
+            .Defines            = std::move(options.Defines),
+            .IncludeDirectories = std::move(options.IncludeDirectories)
+        };
+        return RenderBackend::Get().CreateShader(source);
+    }
 }

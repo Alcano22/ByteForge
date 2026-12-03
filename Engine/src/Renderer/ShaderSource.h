@@ -13,6 +13,7 @@ namespace ByteForge
         fs::path Path;
         std::string Code;
         std::vector<std::string> Defines;
+        std::vector<fs::path> IncludeDirectories;
         ShaderBinaries Precompiled;
     };
 }

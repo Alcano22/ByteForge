@@ -11,6 +11,7 @@
 #include "Engine/Assets/Sprite.h"
 #include "Engine/Assets/Tileset.h"
 #include "Engine/Assets/Model.h"
+#include "Engine/Assets/ShaderAsset.h"
 #include "Engine/Scene/UUID.h"
 #include "Engine/Renderer/Mesh.h"
 
@@ -71,6 +72,9 @@ namespace ByteForge
         static bool SaveMaterial(UUID handle);
 
         [[nodiscard]] static Result<UUID> CreateMaterial(const fs::path& relativePath);
+
+        [[nodiscard]] static Ref<ShaderAsset> LoadShader(UUID handle);
+        [[nodiscard]] static Result<UUID> CreateShader(const fs::path& relativePath, ShaderDomain domain);
 
         [[nodiscard]] static Ref<TilesetAsset> LoadTileset(UUID handle);
 

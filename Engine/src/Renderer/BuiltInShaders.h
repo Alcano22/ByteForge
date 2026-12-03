@@ -7,8 +7,13 @@
 
 namespace ByteForge
 {
+    [[nodiscard]] inline fs::path GetBuiltInShaderDirectory()
+    {
+        return RuntimePaths::GetDataDirectory() / "shaders";
+    }
+
     [[nodiscard]] inline fs::path GetBuiltInShaderPath(const std::string_view fileName)
     {
-        return RuntimePaths::GetDataDirectory() / "shaders" / fileName;
+        return GetBuiltInShaderDirectory() / fileName;
     }
 }

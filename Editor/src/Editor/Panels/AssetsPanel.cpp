@@ -1017,6 +1017,16 @@ namespace ByteForge
 
             if (ImGui::MenuItem("Material"))
                 CreateMaterial();
+
+            if (ImGui::BeginMenu("Shader"))
+            {
+                if (ImGui::MenuItem("Sprite Shader"))
+                    CreateShader(ShaderDomain::Sprite);
+                if (ImGui::MenuItem("Shader Include"))
+                    CreateShader(ShaderDomain::None);
+                ImGui::EndMenu();
+            }
+
             if (ImGui::MenuItem("Tileset"))
                 CreateTileset();
             if (ImGui::MenuItem("Physics Material 2D"))
@@ -1178,6 +1188,21 @@ namespace ByteForge
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Material", MaterialExtension);
 
         if (const auto created = AssetManager::CreateMaterial(path); !created)
+        {
+            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
+            return;
+        }
+
+        RenameAfterRefresh(path);
+    }
+
+    void AssetsPanel::CreateShader(const ShaderDomain domain)
+    {
+        const fs::path path = MakeUniquePath(m_CurrentDirectory,
+                                             domain == ShaderDomain::None ? "New Shader Include" : "New Shader",
+                                             ShaderExtension);
+
+        if (const auto created = AssetManager::CreateShader(path, domain); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;

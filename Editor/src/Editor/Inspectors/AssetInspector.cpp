@@ -463,6 +463,115 @@ namespace ByteForge::EditorUI
             }
         }
 
+        const char* ShaderPropertyTypeName(const ShaderProperty& property)
+        {
+            switch (property.Type)
+            {
+                case ShaderPropertyType::Float:   return "Float";
+                case ShaderPropertyType::Vector2: return "Vector2";
+                case ShaderPropertyType::Vector3: return "Vector3";
+                case ShaderPropertyType::Vector4: return "Vector4";
+                case ShaderPropertyType::Color:   return property.HasAlpha ? "Color" : "Color (RGB)";
+                case ShaderPropertyType::Int:     return "Int";
+                case ShaderPropertyType::Texture: return "Texture";
+            }
+            return "?";
+        }
+
+        const char* ShaderDomainName(const ShaderDomain domain)
+        {
+            switch (domain)
+            {
+                case ShaderDomain::Sprite: return "Sprite";
+                case ShaderDomain::Mesh:   return "Mesh";
+                case ShaderDomain::None:   return "Include";
+            }
+            return "?";
+        }
+
+        void DrawShaderInspector(const AssetMetadata& metadata)
+        {
+            const Ref<ShaderAsset> shader = AssetManager::LoadShader(metadata.Handle);
+
+            if (ImGui::Button("Recompile"))
+                AssetManager::Reload(metadata.Handle);
+
+            switch (shader->GetState())
+            {
+                case ShaderAssetState::Include:
+                    ImGui::TextUnformatted("Include file");
+                    ImGui::TextDisabled("No @domain, so it is only compiled inside the shaders that include it");
+                    break;
+                case ShaderAssetState::Compiled:
+                    ImGui::Text("Domain: %s", ShaderDomainName(shader->GetDomain()));
+                    break;
+                case ShaderAssetState::Failed:
+                {
+                    if (shader->GetProgram())
+                        ErrorTextWrapped("The last change does not compile, the previous version stays in use:");
+                    else
+                        ErrorTextWrapped("This shader does not compile:");
+
+                    const std::string& error = shader->GetError();
+                    const f32 lines = static_cast<f32>(std::ranges::count(error, '\n') + 1);
+                    const f32 height = ImGui::GetTextLineHeight() * std::min(lines, 16.0f)
+                                     + ImGui::GetStyle().FramePadding.y * 2.0f;
+                    ImGui::InputTextMultiline("##ShaderError", const_cast<char*>(error.c_str()), error.size() + 1,
+                                              ImVec2(-1.0f, height), ImGuiInputTextFlags_ReadOnly);
+                    break;
+                }
+            }
+
+            const std::vector<ShaderProperty>& properties = shader->GetProperties();
+            if (shader->GetProgram() && properties.empty())
+                ImGui::TextDisabled("No material properties");
+
+            if (!properties.empty() && ImGui::BeginTable("ShaderProperties", 3,
+                                                         ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV))
+            {
+                ImGui::TableSetupColumn("Property");
+                ImGui::TableSetupColumn("Type");
+                ImGui::TableSetupColumn("HLSL");
+                ImGui::TableHeadersRow();
+
+                for (const ShaderProperty& property : properties)
+                {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(property.DisplayName.c_str());
+                    if (!property.Tooltip.empty())
+                        ImGui::SetItemTooltip("%s", property.Tooltip.c_str());
+
+                    ImGui::TableNextColumn();
+                    if (property.Range)
+                    {
+                        ImGui::Text("%s [%g, %g]", ShaderPropertyTypeName(property),
+                                    property.Range->x, property.Range->y);
+                    } else
+                        ImGui::TextUnformatted(ShaderPropertyTypeName(property));
+
+                    ImGui::TableNextColumn();
+                    ImGui::TextDisabled("%s", property.Name.c_str());
+                }
+                ImGui::EndTable();
+            }
+
+            const std::vector<fs::path>& includes = shader->GetIncludes();
+            if (!includes.empty() && ImGui::TreeNode("Includes", "Includes (%zu)", includes.size()))
+            {
+                for (const fs::path& include : includes)
+                {
+                    const fs::path relative = include.lexically_relative(AssetRegistry::GetAssetRoot());
+                    const bool engine = relative.empty() || *relative.begin() == "..";
+                    if (engine)
+                        ImGui::TextDisabled("%s (engine)", ToGenericUtf8(include.filename()).c_str());
+                    else
+                        ImGui::TextUnformatted(ToGenericUtf8(relative).c_str());
+                }
+                ImGui::TreePop();
+            }
+        }
+
         void DrawAnimatorControllerInspector(const AssetMetadata& metadata, EditorContext& context)
         {
             AnimatorControllerData data = AssetManager::LoadAnimatorController(metadata.Handle)->GetData();
@@ -681,6 +790,7 @@ namespace ByteForge::EditorUI
             case AssetType::Mesh:
                 ImGui::TextDisabled("Drag it onto the Mesh field of a Mesh Renderer");
                 break;
+            case AssetType::Shader:       DrawShaderInspector(metadata);                break;
             case AssetType::None:                                                       break;
         }
     }

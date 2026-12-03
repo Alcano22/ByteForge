@@ -40,6 +40,57 @@ namespace ByteForge
             }
         }
 
+        ShaderDataType ToShaderDataType(const SpvReflectTypeDescription* type)
+        {
+            if (type == nullptr)
+                return ShaderDataType::None;
+
+            const SpvReflectTypeFlags flags = type->type_flags;
+            if ((flags & (SPV_REFLECT_TYPE_FLAG_ARRAY | SPV_REFLECT_TYPE_FLAG_STRUCT)) != 0)
+                return ShaderDataType::None;
+
+            if ((flags & SPV_REFLECT_TYPE_FLAG_MATRIX) != 0)
+            {
+                const auto& matrix = type->traits.numeric.matrix;
+                if (matrix.column_count == 4 && matrix.row_count == 4) return ShaderDataType::Mat4;
+                if (matrix.column_count == 3 && matrix.row_count == 3) return ShaderDataType::Mat3;
+                return ShaderDataType::None;
+            }
+
+            const u32 components = (flags & SPV_REFLECT_TYPE_FLAG_VECTOR) != 0
+                                 ? type->traits.numeric.vector.component_count : 1;
+
+            if ((flags & SPV_REFLECT_TYPE_FLAG_FLOAT) != 0)
+            {
+                switch (components)
+                {
+                    case 1: return ShaderDataType::Float;
+                    case 2: return ShaderDataType::Float2;
+                    case 3: return ShaderDataType::Float3;
+                    case 4: return ShaderDataType::Float4;
+                    default: return ShaderDataType::None;
+                }
+            }
+
+            if ((flags & SPV_REFLECT_TYPE_FLAG_INT) != 0)
+            {
+                const bool isSigned = type->traits.numeric.scalar.signedness != 0;
+                switch (components)
+                {
+                    case 1: return isSigned ? ShaderDataType::Int  : ShaderDataType::UInt;
+                    case 2: return isSigned ? ShaderDataType::Int2 : ShaderDataType::UInt2;
+                    case 3: return isSigned ? ShaderDataType::Int3 : ShaderDataType::UInt3;
+                    case 4: return isSigned ? ShaderDataType::Int4 : ShaderDataType::UInt4;
+                    default: return ShaderDataType::None;
+                }
+            }
+
+            if ((flags & SPV_REFLECT_TYPE_FLAG_BOOL) != 0)
+                return ShaderDataType::Bool;
+
+            return ShaderDataType::None;
+        }
+
         void CheckReflect(const SpvReflectResult result, const char* what)
         {
             if (result != SPV_REFLECT_RESULT_SUCCESS)
@@ -92,7 +143,8 @@ namespace ByteForge
                 reflected.Members.push_back({
                     .Name   = member.name != nullptr ? member.name : "",
                     .Offset = member.offset,
-                    .Size   = member.size
+                    .Size   = member.size,
+                    .Type   = ToShaderDataType(member.type_description)
                 });
             }
 

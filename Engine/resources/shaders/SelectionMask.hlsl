@@ -1,4 +1,4 @@
-#include "Scene.hlsl"
+#include "ByteForge/Scene.hlsl"
 
 #ifdef SPRITE
 [[vk::binding(0, 1)]] Texture2D u_Texture;

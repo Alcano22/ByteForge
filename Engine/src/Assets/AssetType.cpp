@@ -6,6 +6,7 @@
 #include "Engine/Assets/InputActions.h"
 #include "Engine/Assets/MaterialAsset.h"
 #include "Engine/Assets/Tileset.h"
+#include "Engine/Assets/ShaderAsset.h"
 #include "Engine/Scene/SceneSerializer.h"
 #include "Engine/Scripting/Visual/ScriptGraph.h"
 #include "Engine/Core/StringUtils.h"
@@ -56,6 +57,8 @@ namespace ByteForge
             return AssetType::Tileset;
         if (ext == ".gltf" || ext == ".glb")
             return AssetType::Model;
+        if (ext == ShaderExtension)
+            return AssetType::Shader;
 
         return AssetType::None;
     }
