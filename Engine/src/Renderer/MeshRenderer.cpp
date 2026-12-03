@@ -3,6 +3,7 @@
 #include "Engine/Renderer/Renderer.h"
 #include "Renderer/BuiltInShaders.h"
 #include "Renderer/ColorSpace.h"
+#include "Engine/Core/Log.h"
 
 #include <stdexcept>
 #include <string>
@@ -39,12 +40,24 @@ namespace ByteForge
         m_Material = Material::Create(m_Pipeline);
     }
 
-    void MeshRenderer::BeginScene(const Camera& camera, const SceneLighting& lighting)
+    void MeshRenderer::BeginScene(const Camera& camera, const std::span<const Light3D> lights)
     {
         if (m_InScene)
             throw LogicError("MeshRenderer::BeginScene: the previous scene has not been ended with EndScene");
 
-        Renderer::BeginScene(camera, lighting);
+        const PreparedLights3D prepared = PrepareLights3D(lights, camera.GetPosition(), m_LinearizeColors);
+        if ((prepared.Dropped > 0 || prepared.DroppedDirectional > 0) && !m_LightOverflowReported)
+        {
+            CORE_WARN("MeshRenderer: more than {} directional or {} other 3D lights, {} light(s) are left out",
+                      MaxDirectionalLights, MaxLights3D, prepared.Dropped + prepared.DroppedDirectional);
+            m_LightOverflowReported = true;
+        }
+
+        Renderer::BeginScene(camera, SceneLighting{
+            .Ambient           = prepared.Ambient,
+            .DirectionalLights = prepared.Directional,
+            .Lights3D          = prepared.Lights
+        });
         m_InScene = true;
     }
 
@@ -56,8 +69,8 @@ namespace ByteForge
         m_InScene = false;
     }
 
-    void MeshRenderer::DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform,
-                                const glm::vec4& color, const u32 entityId)
+    void MeshRenderer::DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const glm::vec4& color,
+                                const u32 entityId, const f32 shininess, const f32 specular)
     {
         if (!m_InScene)
             throw LogicError("MeshRenderer: meshes can only be drawn between BeginScene and EndScene");
@@ -66,10 +79,12 @@ namespace ByteForge
             throw LogicError("MeshRenderer::DrawMesh: the mesh must not be null");
 
         const DrawData data{
-            .Model    = transform,
-            .Color    = m_LinearizeColors ? SrgbToLinear(color) : color,
-            .EntityId = entityId,
-            ._Pad     = {}
+            .Model     = transform,
+            .Color     = m_LinearizeColors ? SrgbToLinear(color) : color,
+            .EntityId  = entityId,
+            .Shininess = shininess,
+            .Specular  = specular,
+            ._Pad      = 0.0f
         };
 
         Renderer::Submit(m_Material, mesh, data);

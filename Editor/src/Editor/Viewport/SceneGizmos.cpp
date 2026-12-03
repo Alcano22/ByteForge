@@ -227,6 +227,21 @@ namespace ByteForge::SceneGizmos
                 DrawOutline(lines, corners, color, collider.IsSensor ? pass.Dash : 0.0f);
             }
         }
+
+        void DrawCircle3D(LineRenderer& lines, const glm::vec3& center, const glm::vec3& axisA,
+                          const glm::vec3& axisB, const f32 radius, const glm::vec4& color)
+        {
+            constexpr i32 Segments = 48;
+
+            glm::vec3 previous = center + axisA * radius;
+            for (i32 i = 1; i <= Segments; ++i)
+            {
+                const f32 angle = 2.0f * std::numbers::pi_v<f32> * static_cast<f32>(i) / Segments;
+                const glm::vec3 point = center + (axisA * std::cos(angle) + axisB * std::sin(angle)) * radius;
+                lines.DrawLine(previous, point, color);
+                previous = point;
+            }
+        }
     }
 
     void DrawGrid(LineRenderer& lines, const EditorCamera2D& camera)
@@ -352,5 +367,68 @@ namespace ByteForge::SceneGizmos
         const TransformComponent transform = entity.GetWorldTransform();
         lines.DrawRect(transform.Position, glm::abs(transform.GetScale2D()), transform.GetRotation2D(),
                        EditorColors::GetVec4(EditorColor::Selection));
+    }
+
+    void DrawLight3D(LineRenderer& lines, const Entity entity)
+    {
+        const auto* light = entity.TryGetComponent<Light3DComponent>();
+        if (light == nullptr || light->Type == Light3DType::Ambient) return;
+
+        const TransformComponent world = entity.GetWorldTransform();
+        const glm::vec3 position = world.Position;
+        const glm::vec3 forward = glm::normalize(world.Rotation * glm::vec3(0.0f, 0.0f, -1.0f));
+        const glm::vec3 right = glm::normalize(world.Rotation * glm::vec3(1.0f, 0.0f, 0.0f));
+        const glm::vec3 up = glm::normalize(world.Rotation * glm::vec3(0.0f, 1.0f, 0.0f));
+
+        const glm::vec4 color(glm::max(glm::clamp(light->Color, 0.0f, 1.0f), glm::vec3(0.25f)), 0.9f);
+        const glm::vec4 faint(glm::vec3(color), 0.4f);
+
+        switch (light->Type)
+        {
+            case Light3DType::Directional:
+            {
+                constexpr f32 RingRadius = 0.35f;
+                constexpr f32 RayLength = 1.5f;
+
+                DrawCircle3D(lines, position, right, up, RingRadius, color);
+                lines.DrawLine(position, position + forward * RayLength, color);
+                for (const glm::vec3& offset : { right, -right, up, -up })
+                {
+                    const glm::vec3 start = position + offset * RingRadius;
+                    lines.DrawLine(start, start + forward * RayLength, color);
+                }
+                break;
+            }
+
+            case Light3DType::Point:
+            {
+                constexpr glm::vec3 x{ 1.0f, 0.0f, 0.0f };
+                constexpr glm::vec3 y{ 0.0f, 1.0f, 0.0f };
+                constexpr glm::vec3 z{ 0.0f, 0.0f, 1.0f };
+
+                DrawCircle3D(lines, position, x, y, light->Range, color);
+                DrawCircle3D(lines, position, x, z, light->Range, color);
+                DrawCircle3D(lines, position, y, z, light->Range, color);
+                break;
+            }
+
+            case Light3DType::Spot:
+            {
+                constexpr f32 MaxSlope = 10.0f;
+                const glm::vec3 end = position + forward * light->Range;
+
+                const f32 outerRadius = light->Range * std::min(std::tan(light->OuterAngle * 0.5f), MaxSlope);
+                const f32 innerRadius = light->Range * std::min(std::tan(light->InnerAngle * 0.5f), MaxSlope);
+
+                DrawCircle3D(lines, end, right, up, outerRadius, color);
+                DrawCircle3D(lines, end, right, up, innerRadius, faint);
+                for (const glm::vec3& side : { right, -right, up, -up })
+                    lines.DrawLine(position, end + side * outerRadius, color);
+                break;
+            }
+
+            case Light3DType::Ambient:
+                break;
+        }
     }
 }

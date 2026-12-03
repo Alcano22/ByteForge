@@ -35,5 +35,7 @@ namespace ByteForge
                            Entity selected, ColliderVisibility visibility);
 
         void DrawSelection(LineRenderer& lines, Entity entity);
+
+        void DrawLight3D(LineRenderer& lines, Entity entity);
     }
 }

@@ -35,9 +35,23 @@ namespace ByteForge
             entity.AddComponent<BoxCollider2DComponent>();
         }
 
-        void AddLight(const Entity entity, const Light2DType type)
+        void AddLight2D(const Entity entity, const Light2DType type)
         {
             entity.AddComponent<Light2DComponent>().Type = type;
+        }
+
+        void AddLight3D(const Entity entity, const Light3DType type)
+        {
+            auto& light = entity.AddComponent<Light3DComponent>();
+            light.Type = type;
+
+            auto& transform = entity.GetComponent<TransformComponent>();
+            if (type == Light3DType::Ambient)
+                light.Intensity = 0.2f;
+            else if (type == Light3DType::Directional)
+                transform.Rotation = glm::quat(glm::radians(glm::vec3(-50.0f, -30.0f, 0.0f)));
+            else if (type == Light3DType::Spot)
+                transform.Rotation = glm::quat(glm::radians(glm::vec3(-90.0f, 0.0f, 0.0f)));
         }
 
         Entity FindUIParent(const EditorContext& context)
@@ -445,11 +459,21 @@ namespace ByteForge
         if (ImGui::BeginMenu("Light"))
         {
             if (ImGui::MenuItem("Global Light 2D"))
-                context.CreateEntity("Global Light 2D", [](const Entity entity) { AddLight(entity, Light2DType::Global); });
+                context.CreateEntity("Global Light 2D", [](const Entity entity) { AddLight2D(entity, Light2DType::Global); });
             if (ImGui::MenuItem("Point Light 2D"))
-                context.CreateEntity("Point Light 2D", [](const Entity entity) { AddLight(entity, Light2DType::Point); });
+                context.CreateEntity("Point Light 2D", [](const Entity entity) { AddLight2D(entity, Light2DType::Point); });
             if (ImGui::MenuItem("Spot Light 2D"))
-                context.CreateEntity("Spot Light 2D", [](const Entity entity) { AddLight(entity, Light2DType::Spot); });
+                context.CreateEntity("Spot Light 2D", [](const Entity entity) { AddLight2D(entity, Light2DType::Spot); });
+
+            ImGui::Separator();
+            if (ImGui::MenuItem("Ambient Light"))
+                context.CreateEntity("Ambient Light", [](const Entity entity) { AddLight3D(entity, Light3DType::Ambient); });
+            if (ImGui::MenuItem("Directional Light"))
+                context.CreateEntity("Directional Light", [](const Entity entity) { AddLight3D(entity, Light3DType::Directional); });
+            if (ImGui::MenuItem("Point Light"))
+                context.CreateEntity("Point Light", [](const Entity entity) { AddLight3D(entity, Light3DType::Point); });
+            if (ImGui::MenuItem("Spot Light"))
+                context.CreateEntity("Spot Light", [](const Entity entity) { AddLight3D(entity, Light3DType::Spot); });
 
             ImGui::EndMenu();
         }

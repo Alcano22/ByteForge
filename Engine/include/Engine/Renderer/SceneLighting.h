@@ -8,14 +8,9 @@
 
 namespace ByteForge
 {
-    struct DirectionalLight
-    {
-        glm::vec3 Direction{ -0.4f, -1.0f, -0.3f };
-        glm::vec3 Color{ 1.0f };
-        f32 Intensity = 1.0f;
-    };
-
     inline constexpr u32 MaxLights2D = 64;
+    inline constexpr u32 MaxDirectionalLights = 4;
+    inline constexpr u32 MaxLights3D = 64;
 
     struct SceneLight2D
     {
@@ -29,10 +24,28 @@ namespace ByteForge
         f32 CosInner = -1.5f;
     };
 
+    struct SceneDirectionalLight
+    {
+        glm::vec3 Direction{ 0.0f, -1.0f, 0.0f };
+        glm::vec3 Color{ 0.0f };
+    };
+
+    struct SceneLight3D
+    {
+        glm::vec3 Position{ 0.0f };
+        f32 Range = 0.0f;
+        glm::vec3 Color{ 0.0f };
+        glm::vec3 Direction{ 0.0f, 0.0f, -1.0f };
+
+        f32 CosOuter = -2.0f;
+        f32 CosInner = -1.5f;
+    };
+
     struct SceneLighting
     {
-        DirectionalLight Sun;
         glm::vec3 Ambient{ 0.03f };
         std::span<const SceneLight2D> Lights2D;
+        std::span<const SceneDirectionalLight> DirectionalLights;
+        std::span<const SceneLight3D> Lights3D;
     };
 }

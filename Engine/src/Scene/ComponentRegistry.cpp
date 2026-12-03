@@ -66,6 +66,7 @@ namespace ByteForge
             Describe<ButtonComponent>("button"),
             Describe<TextComponent>("text"),
             Describe<Light2DComponent>("light2D"),
+            Describe<Light3DComponent>("light3D"),
             Describe<TilemapComponent>("tilemap"),
             Describe<TilemapCollider2DComponent>("tilemapCollider2D"),
             Describe<MeshRendererComponent>("meshRenderer")

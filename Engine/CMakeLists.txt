@@ -121,6 +121,7 @@ add_library(Engine SHARED
         src/Scene/Components/ButtonComponent.cpp
         src/Scene/Components/TextComponent.cpp
         src/Scene/Components/Light2DComponent.cpp
+        src/Scene/Components/Light3DComponent.cpp
         src/Scene/Components/TilemapComponent.cpp
         src/Scene/Components/TilemapCollider2DComponent.cpp
         src/Scene/Components/MeshRendererComponent.cpp
@@ -166,6 +167,7 @@ add_library(Engine SHARED
         src/Renderer/MeshRenderer.cpp
         src/Renderer/ShaderLibrary.cpp
         src/Renderer/Light2D.cpp
+        src/Renderer/Light3D.cpp
         src/Renderer/OutlineRenderer.cpp
         src/Text/FontAtlas.cpp
         src/Text/FontAtlasFile.cpp

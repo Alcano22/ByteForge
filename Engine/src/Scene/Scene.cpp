@@ -69,7 +69,10 @@ namespace ByteForge
 
         constexpr f32 MinScaleMagnitude = 1e-6f;
 
-        constexpr SceneLighting MeshLighting{ .Ambient = glm::vec3(0.2f) };
+        const std::array<Light3D, 2> DefaultLights3D{{
+            { .Type = Light3DType::Ambient, .Intensity = 0.2f },
+            { .Type = Light3DType::Directional, .Direction = { -0.4f, -1.0f, -0.3f } }
+        }};
 
         constexpr f32 FlatThreshold = 0.9999f;
 
@@ -556,7 +559,26 @@ namespace ByteForge
             return worlds.emplace(handle, world).first->second;
         };
 
-        meshes.BeginScene(camera, MeshLighting);
+        std::vector<Light3D> lights3D;
+        for (const auto handle : m_Registry.view<TransformComponent, Light3DComponent>())
+        {
+            const auto& light = m_Registry.get<Light3DComponent>(handle);
+            const TransformComponent& world = worldOf(handle);
+
+            lights3D.push_back({
+                .Type       = light.Type,
+                .Position   = world.Position,
+                .Direction  = world.Rotation * glm::vec3(0.0f, 0.0f, -1.0f),
+                .Color      = light.Color,
+                .Intensity  = light.Intensity,
+                .Range      = light.Range,
+                .InnerAngle = light.InnerAngle,
+                .OuterAngle = light.OuterAngle
+            });
+        }
+
+        meshes.BeginScene(camera, lights3D.empty() ? std::span<const Light3D>(DefaultLights3D)
+                                                   : std::span<const Light3D>(lights3D));
         for (const auto handle : meshView)
         {
             const auto& meshRenderer = meshView.get<MeshRendererComponent>(handle);
@@ -564,7 +586,8 @@ namespace ByteForge
             const Ref<Mesh> mesh = ResolveMesh(meshRenderer, meshes);
             if (!mesh) continue;
 
-            meshes.DrawMesh(mesh, worldOf(handle).GetMatrix(), meshRenderer.Color, ToPickingId(handle));
+            meshes.DrawMesh(mesh, worldOf(handle).GetMatrix(), meshRenderer.Color, ToPickingId(handle),
+                            meshRenderer.Shininess, meshRenderer.Specular);
         }
         meshes.EndScene();
 

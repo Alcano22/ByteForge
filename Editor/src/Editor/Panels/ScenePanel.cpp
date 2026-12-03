@@ -229,6 +229,8 @@ namespace ByteForge
             if (!outlined && selected.IsValid() && !selected.HasComponent<RectTransformComponent>() &&
                 !selected.HasComponent<CanvasComponent>())
                 SceneGizmos::DrawSelection(lines, selected);
+            if (selected.IsValid())
+                SceneGizmos::DrawLight3D(lines, selected);
             lines.EndScene();
         });
 

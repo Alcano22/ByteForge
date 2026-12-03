@@ -20,6 +20,7 @@
 #include "Engine/Scene/Components/ButtonComponent.h"
 #include "Engine/Scene/Components/TextComponent.h"
 #include "Engine/Scene/Components/Light2DComponent.h"
+#include "Engine/Scene/Components/Light3DComponent.h"
 #include "Engine/Scene/Components/TilemapComponent.h"
 #include "Engine/Scene/Components/TilemapCollider2DComponent.h"
 #include "Engine/Scene/Components/MeshRendererComponent.h"

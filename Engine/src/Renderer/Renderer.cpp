@@ -13,32 +13,54 @@ namespace ByteForge
 
     void Renderer::BeginScene(const Camera& camera, const SceneLighting& lighting)
     {
-        const glm::vec3& sunDirection = lighting.Sun.Direction;
-        const glm::vec3 direction = glm::dot(sunDirection, sunDirection) > 0.0f ? glm::normalize(sunDirection)
-                                                                                : glm::vec3(0.0f, -1.0f, 0.0f);
-
-        const std::span<const SceneLight2D> lights = lighting.Lights2D;
-        if (lights.size() > MaxLights2D)
+        const std::span<const SceneLight2D> lights2D = lighting.Lights2D;
+        if (lights2D.size() > MaxLights2D)
         {
             throw LogicError("Renderer::BeginScene: at most {} 2D lights per scene, got {}",
-                             MaxLights2D, lights.size());
+                             MaxLights2D, lights2D.size());
+        }
+
+        const std::span<const SceneDirectionalLight> directional = lighting.DirectionalLights;
+        const std::span<const SceneLight3D> lights3D = lighting.Lights3D;
+        if (directional.size() > MaxDirectionalLights || lights3D.size() > MaxLights3D)
+        {
+            throw LogicError("Renderer::BeginScene: at most {} directional and {} other 3D lights per scene, "
+                             "got {} and {}", MaxDirectionalLights, MaxLights3D, directional.size(), lights3D.size());
         }
 
         SceneUniforms uniforms;
         uniforms.ViewProjection = camera.GetViewProjection();
         uniforms.CameraPosition = glm::vec4(camera.GetPosition(), 1.0f);
-        uniforms.LightDirection = glm::vec4(direction, 0.0f);
-        uniforms.LightColor     = glm::vec4(lighting.Sun.Color * lighting.Sun.Intensity, 0.0f);
         uniforms.AmbientColor   = glm::vec4(lighting.Ambient, 0.0f);
 
-        uniforms.Light2DCount = glm::uvec4(static_cast<u32>(lights.size()), 0u, 0u, 0u);
-        for (usize i = 0; i < lights.size(); ++i)
+        uniforms.Light2DCount = glm::uvec4(static_cast<u32>(lights2D.size()), 0u, 0u, 0u);
+        for (usize i = 0; i < lights2D.size(); ++i)
         {
-            const SceneLight2D& light = lights[i];
+            const SceneLight2D& light = lights2D[i];
             uniforms.Lights2D[i] = {
                 .PositionRadius = glm::vec4(light.Position, light.Radius, light.InnerRadius),
                 .Color          = glm::vec4(light.Color, 0.0f),
                 .DirectionCone  = glm::vec4(light.Direction, light.CosOuter, light.CosInner)
+            };
+        }
+
+        uniforms.Light3DCount = glm::uvec4(static_cast<u32>(directional.size()),
+                                           static_cast<u32>(lights3D.size()), 0u, 0u);
+        for (usize i = 0; i < directional.size(); ++i)
+        {
+            uniforms.DirectionalLights[i] = {
+                .Direction = glm::vec4(directional[i].Direction, 0.0f),
+                .Color     = glm::vec4(directional[i].Color, 0.0f)
+            };
+        }
+
+        for (usize i = 0; i < lights3D.size(); ++i)
+        {
+            const SceneLight3D& light = lights3D[i];
+            uniforms.Lights3D[i] = {
+                .PositionRange  = glm::vec4(light.Position, light.Range),
+                .ColorInner     = glm::vec4(light.Color, light.CosInner),
+                .DirectionOuter = glm::vec4(light.Direction, light.CosOuter)
             };
         }
 

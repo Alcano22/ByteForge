@@ -15,12 +15,14 @@ add_executable(ByteForgeTests
         src/Scene/SceneTests.cpp
         src/Scene/SpriteRendererTests.cpp
         src/Scene/Light2DTests.cpp
+        src/Scene/Light3DTests.cpp
         src/Scene/TilemapTests.cpp
         src/Scene/TilemapEditingTests.cpp
         src/Scene/TilemapCollisionTests.cpp
         src/Scene/SceneCameraTests.cpp
         src/Scene/MeshRendererTests.cpp
         src/Renderer/Light2DPreparationTests.cpp
+        src/Renderer/Light3DPreparationTests.cpp
         src/Scripting/InputAPITests.cpp
         src/Scripting/MathAPITests.cpp
         src/Scripting/LogicAPITests.cpp

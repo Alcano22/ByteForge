@@ -164,16 +164,19 @@ namespace ByteForge
 
         void DrawMeshRenderer(MeshRendererComponent& meshRenderer, Entity, EditorContext& context)
         {
-            EditorUI::AssetReferenceField("Mesh", AssetType::Mesh, meshRenderer.Mesh,
-                                          context.SelectionContext, "Built-in Shape");
+            EditorUI::AssetReferenceField("Mesh", AssetType::Mesh, meshRenderer.Mesh, context.SelectionContext,
+                                          "Built-in Shape");
 
             if (!meshRenderer.Mesh.IsSet())
-            {
-                EditorUI::EnumCombo<PrimitiveShape>("Shape", meshRenderer.Shape,
-                                                    magic_enum::enum_values<PrimitiveShape>());
-            }
+                EditorUI::EnumCombo<PrimitiveShape>("Shape", meshRenderer.Shape, magic_enum::enum_values<PrimitiveShape>());
 
             ImGui::ColorEdit3("Color", glm::value_ptr(meshRenderer.Color));
+
+            constexpr ImGuiSliderFlags flags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic;
+            ImGui::DragFloat("Shininess", &meshRenderer.Shininess, 0.5f, 1.0f, 1024.0f, "%.0f", flags);
+            ImGui::SetItemTooltip("Higher values make a smaller, sharper highlight");
+            ImGui::DragFloat("Specular", &meshRenderer.Specular, 0.01f, 0.0f, 4.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("Strength of the highlight, 0 for a matte surface");
         }
 
         void DrawLight2D(Light2DComponent& light, Entity, EditorContext&)
@@ -210,6 +213,48 @@ namespace ByteForge
             light.InnerAngle = std::min(light.InnerAngle, light.OuterAngle);
 
             ImGui::TextDisabled("Shines along the entity's local X axis, turn it with the rotation");
+        }
+
+        void DrawLight3D(Light3DComponent& light, Entity, EditorContext&)
+        {
+            constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
+
+            EditorUI::EnumCombo<Light3DType>("Type", light.Type, magic_enum::enum_values<Light3DType>());
+            ImGui::ColorEdit3("Color", glm::value_ptr(light.Color));
+            ImGui::DragFloat("Intensity", &light.Intensity, 0.01f, 0.0f, MaxFloat, "%.2f", clamp);
+
+            switch (light.Type)
+            {
+                case Light3DType::Ambient:
+                    ImGui::TextDisabled("Lights every mesh evenly from all sides");
+                    return;
+                case Light3DType::Directional:
+                    ImGui::TextDisabled("Shines along the entity's local -Z axis like the sun, its position does not matter");
+                    return;
+                case Light3DType::Point:
+                case Light3DType::Spot:
+                    break;
+            }
+
+            ImGui::DragFloat("Range", &light.Range, 0.05f, 0.0f, MaxFloat, "%.2f", clamp);
+            ImGui::SetItemTooltip("Full strength at the light, fading out to nothing at this distance");
+
+            if (light.Type != Light3DType::Spot) return;
+
+            const f32 maxDegrees = glm::degrees(Light3D::MaxSpotAngle);
+
+            f32 outerDegrees = glm::degrees(light.OuterAngle);
+            if (ImGui::DragFloat("Outer Angle", &outerDegrees, 0.5f, 0.0f, maxDegrees, "%.1f deg", clamp))
+                light.OuterAngle = glm::radians(outerDegrees);
+
+            f32 innerDegrees = glm::degrees(light.InnerAngle);
+            if (ImGui::DragFloat("Inner Angle", &innerDegrees, 0.5f, 0.0f, outerDegrees, "%.1f deg", clamp))
+                light.InnerAngle = glm::radians(innerDegrees);
+            ImGui::SetItemTooltip("Full strength inside this cone, fading out towards the outer angle");
+
+            light.InnerAngle = std::min(light.InnerAngle, light.OuterAngle);
+
+            ImGui::TextDisabled("Shines along the entity's local -Z axis, turn it with the rotation");
         }
 
         bool EditPhysicsMaterial(const char* label, Ref<PhysicsMaterialAsset>& material,
@@ -678,6 +723,7 @@ namespace ByteForge
             Inspect<MeshRendererComponent, DrawMeshRenderer>("Mesh Renderer", EditorIcon::FileGeneric),
             Inspect<CameraComponent, DrawCamera>("Camera", EditorIcon::ComponentCamera),
             Inspect<Light2DComponent, DrawLight2D>("Light 2D", EditorIcon::ComponentLight),
+            Inspect<Light3DComponent, DrawLight3D>("Light 3D", EditorIcon::ComponentLight),
             Inspect<Rigidbody2DComponent, DrawRigidbody2D>("Rigidbody 2D", EditorIcon::ComponentRigidbody),
             Inspect<BoxCollider2DComponent, DrawBoxCollider2D>("Box Collider 2D", EditorIcon::ComponentBoxCollider),
             Inspect<CircleCollider2DComponent, DrawCircleCollider2D>("Circle Collider 2D", EditorIcon::ComponentCircleCollider),
