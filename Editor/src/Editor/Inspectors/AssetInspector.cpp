@@ -518,6 +518,13 @@ namespace ByteForge::EditorUI
             } else if (shader->GetState() == ShaderAssetState::Failed)
                 ErrorTextWrapped("The shader's last change does not compile, the previous version is used.");
 
+            if (usable && shader->GetDomain() == ShaderDomain::Mesh)
+            {
+                changed |= ImGui::Checkbox("Double Sided", &data.DoubleSided);
+                ImGui::SetItemTooltip("Also draws the back faces, lit from their own side; "
+                                      "for leaves, cloth and thin walls");
+            }
+
             if (usable)
             {
                 const std::vector<ShaderProperty>& properties = shader->GetProperties();
@@ -830,6 +837,16 @@ namespace ByteForge::EditorUI
             ImGui::EndDisabled();
         }
 
+        void DrawEmbeddedTextureInspector(const AssetMetadata& metadata, EditorContext& context)
+        {
+            DisabledTextWrapped("This image is part of a model, its settings follow how the model's materials use it. "
+                                "Use Extract Textures in the model's inspector to get an editable file.");
+
+            ImGui::BeginDisabled();
+            DrawTextureAssetInspector(metadata, context);
+            ImGui::EndDisabled();
+        }
+
         void DrawModelInspector(const AssetMetadata& metadata, EditorContext& context)
         {
             static UUID s_Handle{ 0 };
@@ -892,6 +909,49 @@ namespace ByteForge::EditorUI
             }
 
             ImGui::TextDisabled("%zu nodes, drag the model into the Scene or the Hierarchy", model->Nodes.size());
+
+            std::vector<usize> embedded;
+            for (usize i = 0; i < model->Images.size(); ++i)
+            {
+                if (model->Images[i].Uri.empty() && !model->Images[i].Extension.empty())
+                    embedded.push_back(i);
+            }
+
+            if (!embedded.empty())
+            {
+                ImGui::SeparatorText("Embedded Textures");
+
+                const auto* textures = metadata.GetSettings<ModelAssetSettings>();
+                for (const usize i : embedded)
+                {
+                    const ModelImageData& image = model->Images[i];
+                    ImGui::BulletText("%s (%s)", image.Name.c_str(), magic_enum::enum_name(image.Usage).data());
+
+                    AssetMetadata extracted;
+                    if (textures != nullptr)
+                    {
+                        if (const auto it = textures->ExtractedTextures.find(static_cast<u32>(i));
+                            it != textures->ExtractedTextures.end() && AssetRegistry::TryGetMetadata(it->second, extracted))
+                        {
+                            ImGui::SameLine();
+                            ImGui::TextDisabled("-> %s", ToGenericUtf8(extracted.Path).c_str());
+                        }
+                    }
+                }
+
+                if (ImGui::Button("Extract Textures"))
+                {
+                    if (const Result<usize> count = AssetManager::ExtractModelTextures(metadata.Handle))
+                        APP_INFO("Extracted {} texture(s) of '{}'", *count, ToGenericUtf8(metadata.Path));
+                    else
+                    {
+                        APP_ERROR("Cannot extract the textures of '{}': {}", ToGenericUtf8(metadata.Path),
+                                  count.error());
+                    }
+                }
+                ImGui::SetItemTooltip("Writes the images as files into a folder next to the model. "
+                                      "Extract them before the materials, so extracted materials use the files.");
+            }
 
             ImGui::SeparatorText("Materials");
 
@@ -979,8 +1039,13 @@ namespace ByteForge::EditorUI
 
         switch (metadata.Type)
         {
-            case AssetType::Texture2D: DrawTextureAssetInspector(metadata, context); break;
-            case AssetType::Script:    DrawScriptAssetInspector(handle);             break;
+            case AssetType::Texture2D:
+                if (metadata.IsSubAsset())
+                    DrawEmbeddedTextureInspector(metadata, context);
+                else
+                    DrawTextureAssetInspector(metadata, context);
+                break;
+            case AssetType::Script:    DrawScriptAssetInspector(handle); break;
             case AssetType::Scene:
                 if (ImGui::Button("Open Scene"))
                     context.Dialogs.RequestOpen(handle);

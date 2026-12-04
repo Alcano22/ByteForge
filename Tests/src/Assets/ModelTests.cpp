@@ -69,6 +69,15 @@ namespace
         ]
     })";
 
+    constexpr std::string_view EmbeddedImageGltf = R"({
+        "asset": { "version": "2.0" },
+        "buffers": [ { "byteLength": 4, "uri": "data:application/octet-stream;base64,YWJjZA==" } ],
+        "bufferViews": [ { "buffer": 0, "byteOffset": 0, "byteLength": 4 } ],
+        "images": [ { "name": "Embedded", "bufferView": 0, "mimeType": "image/png" } ],
+        "textures": [ { "source": 0 } ],
+        "materials": [ { "name": "Leaf", "normalTexture": { "index": 0 }, "doubleSided": true } ]
+    })";
+
     template<typename T>
     T Parameter(const ModelMaterialData& material, const std::string_view name)
     {
@@ -350,6 +359,7 @@ TEST_CASE("Model settings keep remapped materials", "[assets][model][material]")
     ModelAssetSettings settings;
     settings.ImportScale = 0.01f;
     settings.RemappedMaterials[2] = UUID(99);
+    settings.ExtractedTextures[1] = UUID(55);
     settings.TexturesConfigured = true;
 
     const AssetSettings read = DeserializeAssetSettings(AssetType::Model, SerializeAssetSettings(settings));
@@ -357,5 +367,62 @@ TEST_CASE("Model settings keep remapped materials", "[assets][model][material]")
     REQUIRE(model != nullptr);
     CHECK(model->ImportScale == 0.01f);
     CHECK(model->RemappedMaterials == std::map<u32, UUID>{ { 2u, UUID(99) } });
+    CHECK(model->ExtractedTextures == std::map<u32, UUID>{ { 1u, UUID(55) } });
     CHECK(model->TexturesConfigured);
+}
+
+TEST_CASE("Embedded glTF images are described and can be read", "[assets][model][texture]")
+{
+    const std::string file(EmbeddedImageGltf);
+
+    const Result<ModelInfo> info = ReadModelInfo(Bytes(file));
+    RequireSuccess(info);
+
+    REQUIRE(info->Images.size() == 1);
+    const ModelImageData& image = info->Images[0];
+    CHECK(image.Name == "Embedded");
+    CHECK(image.Uri.empty());
+    CHECK(image.Extension == ".png");
+    CHECK(image.Usage == ModelImageUsage::Normal);
+
+    const Result<std::vector<std::byte>> bytes = ReadModelImage(Bytes(file), NoFiles, 0);
+    RequireSuccess(bytes);
+    const std::string text(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+    CHECK(text == "abcd");
+
+    CHECK_FALSE(ReadModelImage(Bytes(file), NoFiles, 1).has_value());
+}
+
+TEST_CASE("glTF double-sided materials stay double-sided", "[assets][model][material]")
+{
+    const std::string file(EmbeddedImageGltf);
+    const Result<ModelInfo> info = ReadModelInfo(Bytes(file));
+    RequireSuccess(info);
+
+    REQUIRE(info->Materials.size() == 1);
+    CHECK(info->Materials[0].Data.DoubleSided);
+}
+
+TEST_CASE("Image usage decides the texture settings", "[assets][model][texture]")
+{
+    const std::string file(MaterialGltf);
+    const Result<ModelInfo> info = ReadModelInfo(Bytes(file));
+    RequireSuccess(info);
+
+    CHECK(info->Images[0].Usage == ModelImageUsage::Color);
+    CHECK(info->Images[1].Usage == ModelImageUsage::Normal);
+    CHECK(info->Images[0].Extension == ".png");
+
+    CHECK(GetModelTextureSettings(ModelImageUsage::Normal).Type == TextureType::NormalMap);
+    CHECK(GetModelTextureSettings(ModelImageUsage::Linear).Sampling.Format == ImageFormat::RGBA8_UNORM);
+    CHECK(GetModelTextureSettings(ModelImageUsage::Color).Sampling.Format == ImageFormat::RGBA8_SRGB);
+}
+
+TEST_CASE("Texture ids are distinct from mesh and material ids", "[assets][model][texture]")
+{
+    const UUID model(1234);
+    CHECK(GetModelTextureId(model, 0) == GetModelTextureId(model, 0));
+    CHECK(GetModelTextureId(model, 0) != GetModelTextureId(model, 1));
+    CHECK(GetModelTextureId(model, 0) != GetModelMeshId(model, 0));
+    CHECK(GetModelTextureId(model, 0) != GetModelMaterialId(model, 0));
 }

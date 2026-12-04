@@ -673,7 +673,8 @@ namespace ByteForge
 
         std::vector<UUID>& children = s_SubAssets[owner.Handle];
 
-        const auto add = [&](const UUID id, const AssetType type, std::string name)
+        const auto add = [&](const UUID id, const AssetType type, const usize index, std::string name,
+                             AssetSettings settings)
         {
             if (s_Assets.contains(id))
             {
@@ -683,19 +684,37 @@ namespace ByteForge
             }
 
             s_Assets[id] = AssetMetadata{
-                .Handle = id,
-                .Type   = type,
-                .Path   = owner.Path,
-                .Parent = owner.Handle,
-                .Name   = std::move(name)
+                .Handle   = id,
+                .Type     = type,
+                .Path     = owner.Path,
+                .Settings = std::move(settings),
+                .Parent   = owner.Handle,
+                .Name     = std::move(name),
+                .SubIndex = index
             };
             children.push_back(id);
         };
 
         for (usize i = 0; i < info->MeshNames.size(); ++i)
-            add(GetModelMeshId(owner.Handle, i), AssetType::Mesh, info->MeshNames[i]);
+            add(GetModelMeshId(owner.Handle, i), AssetType::Mesh, i, info->MeshNames[i], std::monostate{});
 
         for (usize i = 0; i < info->Materials.size(); ++i)
-            add(GetModelMaterialId(owner.Handle, i), AssetType::Material, info->Materials[i].Name);
+            add(GetModelMaterialId(owner.Handle, i), AssetType::Material, i, info->Materials[i].Name, std::monostate{});
+
+        for (usize i = 0; i < info->Images.size(); ++i)
+        {
+            const ModelImageData& image = info->Images[i];
+            if (!image.Uri.empty()) continue;
+
+            if (image.Extension.empty())
+            {
+                CORE_WARN("AssetRegistry: image '{}' in '{}' is neither PNG nor JPEG and is skipped",
+                          image.Name, ToGenericUtf8(owner.Path));
+                continue;
+            }
+
+            add(GetModelTextureId(owner.Handle, i), AssetType::Texture2D, i, image.Name,
+                GetModelTextureSettings(image.Usage));
+        }
     }
 }

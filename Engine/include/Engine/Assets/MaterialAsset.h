@@ -47,8 +47,8 @@ namespace ByteForge
     struct MaterialData
     {
         UUID Shader = SpriteUnlitShaderId;
-
         std::map<std::string, MaterialValue, std::less<>> Parameters;
+        bool DoubleSided = false;
 
         bool operator==(const MaterialData&) const = default;
     };

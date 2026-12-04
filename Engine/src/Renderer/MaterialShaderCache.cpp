@@ -37,7 +37,7 @@ namespace ByteForge
           m_CreatePipeline(std::move(createPipeline)), m_WhiteTexture(std::move(whiteTexture))
     {
         m_ErrorShader = Shader::Load(errorShader, entityIds ? EntityIdDefines() : std::vector<std::string>{});
-        m_ErrorPipeline = m_CreatePipeline(m_ErrorShader, GetDefaultBlend(domain));
+        m_ErrorPipeline = m_CreatePipeline(m_ErrorShader, GetDefaultBlend(domain), false);
 
         constexpr std::array<std::byte, 4> flat{ std::byte{ 128 }, std::byte{ 128 },
                                                  std::byte{ 255 }, std::byte{ 255 } };
@@ -85,7 +85,10 @@ namespace ByteForge
             return error;
         }
 
-        if (const auto it = m_Pipelines.find(program->get()); it != m_Pipelines.end() &&
+        const bool doubleSided = m_Domain == ShaderDomain::Mesh && asset.GetData().DoubleSided;
+        auto& pipelines = m_Pipelines[doubleSided ? 1 : 0];
+
+        if (const auto it = pipelines.find(program->get()); it != pipelines.end() &&
             it->second.Program.lock() == *program)
         {
             if (!it->second.Pipeline)
@@ -96,13 +99,13 @@ namespace ByteForge
         Ref<Pipeline> pipeline;
         try
         {
-            pipeline = m_CreatePipeline(*program, shader->GetBlend());
+            pipeline = m_CreatePipeline(*program, shader->GetBlend(), doubleSided);
         } catch (const std::exception& e)
         {
             Report(asset, e.what());
         }
 
-        m_Pipelines.insert_or_assign(program->get(), PipelineEntry{ .Program = *program, .Pipeline = pipeline });
+        pipelines.insert_or_assign(program->get(), PipelineEntry{ .Program = *program, .Pipeline = pipeline });
         if (!pipeline)
             return error;
 
@@ -158,7 +161,8 @@ namespace ByteForge
 
     void MaterialShaderCache::Evict()
     {
-        std::erase_if(m_Pipelines, [](const auto& entry) { return entry.second.Program.expired(); });
+        for (auto& pipelines : m_Pipelines)
+            std::erase_if(pipelines, [](const auto& entry) { return entry.second.Program.expired(); });
     }
 
     void MaterialShaderCache::Report(const MaterialAsset& asset, const std::string_view problem)

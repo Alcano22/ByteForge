@@ -57,7 +57,7 @@ namespace ByteForge
 
         m_Shaders = MakeScope<MaterialShaderCache>(
             "Renderer2D", ShaderDomain::Sprite, spec.EntityIdFormat != ImageFormat::None, m_LinearizeColors,
-            [this](const Ref<Shader>& program, const BlendMode blend) { return CreatePipeline(program, blend); },
+            [this](const Ref<Shader>& program, const BlendMode blend, bool) { return CreatePipeline(program, blend); },
             GetBuiltInShaderPath("SpriteError.hlsl"), m_WhiteTexture);
     }
 

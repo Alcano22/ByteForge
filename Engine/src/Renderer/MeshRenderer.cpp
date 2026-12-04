@@ -26,13 +26,17 @@ namespace ByteForge
 
         m_Shaders = MakeScope<MaterialShaderCache>(
             "MeshRenderer", ShaderDomain::Mesh, spec.EntityIdFormat != ImageFormat::None, m_LinearizeColors,
-            [this](const Ref<Shader>& program, const BlendMode blend) { return CreatePipeline(program, blend); },
+            [this](const Ref<Shader>& program, const BlendMode blend, const bool doubleSided)
+            {
+                return CreatePipeline(program, blend, doubleSided);
+            },
             GetBuiltInShaderPath("MeshError.hlsl"), m_WhiteTexture);
     }
 
     MeshRenderer::~MeshRenderer() = default;
 
-    Ref<Pipeline> MeshRenderer::CreatePipeline(const Ref<Shader>& program, const BlendMode blend) const
+    Ref<Pipeline> MeshRenderer::CreatePipeline(const Ref<Shader>& program,
+                                               const BlendMode blend, const bool doubleSided) const
     {
         const bool hasDepth = m_Spec.DepthFormat != ImageFormat::None;
 
@@ -43,7 +47,7 @@ namespace ByteForge
         return Pipeline::Create({
             .Shader           = program,
             .VertexLayout     = MeshVertex::GetLayout(),
-            .Cull             = CullMode::Back,
+            .Cull             = doubleSided ? CullMode::None : CullMode::Back,
             .Front            = FrontFace::CounterClockwise,
             .ColorAttachments = std::move(attachments),
             .DepthFormat      = m_Spec.DepthFormat,
@@ -133,7 +137,8 @@ namespace ByteForge
 
         Ref<Material> material;
         if (const auto it = m_Materials.find(asset.get()); it != m_Materials.end() &&
-            it->second.Asset.lock() == asset && it->second.Program.lock() == shader.Program)
+            it->second.Asset.lock() == asset && it->second.Program.lock() == shader.Program &&
+            it->second.Pipeline.lock() == shader.Pipeline)
         {
             material = it->second.Instance;
         } else
@@ -142,6 +147,7 @@ namespace ByteForge
             m_Materials.insert_or_assign(asset.get(), MaterialEntry{
                 .Asset    = asset,
                 .Program  = shader.Program,
+                .Pipeline = shader.Pipeline,
                 .Instance = material
             });
         }

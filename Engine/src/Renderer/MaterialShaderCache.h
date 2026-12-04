@@ -7,6 +7,7 @@
 #include "Engine/Renderer/Shader.h"
 #include "Engine/Renderer/Texture2D.h"
 
+#include <array>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -19,7 +20,8 @@ namespace ByteForge
     class MaterialShaderCache
     {
     public:
-        using PipelineFactory = std::function<Ref<Pipeline>(const Ref<Shader>& program, BlendMode blend)>;
+        using PipelineFactory = std::function<Ref<Pipeline>(const Ref<Shader>& program,
+                                                            BlendMode blend, bool doubleSided)>;
 
         struct Resolved
         {
@@ -60,7 +62,7 @@ namespace ByteForge
         Ref<Texture2D> m_WhiteTexture;
         Ref<Texture2D> m_FlatNormalTexture;
 
-        std::unordered_map<const Shader*, PipelineEntry> m_Pipelines;
+        std::array<std::unordered_map<const Shader*, PipelineEntry>, 2> m_Pipelines;
         std::unordered_map<UUID, u64> m_Reported;
     };
 }

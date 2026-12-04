@@ -11,6 +11,8 @@
 #include <fastgltf/tools.hpp>
 #include <fastgltf/types.hpp>
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <format>
@@ -24,6 +26,7 @@ namespace ByteForge
     {
         constexpr u64 MeshIdSalt = 0x6d65736800000000ull; // "mesh"
         constexpr u64 MaterialIdSalt = 0x6d61746c00000000ull; // "matl"
+        constexpr u64 TextureIdSalt = 0x7465787400000000ull; // "text"
 
         u64 Mix(u64 value)
         {
@@ -69,6 +72,25 @@ namespace ByteForge
             return name.empty() ? std::format("Material {}", index) : std::string(name);
         }
 
+        std::string ImageExtension(const std::string_view uri, const fastgltf::MimeType mime)
+        {
+            if (!uri.empty())
+            {
+                std::string extension = ToUtf8(PathFromUtf8(std::string(uri)).extension());
+                std::ranges::transform(extension, extension.begin(),
+                                       [](const char c) { return static_cast<char>(std::tolower(static_cast<u8>(c))); });
+                if (extension == ".png") return ".png";
+                if (extension == ".jpg" || extension == ".jpeg") return ".jpg";
+            }
+
+            switch (mime)
+            {
+                case fastgltf::MimeType::PNG:  return ".png";
+                case fastgltf::MimeType::JPEG: return ".jpg";
+                default:                       return {};
+            }
+        }
+
         ModelImageData ReadImage(const fastgltf::Asset& asset, const usize index)
         {
             const fastgltf::Image& image = asset.images[index];
@@ -78,6 +100,15 @@ namespace ByteForge
                 source->uri.isLocalPath())
                 result.Uri = std::string(source->uri.path());
 
+            const fastgltf::MimeType mime = std::visit([](const auto& source)
+            {
+                if constexpr (requires { source.mimeType; })
+                    return source.mimeType;
+                else
+                    return fastgltf::MimeType::None;
+            }, image.data);
+            result.Extension = ImageExtension(result.Uri, mime);
+
             if (!image.name.empty())
                 result.Name = std::string(image.name);
             else if (!result.Uri.empty())
@@ -86,6 +117,15 @@ namespace ByteForge
                 result.Name = std::format("Image {}", index);
 
             return result;
+        }
+
+        ModelImageUsage UsageOf(const std::string_view parameter)
+        {
+            if (parameter == "u_NormalMap")
+                return ModelImageUsage::Normal;
+            if (parameter == "u_MetallicRoughnessMap" || parameter == "u_OcclusionMap")
+                return ModelImageUsage::Linear;
+            return ModelImageUsage::Color;
         }
 
         void AddTexture(const fastgltf::Asset& asset, const fastgltf::TextureInfo& info,
@@ -133,6 +173,7 @@ namespace ByteForge
 
             ModelMaterialData material{ .Name = MaterialName(asset, index) };
             material.Data.Shader = MeshStandardShaderId;
+            material.Data.DoubleSided = source.doubleSided;
 
             auto& parameters = material.Data.Parameters;
             parameters["u_BaseColor"] = LinearToSrgb(glm::vec4(pbr.baseColorFactor[0], pbr.baseColorFactor[1],
@@ -188,7 +229,11 @@ namespace ByteForge
 
             materials.reserve(asset.materials.size());
             for (usize i = 0; i < asset.materials.size(); ++i)
-                materials.push_back(ReadMaterial(asset, i));
+            {
+                ModelMaterialData& material = materials.emplace_back(ReadMaterial(asset, i));
+                for (const ModelTextureSlot& slot : material.Textures)
+                    images[slot.Image].Usage = std::max(images[slot.Image].Usage, UsageOf(slot.Parameter));
+            }
         }
 
         Result<std::vector<std::span<const std::byte>>> ResolveBuffers(const fastgltf::Asset& asset,
@@ -656,6 +701,71 @@ namespace ByteForge
     {
         const u64 id = Mix(static_cast<u64>(model) ^ (MaterialIdSalt + materialIndex));
         return UUID(id != 0 ? id : 1);
+    }
+
+    UUID GetModelTextureId(const UUID model, const usize imageIndex)
+    {
+        const u64 id = Mix(static_cast<u64>(model) ^ (TextureIdSalt + imageIndex));
+        return UUID(id != 0 ? id : 1);
+    }
+
+    Result<std::vector<std::byte> > ReadModelImage(const std::span<const std::byte> file,
+                                                   const ModelFileReader& readFile, const usize imageIndex)
+    {
+        const Result<fastgltf::Asset> asset = LoadAsset(file);
+        if (!asset)
+            return Unexpected(asset.error());
+
+        if (imageIndex >= asset->images.size())
+            return Unexpected("the model has no image {}", imageIndex);
+
+        const fastgltf::Image& image = asset->images[imageIndex];
+
+        if (const auto* view = std::get_if<fastgltf::sources::BufferView>(&image.data))
+        {
+            std::vector<std::vector<std::byte>> storage;
+            const Result<std::vector<std::span<const std::byte>>> buffers = ResolveBuffers(*asset, readFile, storage);
+            if (!buffers)
+                return Unexpected(buffers.error());
+
+            if (view->bufferViewIndex >= asset->bufferViews.size())
+                return Unexpected("image {} points to a missing buffer view", imageIndex);
+
+            const fastgltf::BufferView& bufferView = asset->bufferViews[view->bufferViewIndex];
+            if (bufferView.bufferIndex >= buffers->size())
+                return Unexpected("image {} points to a missing buffer", imageIndex);
+
+            const std::span<const std::byte> buffer = (*buffers)[bufferView.bufferIndex];
+            if (bufferView.byteOffset > buffer.size() || bufferView.byteLength > buffer.size() - bufferView.byteOffset)
+                return Unexpected("image {} reaches past the end of its buffer", imageIndex);
+
+            const std::span<const std::byte> bytes = buffer.subspan(bufferView.byteOffset, bufferView.byteLength);
+            return std::vector<std::byte>(bytes.begin(), bytes.end());
+        }
+
+        std::vector<std::byte> bytes = std::visit([](const auto& source) -> std::vector<std::byte>
+        {
+            if constexpr (requires { source.bytes.data(); source.bytes.size(); })
+            {
+                const auto* data = reinterpret_cast<const std::byte*>(source.bytes.data());
+                return { data, data + source.bytes.size() * sizeof(*source.bytes.data()) };
+            } else
+                return {};
+        }, image.data);
+
+        if (bytes.empty())
+            return Unexpected("image {} is not embedded in the model", imageIndex);
+        return bytes;
+    }
+
+    TextureAssetSettings GetModelTextureSettings(const ModelImageUsage usage)
+    {
+        TextureAssetSettings settings;
+        if (usage == ModelImageUsage::Normal)
+            settings.Type = TextureType::NormalMap;
+        else if (usage == ModelImageUsage::Linear)
+            settings.Sampling.Format = ImageFormat::RGBA8_UNORM;
+        return settings;
     }
 
     Entity CreateModelEntities(Scene& scene, const UUID model, const ModelData& data, const std::string& name)

@@ -183,3 +183,21 @@ TEST_CASE("Malformed parameters are rejected with their name", "[assets][materia
     CHECK_THAT(ParseError(R"({ "parameters": { "u_Map": { "type": "Texture", "value": -1 } } })"),
                ContainsSubstring("asset handle"));
 }
+
+TEST_CASE("Double-sided survives the round trip and is optional", "[assets][material]")
+{
+    MaterialData data{ .Shader = MeshStandardShaderId };
+    CHECK_FALSE(SerializeMaterial(data).contains("doubleSided"));
+
+    data.DoubleSided = true;
+    const Result<MaterialData> read = ParseMaterial(SerializeMaterial(data));
+    REQUIRE(read.has_value());
+    CHECK(read->DoubleSided);
+}
+
+TEST_CASE("A double-sided value that is not a bool is rejected", "[assets][material]")
+{
+    nlohmann::json json = SerializeMaterial(MaterialData{ .Shader = MeshStandardShaderId });
+    json["doubleSided"] = "yes";
+    CHECK_FALSE(ParseMaterial(json).has_value());
+}

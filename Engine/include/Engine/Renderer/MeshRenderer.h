@@ -53,7 +53,7 @@ namespace ByteForge
         [[nodiscard]] const Ref<Mesh>& GetPrimitive(PrimitiveShape shape);
 
     private:
-        [[nodiscard]] Ref<Pipeline> CreatePipeline(const Ref<Shader>& program, BlendMode blend) const;
+        [[nodiscard]] Ref<Pipeline> CreatePipeline(const Ref<Shader>& program, BlendMode blend, bool doubleSided) const;
         [[nodiscard]] Ref<Material> GetMaterial(const Ref<MaterialAsset>& asset);
         void EvictUnusedMaterials();
 
@@ -71,6 +71,7 @@ namespace ByteForge
         {
             std::weak_ptr<MaterialAsset> Asset;
             std::weak_ptr<Shader> Program;
+            std::weak_ptr<Pipeline> Pipeline;
             Ref<Material> Instance;
         };
 

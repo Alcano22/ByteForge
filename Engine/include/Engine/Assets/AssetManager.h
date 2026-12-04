@@ -95,6 +95,7 @@ namespace ByteForge
 
         [[nodiscard]] static std::span<const UUID> GetMeshMaterials(UUID mesh);
         [[nodiscard]] static Result<usize> ExtractModelMaterials(UUID model);
+        [[nodiscard]] static Result<usize> ExtractModelTextures(UUID model);
 
         static void Reload(UUID handle);
         static void ReloadChanged(std::span<const UUID> assets, std::span<const fs::path> files);

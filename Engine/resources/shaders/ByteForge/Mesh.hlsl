@@ -41,7 +41,7 @@ float3 TransformNormal(float4x4 model, float3 normal)
 
     const float3 cofactor = cross(c1, c2) * normal.x + cross(c2, c0) * normal.y + cross(c0, c1) * normal.z;
     return dot(c0, cross(c1, c2)) < 0.0 ? -cofactor : cofactor;
-};
+}
 
 float3 TransformDirection(float4x4 model, float3 direction)
 {
@@ -218,29 +218,39 @@ float3 ShadeSurface(Surface surface, float3 worldPosition)
     return color + surface.Emission;
 }
 
+MeshVertexOutput ApplyFacing(MeshVertexOutput input, bool frontFace)
+{
+    if (!frontFace)
+    {
+        input.Normal = -input.Normal;
+        input.Tangent.w = -input.Tangent.w;
+    }
+    return input;
+}
+
 #ifdef ENTITY_ID
 
-#define BYTEFORGE_MESH_FRAGMENT(shade)                    \
-    struct PSOutput                                       \
-    {                                                     \
-        float4 Color    : SV_Target0;                     \
-        uint   EntityId : SV_Target1;                     \
-    };                                                    \
-                                                          \
-    PSOutput PSMain(MeshVertexOutput input)               \
-    {                                                     \
-        PSOutput output;                                  \
-        output.Color = float4(shade(input), 1.0);         \
-        output.EntityId = input.EntityId;                 \
-        return output;                                    \
+#define BYTEFORGE_MESH_FRAGMENT(shade)                                          \
+    struct PSOutput                                                             \
+    {                                                                           \
+        float4 Color    : SV_Target0;                                           \
+        uint   EntityId : SV_Target1;                                           \
+    };                                                                          \
+                                                                                \
+    PSOutput PSMain(MeshVertexOutput input, bool frontFace : SV_IsFrontFace)    \
+    {                                                                           \
+        PSOutput output;                                                        \
+        output.Color = float4(shade(ApplyFacing(input, frontFace)), 1.0);       \
+        output.EntityId = input.EntityId;                                       \
+        return output;                                                          \
     }
 
 #else
 
-#define BYTEFORGE_MESH_FRAGMENT(shade)                    \
-    float4 PSMain(MeshVertexOutput input) : SV_Target     \
-    {                                                     \
-        return float4(shade(input), 1.0);                 \
+#define BYTEFORGE_MESH_FRAGMENT(shade)                                                  \
+    float4 PSMain(MeshVertexOutput input, bool frontFace : SV_IsFrontFace) : SV_Target  \
+    {                                                                                   \
+        return float4(shade(ApplyFacing(input, frontFace)), 1.0);                       \
     }
 
 #endif

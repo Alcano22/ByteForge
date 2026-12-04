@@ -51,6 +51,38 @@ namespace ByteForge
             return { value[0].get<f32>(), value[1].get<f32>() };
         }
 
+        nlohmann::json WriteIndexMap(const std::map<u32, UUID>& map, const char* indexKey)
+        {
+            nlohmann::json list = nlohmann::json::array();
+            for (const auto& [index, target] : map)
+                list.push_back(nlohmann::json{ { indexKey, index }, { "target", static_cast<u64>(target) } });
+            return list;
+        }
+
+        std::map<u32, UUID> ReadIndexMap(const nlohmann::json& data, const char* listKey, const char* indexKey)
+        {
+            std::map<u32, UUID> map;
+
+            const auto list = data.find(listKey);
+            if (list == data.end() || !list->is_array())
+                return map;
+
+            for (const nlohmann::json& entry : *list)
+            {
+                if (!entry.is_object()) continue;
+
+                const auto index = entry.find(indexKey);
+                const auto target = entry.find("target");
+                if (index == entry.end() || !index->is_number_unsigned() ||
+                    target == entry.end() || !target->is_number_unsigned() || target->get<u64>() == 0)
+                    continue;
+
+                map[index->get<u32>()] = UUID(target->get<u64>());
+            }
+
+            return map;
+        }
+
         std::vector<SpriteRegion> ReadSprites(const nlohmann::json& data)
         {
             std::vector<SpriteRegion> sprites;
@@ -161,14 +193,11 @@ namespace ByteForge
                 return nlohmann::json{ { "stream", value.Stream } };
             else if constexpr (std::is_same_v<T, ModelAssetSettings>)
             {
-                nlohmann::json remapped = nlohmann::json::array();
-                for (const auto& [material, target] : value.RemappedMaterials)
-                    remapped.push_back(nlohmann::json{ { "material", material }, { "target", static_cast<u64>(target) } });
-
                 return nlohmann::json{
-                    { "importScale",        value.ImportScale        },
-                    { "remappedMaterials",  std::move(remapped)      },
-                    { "texturesConfigured", value.TexturesConfigured }
+                    { "importScale",        value.ImportScale                                  },
+                    { "remappedMaterials",  WriteIndexMap(value.RemappedMaterials, "material") },
+                    { "extractedTextures",  WriteIndexMap(value.ExtractedTextures, "image")    },
+                    { "texturesConfigured", value.TexturesConfigured                           }
                 };
             } else
                 return nlohmann::json::object();
@@ -239,24 +268,10 @@ namespace ByteForge
                     settings.ImportScale = 1.0f;
                 }
 
-                if (const auto remapped = data.find("remappedMaterials"); remapped != data.end() && remapped->is_array())
-                {
-                    for (const nlohmann::json& entry : *remapped)
-                    {
-                        if (!entry.is_object()) continue;
+                settings.RemappedMaterials = ReadIndexMap(data, "remappedMaterials", "material");
+                settings.ExtractedTextures = ReadIndexMap(data, "extractedTextures", "image");
 
-                        const auto material = entry.find("material");
-                        const auto target = entry.find("target");
-                        if (material == entry.end() || !material->is_number_unsigned() ||
-                            target == entry.end() || !target->is_number_unsigned() || target->get<u64>() == 0)
-                            continue;
-
-                        settings.RemappedMaterials[material->get<u32>()] = UUID(target->get<u64>());
-                    }
-                }
-
-                if (const auto configured = data.find("texturesConfigured");
-                    configured != data.end() && configured->is_boolean())
+                if (const auto configured = data.find("texturesConfigured"); configured != data.end() && configured->is_boolean())
                     settings.TexturesConfigured = configured->get<bool>();
 
                 return settings;

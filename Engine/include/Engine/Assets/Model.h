@@ -3,6 +3,7 @@
 #include "Engine/Core/Core.h"
 #include "Engine/Scene/UUID.h"
 #include "Engine/Assets/MaterialAsset.h"
+#include "Engine/Assets/SpriteSheet.h"
 #include "Engine/Renderer/MeshVertex.h"
 #include "Engine/Renderer/Submesh.h"
 
@@ -26,6 +27,7 @@ namespace ByteForge
     {
         f32 ImportScale = 1.0f;
         std::map<u32, UUID> RemappedMaterials;
+        std::map<u32, UUID> ExtractedTextures;
         bool TexturesConfigured = false;
     };
 
@@ -38,10 +40,19 @@ namespace ByteForge
         std::vector<std::optional<usize>> SubmeshMaterials;
     };
 
+    enum class ModelImageUsage : u8
+    {
+        Color,
+        Linear,
+        Normal
+    };
+
     struct ModelImageData
     {
         std::string Name;
         std::string Uri;
+        std::string Extension;
+        ModelImageUsage Usage = ModelImageUsage::Color;
     };
 
     struct ModelTextureSlot
@@ -97,6 +108,13 @@ namespace ByteForge
 
     [[nodiscard]] BYTEFORGE_API UUID GetModelMeshId(UUID model, usize meshIndex);
     [[nodiscard]] BYTEFORGE_API UUID GetModelMaterialId(UUID model, usize materialIndex);
+    [[nodiscard]] BYTEFORGE_API UUID GetModelTextureId(UUID model, usize imageIndex);
+
+    [[nodiscard]] BYTEFORGE_API Result<std::vector<std::byte>> ReadModelImage(std::span<const std::byte> file,
+                                                                              const ModelFileReader& readFile,
+                                                                              usize imageIndex);
+
+    [[nodiscard]] BYTEFORGE_API TextureAssetSettings GetModelTextureSettings(ModelImageUsage usage);
 
     BYTEFORGE_API Entity CreateModelEntities(Scene& scene, UUID model, const ModelData& data, const std::string& name);
 }

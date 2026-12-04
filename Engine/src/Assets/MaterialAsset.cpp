@@ -271,6 +271,13 @@ namespace ByteForge
             }
         }
 
+        if (const auto doubleSided = data.find("doubleSided"); doubleSided != data.end())
+        {
+            if (!doubleSided->is_boolean())
+                return Unexpected("'doubleSided' must be true or false");
+            material.DoubleSided = doubleSided->get<bool>();
+        }
+
         return material;
     }
 
@@ -280,10 +287,15 @@ namespace ByteForge
         for (const auto& [name, value] : data.Parameters)
             parameters[name] = SerializeValue(value);
 
-        return nlohmann::json{
-            { "version",    FormatVersion                  },
-            { "shader",     static_cast<u64>(data.Shader)  },
-            { "parameters", std::move(parameters)          }
+        nlohmann::json json{
+            { "version",    FormatVersion                 },
+            { "shader",     static_cast<u64>(data.Shader) },
+            { "parameters", std::move(parameters)         }
         };
+
+        if (data.DoubleSided)
+            json["doubleSided"] = true;
+
+        return json;
     }
 }

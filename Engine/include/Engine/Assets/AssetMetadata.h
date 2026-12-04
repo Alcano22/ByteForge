@@ -20,6 +20,7 @@ namespace ByteForge
 
         UUID Parent{ 0 };
         std::string Name;
+        usize SubIndex = 0;
 
         [[nodiscard]] bool IsValid() const { return Type != AssetType::None; }
         [[nodiscard]] bool IsSubAsset() const { return Parent.IsSet(); }
