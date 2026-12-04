@@ -175,13 +175,18 @@ namespace ByteForge
             if (!meshRenderer.Mesh.IsSet())
                 EditorUI::EnumCombo<PrimitiveShape>("Shape", meshRenderer.Shape, magic_enum::enum_values<PrimitiveShape>());
 
-            ImGui::ColorEdit3("Color", glm::value_ptr(meshRenderer.Color));
+            EditorUI::AssetReferenceField("Material", AssetType::Material, meshRenderer.Material,
+                                          context.SelectionContext, "Default (Mesh Standard)");
 
-            constexpr ImGuiSliderFlags flags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic;
-            ImGui::DragFloat("Shininess", &meshRenderer.Shininess, 0.5f, 1.0f, 1024.0f, "%.0f", flags);
-            ImGui::SetItemTooltip("Higher values make a smaller, sharper highlight");
-            ImGui::DragFloat("Specular", &meshRenderer.Specular, 0.01f, 0.0f, 4.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-            ImGui::SetItemTooltip("Strength of the highlight, 0 for a matte surface");
+            if (meshRenderer.Material.IsSet())
+            {
+                const Ref<ShaderAsset>& shader = AssetManager::LoadMaterial(meshRenderer.Material)->GetShader();
+                if (shader && shader->GetProgram() && shader->GetDomain() != ShaderDomain::Mesh)
+                    EditorUI::ErrorTextWrapped("This material uses a sprite shader, the mesh is drawn magenta");
+            }
+
+            ImGui::ColorEdit3("Color", glm::value_ptr(meshRenderer.Color));
+            ImGui::SetItemTooltip("Multiplied with the material's base color");
         }
 
         void DrawLight2D(Light2DComponent& light, Entity, EditorContext&)

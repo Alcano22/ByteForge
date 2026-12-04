@@ -1022,6 +1022,8 @@ namespace ByteForge
             {
                 if (ImGui::MenuItem("Sprite Shader"))
                     CreateShader(ShaderDomain::Sprite);
+                if (ImGui::MenuItem("Mesh Shader"))
+                    CreateShader(ShaderDomain::Mesh);
                 if (ImGui::MenuItem("Shader Include"))
                     CreateShader(ShaderDomain::None);
                 ImGui::EndMenu();

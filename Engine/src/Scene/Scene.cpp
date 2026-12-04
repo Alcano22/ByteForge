@@ -564,8 +564,11 @@ namespace ByteForge
             const Ref<Mesh> mesh = ResolveMesh(meshRenderer, meshes);
             if (!mesh) continue;
 
-            meshes.DrawMesh(mesh, GetCachedWorldTransform(handle, worlds).GetMatrix(), meshRenderer.Color,
-                            ToPickingId(handle), meshRenderer.Shininess, meshRenderer.Specular);
+            const Ref<MaterialAsset> material = meshRenderer.Material.IsSet()
+                                              ? AssetManager::LoadMaterial(meshRenderer.Material) : nullptr;
+
+            meshes.DrawMesh(mesh, GetCachedWorldTransform(handle, worlds).GetMatrix(), material, meshRenderer.Color,
+                            ToPickingId(handle));
         }
         meshes.EndScene();
     }

@@ -323,12 +323,18 @@ namespace ByteForge
             }
 
             result.Domain = info->Domain;
-            result.Blend = info->Blend;
             if (info->Domain == ShaderDomain::None)
             {
                 result.State = ShaderAssetState::Include;
                 return result;
             }
+
+            if (info->Domain == ShaderDomain::Mesh && info->Blend && *info->Blend != BlendMode::None)
+            {
+                result.Error = "Mesh shaders are opaque for now, remove @blend or write @blend Opaque";
+                return result;
+            }
+            result.Blend = info->Blend.value_or(GetDefaultBlend(info->Domain));
 
             Result<Ref<Shader>> program = variants({});
             if (!program)
@@ -347,46 +353,6 @@ namespace ByteForge
             result.Program = std::move(*program);
             result.Properties = std::move(*properties);
             result.Variants = std::move(variants);
-            result.State = ShaderAssetState::Compiled;
-            return result;
-        }
-
-        using ProgramFactory = std::function<Result<Ref<Shader>>()>;
-
-        ShaderCompileResult BuildShaderAsset(const std::string_view code, const ProgramFactory& createProgram)
-        {
-            ShaderCompileResult result;
-
-            const Result<ShaderSourceInfo> info = ParseShaderSource(code);
-            if (!info)
-            {
-                result.Error = info.error();
-                return result;
-            }
-
-            result.Domain = info->Domain;
-            if (info->Domain == ShaderDomain::None)
-            {
-                result.State = ShaderAssetState::Include;
-                return result;
-            }
-
-            Result<Ref<Shader>> program = createProgram();
-            if (!program)
-            {
-                result.Error = program.error();
-                return result;
-            }
-
-            Result<std::vector<ShaderProperty>> properties = BuildShaderProperties((*program)->GetMaterialLayout(), *info);
-            if (!properties)
-            {
-                result.Error = properties.error();
-                return result;
-            }
-
-            result.Program = std::move(*program);
-            result.Properties = std::move(*properties);
             result.State = ShaderAssetState::Compiled;
             return result;
         }
@@ -419,6 +385,39 @@ BYTEFORGE_SPRITE_FRAGMENT(Shade)
 
         constexpr std::string_view IncludeTemplate = R"hlsl(// Shared shader code. Files without an @domain annotation are not compiled on their own;
 // shaders pull them in with #include "relative/path.hlsl".
+)hlsl";
+
+        constexpr std::string_view MeshTemplate = R"hlsl(// @domain Mesh
+
+#include "ByteForge/Mesh.hlsl"
+
+[[vk::binding(0, 1)]] Texture2D u_BaseColorMap;
+[[vk::binding(1, 1)]] SamplerState u_BaseColorMapSampler;
+
+[[vk::binding(2, 1)]] cbuffer MaterialUBO
+{
+    // @color @default(1, 1, 1, 1)
+    float4 u_BaseColor;
+    // @range(0, 1) @default(0.5)
+    float u_Roughness;
+};
+
+MeshVertexOutput VSMain(MeshVertexInput input)
+{
+    return MeshVertex(input);
+}
+
+// Fill in a Surface and BYTEFORGE_SURFACE lights it. For full control write a function that returns
+// the final color and use BYTEFORGE_MESH_FRAGMENT instead.
+Surface MySurface(MeshVertexOutput input)
+{
+    Surface surface = DefaultSurface(input);
+    surface.BaseColor *= (u_BaseColorMap.Sample(u_BaseColorMapSampler, input.TexCoord) * u_BaseColor).rgb;
+    surface.Roughness = u_Roughness;
+    return surface;
+}
+
+BYTEFORGE_SURFACE(MySurface)
 )hlsl";
     }
 
@@ -669,10 +668,15 @@ BYTEFORGE_SPRITE_FRAGMENT(Shade)
         switch (domain)
         {
             case ShaderDomain::Sprite: return SpriteTemplate;
+            case ShaderDomain::Mesh:   return MeshTemplate;
             case ShaderDomain::None:   return IncludeTemplate;
-            case ShaderDomain::Mesh:   break;
         }
-        throw LogicError("GetShaderTemplate: there is no template for {} shaders yet", magic_enum::enum_name(domain));
+        return IncludeTemplate;
+    }
+
+    BlendMode GetDefaultBlend(const ShaderDomain domain)
+    {
+        return domain == ShaderDomain::Mesh ? BlendMode::None : BlendMode::Alpha;
     }
 
     ShaderCompileResult CompileShaderAsset(const fs::path& path, std::string code)
@@ -797,11 +801,15 @@ BYTEFORGE_SPRITE_FRAGMENT(Shade)
 
     std::span<const BuiltInShader> GetBuiltInShaders()
     {
-        static constexpr std::array<BuiltInShader, 2> shaders{{
-            { SpriteUnlitShaderId, "SpriteUnlit.hlsl", "Sprite Unlit",
+        static constexpr std::array<BuiltInShader, 4> shaders{{
+            { SpriteUnlitShaderId,  ShaderDomain::Sprite, "SpriteUnlit.hlsl",  "Sprite Unlit",
               "Draws the sprite as it is, lights have no effect on it" },
-            { SpriteLitShaderId,   "SpriteLit.hlsl",   "Sprite Lit",
-              "Lit by the scene's ambient color and its 2D lights" }
+            { SpriteLitShaderId,    ShaderDomain::Sprite, "SpriteLit.hlsl",    "Sprite Lit",
+              "Lit by the scene's ambient color and its 2D lights" },
+            { MeshStandardShaderId, ShaderDomain::Mesh,   "MeshStandard.hlsl", "Mesh Standard",
+              "Physically based: base color, metallic, roughness, occlusion and emission, lit by the 3D lights" },
+            { MeshUnlitShaderId,    ShaderDomain::Mesh,   "MeshUnlit.hlsl",    "Mesh Unlit",
+              "A color and a texture, lights have no effect on it" }
         }};
         return shaders;
     }

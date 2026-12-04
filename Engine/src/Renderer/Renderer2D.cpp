@@ -2,6 +2,7 @@
 #include "Engine/Renderer/Renderer.h"
 #include "Renderer/ColorSpace.h"
 #include "Renderer/BuiltInShaders.h"
+#include "Renderer/MaterialShaderCache.h"
 #include "Engine/Assets/AssetManager.h"
 #include "Engine/Assets/AssetRegistry.h"
 
@@ -66,17 +67,17 @@ namespace ByteForge
 
         CreateBuffers(spec.MaxQuads);
 
-        std::vector<std::string> defines;
-        if (spec.EntityIdFormat != ImageFormat::None)
-            defines = EntityIdDefines();
-
-        m_ErrorShader = Shader::Load(GetBuiltInShaderPath("SpriteError.hlsl"), std::move(defines));
-        m_ErrorPipeline = CreatePipeline(m_ErrorShader, BlendMode::Alpha);
-
         constexpr std::array<std::byte, 4> white{ std::byte{ 255 }, std::byte{ 255 },
                                                   std::byte{ 255 }, std::byte{ 255 } };
         m_WhiteTexture = Texture2D::Create(1, 1, white, { .Filter = TextureFilter::Nearest, .GenerateMips = false });
+
+        m_Shaders = MakeScope<MaterialShaderCache>(
+            "Renderer2D", ShaderDomain::Sprite, spec.EntityIdFormat != ImageFormat::None, m_LinearizeColors,
+            [this](const Ref<Shader>& program, const BlendMode blend) { return CreatePipeline(program, blend); },
+            GetBuiltInShaderPath("SpriteError.hlsl"), m_WhiteTexture);
     }
+
+    Renderer2D::~Renderer2D() = default;
 
     Ref<Pipeline> Renderer2D::CreatePipeline(const Ref<Shader>& program, const BlendMode blend) const
     {
@@ -249,7 +250,8 @@ namespace ByteForge
         if (!texture)
             throw LogicError("Renderer2D: the texture of a quad must not be null");
 
-        const Ref<MaterialAsset>& resolvedMaterial = material ? material : AssetManager::GetDefaultMaterial();
+        const Ref<MaterialAsset>& resolvedMaterial = material ? material
+                                                              : AssetManager::GetDefaultMaterial(ShaderDomain::Sprite);
         if (texture != m_CurrentTexture || resolvedMaterial != m_CurrentMaterial)
         {
             Flush();
@@ -348,7 +350,7 @@ namespace ByteForge
 
     Ref<Material> Renderer2D::GetMaterial(const Ref<MaterialAsset>& asset, const Ref<Texture2D>& texture)
     {
-        const DrawShader shader = ResolveShader(*asset);
+        const MaterialShaderCache::Resolved shader = m_Shaders->Resolve(*asset);
         const MaterialKey key{ .Asset = asset.get(), .Texture = texture.get() };
 
         Ref<Material> material;
@@ -367,130 +369,13 @@ namespace ByteForge
             });
         }
 
-        if (HasTexture(*shader.Program, "u_Texture"))
+        if (MaterialShaderCache::HasTexture(*shader.Program, "u_Texture"))
             material->Set("u_Texture", texture);
 
         if (!shader.IsError)
-            ApplyParameters(*material, *asset, *shader.Program);
+            m_Shaders->ApplyParameters(*material, *asset, *shader.Program);
 
         return material;
-    }
-
-    Renderer2D::DrawShader Renderer2D::ResolveShader(const MaterialAsset& asset)
-    {
-        const DrawShader error{ .Program = m_ErrorShader, .Pipeline = m_ErrorPipeline, .IsError = true };
-
-        const Ref<ShaderAsset>& shader = asset.GetShader();
-        if (!shader)
-        {
-            ReportShaderProblem(asset, "it has no shader");
-            return error;
-        }
-
-        if (!shader->GetProgram())
-        {
-            ReportShaderProblem(asset, std::format("its shader cannot be used: {}", shader->GetError()));
-            return error;
-        }
-
-        if (shader->GetDomain() != ShaderDomain::Sprite)
-        {
-            ReportShaderProblem(asset, "its shader is not a Sprite shader");
-            return error;
-        }
-
-        const bool entityIds = m_Spec.EntityIdFormat != ImageFormat::None;
-        const Result<Ref<Shader>> program = entityIds ? shader->GetVariant(EntityIdDefines()) : shader->GetVariant({});
-        if (!program)
-        {
-            ReportShaderProblem(asset, program.error());
-            return error;
-        }
-
-        if (const auto it = m_Pipelines.find(program->get()); it != m_Pipelines.end() &&
-            it->second.Program.lock() == *program)
-        {
-            if (!it->second.Pipeline)
-                return error;
-            return { .Program = *program, .Pipeline = it->second.Pipeline };
-        }
-
-        Ref<Pipeline> pipeline;
-        try
-        {
-            pipeline = CreatePipeline(*program, shader->GetBlend());
-        } catch (const std::exception& e)
-        {
-            ReportShaderProblem(asset, e.what());
-        }
-
-        m_Pipelines.insert_or_assign(program->get(), PipelineEntry{ .Program = *program, .Pipeline = pipeline });
-        if (!pipeline)
-            return error;
-
-        return { .Program = *program, .Pipeline = pipeline };
-    }
-
-    void Renderer2D::ReportShaderProblem(const MaterialAsset& asset, const std::string_view problem)
-    {
-        const u64 revision = asset.GetShader() ? asset.GetShader()->GetRevision() : 0;
-
-        const auto [it, inserted] = m_ReportedShaders.try_emplace(asset.GetHandle(), revision);
-        if (!inserted && it->second == revision) return;
-        it->second = revision;
-
-        AssetMetadata metadata;
-        const std::string name = AssetRegistry::TryGetMetadata(asset.GetHandle(), metadata)
-                               ? ToGenericUtf8(metadata.Path)
-                               : asset.GetHandle().IsSet() ? std::format("{:016x}", static_cast<u64>(asset.GetHandle()))
-                                                           : std::string("the default material");
-
-        CORE_ERROR("Renderer2D: '{}' is drawn magenta, {}", name, problem);
-    }
-
-    void Renderer2D::ApplyParameters(Material& material, const MaterialAsset& asset, const Shader& program) const
-    {
-        const MaterialData& data = asset.GetData();
-
-        for (const ShaderProperty& property : asset.GetShader()->GetProperties())
-        {
-            const MaterialValue value = ResolveMaterialValue(data, property);
-
-            if (property.Type == ShaderPropertyType::Texture)
-            {
-                if (!HasTexture(program, property.Name)) continue;
-
-                const UUID handle = std::get<MaterialTexture>(value).Handle;
-                const TextureAsset* texture = handle.IsSet() ? asset.FindTexture(handle) : nullptr;
-                material.Set(property.Name, texture != nullptr ? texture->GetTexture() : m_WhiteTexture);
-                continue;
-            }
-
-            if (!HasValue(program, property.Name)) continue;
-
-            switch (property.Type)
-            {
-                case ShaderPropertyType::Float:   material.Set(property.Name, std::get<f32>(value));       break;
-                case ShaderPropertyType::Int:     material.Set(property.Name, std::get<i32>(value));       break;
-                case ShaderPropertyType::Vector2: material.Set(property.Name, std::get<glm::vec2>(value)); break;
-                case ShaderPropertyType::Vector3: material.Set(property.Name, std::get<glm::vec3>(value)); break;
-                case ShaderPropertyType::Vector4: material.Set(property.Name, std::get<glm::vec4>(value)); break;
-                case ShaderPropertyType::Color:
-                {
-                    glm::vec4 color = std::get<glm::vec4>(value);
-                    if (m_LinearizeColors)
-                        color = SrgbToLinear(color);
-
-                    if (property.HasAlpha)
-                        material.Set(property.Name, color);
-                    else
-                        material.Set(property.Name, glm::vec3(color));
-                    break;
-                }
-                case ShaderPropertyType::Texture:
-                    break;
-            }
-        }
     }
 
     void Renderer2D::EvictUnusedMaterials()
@@ -501,6 +386,6 @@ namespace ByteForge
                    entry.second.Program.expired();
         });
 
-        std::erase_if(m_Pipelines, [](const auto& entry) { return entry.second.Program.expired(); });
+        m_Shaders->Evict();
     }
 }

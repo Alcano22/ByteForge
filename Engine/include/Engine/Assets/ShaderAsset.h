@@ -45,7 +45,7 @@ namespace ByteForge
     struct ShaderSourceInfo
     {
         ShaderDomain Domain = ShaderDomain::None;
-        BlendMode Blend = BlendMode::Alpha;
+        std::optional<BlendMode> Blend;
 
         std::map<std::string, ShaderAnnotations, std::less<>> Annotations;
     };
@@ -93,6 +93,8 @@ namespace ByteForge
 
     [[nodiscard]] BYTEFORGE_API std::string_view GetShaderTemplate(ShaderDomain domain);
 
+    [[nodiscard]] BYTEFORGE_API BlendMode GetDefaultBlend(ShaderDomain domain);
+
     enum class ShaderAssetState : u8
     {
         Include,
@@ -132,6 +134,7 @@ namespace ByteForge
     struct BuiltInShader
     {
         UUID Handle;
+        ShaderDomain Domain;
         std::string_view File;
         std::string_view DisplayName;
         std::string_view Description;
@@ -139,6 +142,8 @@ namespace ByteForge
 
     inline constexpr UUID SpriteUnlitShaderId{ 0xB7F0000000000001ull };
     inline constexpr UUID SpriteLitShaderId{ 0xB7F0000000000002ull };
+    inline constexpr UUID MeshStandardShaderId{ 0xB7F0000000000003ull };
+    inline constexpr UUID MeshUnlitShaderId{ 0xB7F0000000000004ull };
 
     [[nodiscard]] BYTEFORGE_API std::span<const BuiltInShader> GetBuiltInShaders();
     [[nodiscard]] BYTEFORGE_API const BuiltInShader* FindBuiltInShader(UUID handle);

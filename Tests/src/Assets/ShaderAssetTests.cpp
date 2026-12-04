@@ -24,6 +24,15 @@ namespace
         REQUIRE_FALSE(info);
         return info.error();
     }
+
+    class FakeShader final : public Shader
+    {
+    public:
+        [[nodiscard]] const ShaderMaterialLayout& GetMaterialLayout() const override { return m_Layout; }
+
+    private:
+        ShaderMaterialLayout m_Layout;
+    };
 }
 
 TEST_CASE("Shader annotations attach to the declaration above or beside them", "[assets][shader]")
@@ -229,4 +238,134 @@ TEST_CASE("Exporting include files adds nothing, broken annotations fail", "[ass
     CHECK(broken.error() == "line 2: unknown annotation '@colour'");
 
     RequireSuccess((*writer)->Finish());
+}
+
+TEST_CASE("Each domain has its own blend default and meshes stay opaque", "[assets][shader]")
+{
+    CHECK(GetDefaultBlend(ShaderDomain::Sprite) == BlendMode::Alpha);
+    CHECK(GetDefaultBlend(ShaderDomain::Mesh) == BlendMode::None);
+
+    const ShaderCompileResult additive = CompileShaderAsset("Glow.hlsl", "// @domain Mesh\n// @blend Additive\n");
+    CHECK(additive.State == ShaderAssetState::Failed);
+    CHECK(additive.Error == "Mesh shaders are opaque for now, remove @blend or write @blend Opaque");
+}
+
+TEST_CASE("The built-in shaders cover both domains", "[assets][shader]")
+{
+    REQUIRE(GetBuiltInShaders().size() == 4);
+
+    const BuiltInShader* standard = FindBuiltInShader(MeshStandardShaderId);
+    REQUIRE(standard != nullptr);
+    CHECK(standard->Domain == ShaderDomain::Mesh);
+    CHECK(standard->File == "MeshStandard.hlsl");
+
+    CHECK(FindBuiltInShader(SpriteLitShaderId)->Domain == ShaderDomain::Sprite);
+    CHECK(FindBuiltInShader(UUID(12345)) == nullptr);
+}
+
+TEST_CASE("Shader templates pass their own annotation rules", "[assets][shader]")
+{
+    const ShaderSourceInfo sprite = Parse(GetShaderTemplate(ShaderDomain::Sprite));
+    CHECK(sprite.Domain == ShaderDomain::Sprite);
+    CHECK(sprite.Annotations.at("u_Tint").Color);
+    CHECK(sprite.Annotations.at("u_Tint").Default.size() == 4);
+
+    const ShaderSourceInfo include = Parse(GetShaderTemplate(ShaderDomain::None));
+    CHECK(include.Domain == ShaderDomain::None);
+
+    const ShaderSourceInfo mesh = Parse(GetShaderTemplate(ShaderDomain::Mesh));
+    CHECK(mesh.Domain == ShaderDomain::Mesh);
+    CHECK(mesh.Annotations.at("u_Roughness").Range);
+}
+
+TEST_CASE("@blend and @default are read from the source", "[assets][shader]")
+{
+    const ShaderSourceInfo info = Parse("// @domain Sprite\n// @blend additive\n// @color @default(1, 0.5, 0)\nfloat3 u_Glow;\n");
+    CHECK(info.Blend == BlendMode::Additive);
+    CHECK(info.Annotations.at("u_Glow").Default == std::vector<f32>{ 1.0f, 0.5f, 0.0f });
+
+    CHECK(Parse("// @blend Opaque").Blend == BlendMode::None);
+    CHECK_FALSE(Parse("// @domain Sprite").Blend);
+
+    CHECK(ParseError("// @blend Glowy") == "line 1: unknown blend mode 'Glowy', use Opaque, Alpha, Additive or Multiply");
+    CHECK(ParseError("// @blend Alpha\n// @blend Additive") == "line 2: the file already has a @blend");
+    CHECK(ParseError("// @default()\nfloat x;") == "line 1: @default takes 1 to 4 numbers");
+    CHECK(ParseError("// @default(1, 2, 3, 4, 5)\nfloat4 x;") == "line 1: @default takes 1 to 4 numbers");
+}
+
+TEST_CASE("Property defaults come from @default or the type", "[assets][shader]")
+{
+    const ShaderMaterialLayout layout{
+        .Values = {
+            { "u_Tint",   ShaderDataType::Float4, 0,  16 },
+            { "u_Glow",   ShaderDataType::Float,  16, 4  },
+            { "u_Count",  ShaderDataType::Int,    20, 4  },
+            { "u_Offset", ShaderDataType::Float2, 24, 8  }
+        },
+        .UniformBlockCount = 1
+    };
+
+    ShaderSourceInfo info{ .Domain = ShaderDomain::Sprite };
+    info.Annotations["u_Tint"] = { .Color = true };
+    info.Annotations["u_Glow"] = { .Range = glm::vec2(0.5f, 2.0f) };
+    info.Annotations["u_Count"] = { .Default = { 3.0f } };
+    info.Annotations["u_Offset"] = { .Default = { 1.0f, 2.0f } };
+
+    const Result<std::vector<ShaderProperty>> properties = BuildShaderProperties(layout, info);
+    RequireSuccess(properties);
+    REQUIRE(properties->size() == 4);
+
+    CHECK((*properties)[0].Default == glm::vec4(1.0f));
+    CHECK((*properties)[1].Default.x == 0.5f);
+    CHECK((*properties)[2].Default.x == 3.0f);
+    CHECK((*properties)[3].Default == glm::vec4(1.0f, 2.0f, 0.0f, 0.0f));
+
+    info.Annotations["u_Offset"] = { .Default = { 1.0f } };
+    const auto wrongCount = BuildShaderProperties(layout, info);
+    REQUIRE_FALSE(wrongCount);
+    CHECK(wrongCount.error() == "'u_Offset': @default needs 2 number(s) for a Vector2");
+
+    info.Annotations["u_Offset"] = {};
+    info.Annotations["u_Count"] = { .Default = { 1.5f } };
+    const auto fractional = BuildShaderProperties(layout, info);
+    REQUIRE_FALSE(fractional);
+    CHECK(fractional.error() == "'u_Count': an int @default must be a whole number");
+}
+
+TEST_CASE("Shader variants are built once and cached, failures too", "[assets][shader]")
+{
+    ShaderAsset asset(UUID(9));
+
+    usize calls = 0;
+    bool fail = false;
+    asset.ApplyCompileResult({
+        .State    = ShaderAssetState::Compiled,
+        .Domain   = ShaderDomain::Sprite,
+        .Program  = MakeRef<FakeShader>(),
+        .Variants = [&](std::span<const std::string>) -> Result<Ref<Shader>>
+        {
+            ++calls;
+            if (fail)
+                return Unexpected("variant broken");
+            return Ref<Shader>(MakeRef<FakeShader>());
+        }
+    });
+
+    const std::vector<std::string> entityId{ "ENTITY_ID" };
+    const Result<Ref<Shader>> first = asset.GetVariant(entityId);
+    const Result<Ref<Shader>> second = asset.GetVariant(entityId);
+    RequireSuccess(first);
+    CHECK(*first == *second);
+    CHECK(*first != asset.GetProgram());
+    CHECK(calls == 1);
+
+    const Result<Ref<Shader>> defaults = asset.GetVariant({});
+    RequireSuccess(defaults);
+    CHECK(*defaults == asset.GetProgram());
+
+    fail = true;
+    const std::vector<std::string> lit{ "LIT" };
+    CHECK_FALSE(asset.GetVariant(lit));
+    CHECK_FALSE(asset.GetVariant(lit));
+    CHECK(calls == 2);
 }

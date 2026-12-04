@@ -45,7 +45,8 @@ namespace ByteForge
         std::unordered_map<UUID, Ref<InputActionsAsset>> s_InputActions;
         std::unordered_map<UUID, Ref<MaterialAsset>> s_Materials;
         std::unordered_map<UUID, Ref<ShaderAsset>> s_Shaders;
-        Ref<MaterialAsset> s_DefaultMaterial;
+        Ref<MaterialAsset> s_DefaultSpriteMaterial;
+        Ref<MaterialAsset> s_DefaultMeshMaterial;
         std::unordered_map<UUID, Ref<TilesetAsset>> s_Tilesets;
         std::unordered_map<UUID, Ref<FontAsset>> s_Fonts;
         std::unordered_map<UUID, Ref<const ModelData>> s_Models;
@@ -54,7 +55,7 @@ namespace ByteForge
         fs::path s_FontCacheDirectory;
         Ref<Texture2D> s_Fallback;
 
-        const UUID BuiltInFont{ 0 };
+        constexpr UUID BuiltInFont{ 0 };
 
         fs::path GetBuiltInFontPath()
         {
@@ -758,14 +759,19 @@ namespace ByteForge
         return AssetRegistry::Import(relativePath);
     }
 
-    const Ref<MaterialAsset>& AssetManager::GetDefaultMaterial()
+    const Ref<MaterialAsset>& AssetManager::GetDefaultMaterial(const ShaderDomain domain)
     {
-        if (!s_DefaultMaterial)
+        const bool mesh = domain == ShaderDomain::Mesh;
+        Ref<MaterialAsset>& material = mesh ? s_DefaultMeshMaterial : s_DefaultSpriteMaterial;
+
+        if (!material)
         {
-            s_DefaultMaterial = MakeRef<MaterialAsset>(UUID(0), MaterialData{});
-            ResolveMaterial(*s_DefaultMaterial);
+            material = MakeRef<MaterialAsset>(UUID(0), MaterialData{
+                .Shader = mesh ? MeshStandardShaderId : SpriteUnlitShaderId
+            });
+            ResolveMaterial(*material);
         }
-        return s_DefaultMaterial;
+        return material;
     }
 
     void AssetManager::ResolveMaterial(MaterialAsset& material)
@@ -1075,7 +1081,8 @@ namespace ByteForge
         s_InputActions.clear();
         s_Materials.clear();
         s_Shaders.clear();
-        s_DefaultMaterial.reset();
+        s_DefaultSpriteMaterial.reset();
+        s_DefaultMeshMaterial.reset();
         s_Tilesets.clear();
         s_PendingFonts.clear();
         s_Fonts.clear();

@@ -1,0 +1,192 @@
+#ifndef BYTEFORGE_MESH_HLSL
+#define BYTEFORGE_MESH_HLSL
+
+#include "ByteForge/Scene.hlsl"
+
+struct MeshDrawData
+{
+    float4x4 Model;
+    float4 Tint;
+    uint EntityId;
+    uint3 _Pad;
+};
+
+[[vk::push_constant]] MeshDrawData u_Draw;
+
+struct MeshVertexInput
+{
+    float3 Position : POSITION;
+    float3 Normal   : NORMAL;
+    float2 TexCoord : TEXCOORD0;
+};
+
+struct MeshVertexOutput
+{
+    float4 Position               : SV_Position;
+    float3 WorldPosition          : WORLDPOS;
+    float3 Normal                 : NORMAL;
+    float2 TexCoord               : TEXCOORD0;
+    float4 Tint                   : COLOR;
+    nointerpolation uint EntityId : ENTITYID;
+};
+
+float3 TransformNormal(float4x4 model, float3 normal)
+{
+    const float3 c0 = model._m00_m10_m20;
+    const float3 c1 = model._m01_m11_m21;
+    const float3 c2 = model._m02_m12_m22;
+
+    const float3 cofactor = cross(c1, c2) * normal.x + cross(c2, c0) * normal.y + cross(c0, c1) * normal.z;
+    return dot(c0, cross(c1, c2)) < 0.0 ? -cofactor : cofactor;
+};
+
+MeshVertexOutput MeshVertex(MeshVertexInput input)
+{
+    const float4 world = mul(u_Draw.Model, float4(input.Position, 1.0));
+
+    MeshVertexOutput output;
+    output.Position      = mul(u_ViewProjection, world);
+    output.WorldPosition = world.xyz;
+    output.Normal        = TransformNormal(u_Draw.Model, input.Normal);
+    output.TexCoord      = input.TexCoord;
+    output.Tint          = u_Draw.Tint;
+    output.EntityId      = u_Draw.EntityId;
+    return output;
+}
+
+static const float PI = 3.14159265359;
+
+struct Surface
+{
+    float3 BaseColor;
+    float Metallic;
+    float Roughness;
+    float Occlusion;
+    float3 Emission;
+    float3 Normal;
+};
+
+Surface DefaultSurface(MeshVertexOutput input)
+{
+    Surface surface;
+    surface.BaseColor = input.Tint.rgb;
+    surface.Metallic  = 0.0;
+    surface.Roughness = 0.5;
+    surface.Occlusion = 1.0;
+    surface.Emission  = float3(0.0, 0.0, 0.0);
+    surface.Normal    = normalize(input.Normal);
+    return surface;
+}
+
+float3 EnvironmentBRDF(float3 f0, float roughness, float NoV)
+{
+    const float4 c0 = float4(-1.0, -0.0275, -0.572, 0.022);
+    const float4 c1 = float4(1.0, 0.0425, 1.04, -0.04);
+    const float4 r = roughness * c0 + c1;
+    const float a004 = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
+    const float2 ab = float2(-1.04, 1.04) * a004 + r.zw;
+    return f0 * ab.x + ab.y;
+}
+
+float3 EvaluateLight(float3 N, float3 V, float NoV, float alpha, 
+                     float3 diffuseColor, float3 f0, float3 L, float3 radiance)
+{
+    const float NoL = saturate(dot(N, L));
+    if (NoL <= 0.0)
+        return float3(0.0, 0.0, 0.0);
+
+    const float3 H = normalize(L + V);
+    const float NoH = saturate(dot(N, H));
+    const float VoH = saturate(dot(V, H));
+
+    const float a2 = alpha * alpha;
+    const float d = NoH * NoH * (a2 - 1.0) + 1.0;
+    const float distribution = a2 / (PI * d * d);
+
+    const float visibilityV = NoL * sqrt(NoV * NoV * (1.0 - a2) + a2);
+    const float visibilityL = NoV * sqrt(NoL * NoL * (1.0 - a2) + a2);
+    const float visibility = 0.5 / max(visibilityV + visibilityL, 1e-5);
+
+    const float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - VoH, 5.0);
+
+    const float3 specular = distribution * visibility * fresnel * PI;
+    return (diffuseColor + specular) * radiance * NoL;
+}
+
+float3 ShadeSurface(Surface surface, float3 worldPosition)
+{
+    const float3 N = normalize(surface.Normal);
+    const float3 V = normalize(u_CameraPosition.xyz - worldPosition);
+    const float NoV = max(dot(N, V), 1e-4);
+
+    const float roughness = clamp(surface.Roughness, 0.045, 1.0);
+    const float alpha = roughness * roughness;
+    const float metallic = saturate(surface.Metallic);
+    const float3 diffuseColor = surface.BaseColor * (1.0 - metallic);
+    const float3 f0 = lerp(float3(0.04, 0.04, 0.04), surface.BaseColor, metallic);
+
+    float3 color = u_AmbientColor.rgb * (diffuseColor + EnvironmentBRDF(f0, roughness, NoV)) * surface.Occlusion;
+
+    for (uint i = 0; i < u_Light3DCount.x; ++i)
+    {
+        const DirectionalLight3D light = u_DirectionalLights[i];
+        color += EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, -light.Direction.xyz, light.Color.rgb);
+    }
+
+    for (uint j = 0; j < u_Light3DCount.y; ++j)
+    {
+        const Light3D light = u_Lights3D[j];
+        const float3 offset = light.PositionRange.xyz - worldPosition;
+        const float range = light.PositionRange.w;
+        const float distanceSquared = dot(offset, offset);
+        if (distanceSquared >= range * range) continue;
+
+        const float3 L = offset * rsqrt(max(distanceSquared, 1e-8));
+
+        const float ratio = distanceSquared / (range * range);
+        const float window = saturate(1.0 - ratio * ratio);
+        const float attenuation = window * window / (distanceSquared + 1.0);
+
+        const float cone = smoothstep(light.DirectionOuter.w, light.ColorInner.w, dot(-L, light.DirectionOuter.xyz));
+
+        color += EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, L, light.ColorInner.rgb * attenuation * cone);
+    }
+
+    return color + surface.Emission;
+}
+
+#ifdef ENTITY_ID
+
+#define BYTEFORGE_MESH_FRAGMENT(shade)                    \
+    struct PSOutput                                       \
+    {                                                     \
+        float4 Color    : SV_Target0;                     \
+        uint   EntityId : SV_Target1;                     \
+    };                                                    \
+                                                          \
+    PSOutput PSMain(MeshVertexOutput input)               \
+    {                                                     \
+        PSOutput output;                                  \
+        output.Color = float4(shade(input), 1.0);         \
+        output.EntityId = input.EntityId;                 \
+        return output;                                    \
+    }
+
+#else
+
+#define BYTEFORGE_MESH_FRAGMENT(shade)                    \
+    float4 PSMain(MeshVertexOutput input) : SV_Target     \
+    {                                                     \
+        return float4(shade(input), 1.0);                 \
+    }
+
+#endif
+
+#define BYTEFORGE_SURFACE(surface)                                                  \
+    float3 BYTEFORGE_ShadeSurface_##surface(MeshVertexOutput input)                 \
+    {                                                                               \
+        return ShadeSurface(surface(input), input.WorldPosition);                   \
+    }                                                                               \
+    BYTEFORGE_MESH_FRAGMENT(BYTEFORGE_ShadeSurface_##surface)
+
+#endif

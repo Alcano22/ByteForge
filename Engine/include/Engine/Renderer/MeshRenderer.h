@@ -2,23 +2,31 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Core/NonCopyable.h"
+#include "Engine/Assets/MaterialAsset.h"
 #include "Engine/Renderer/Camera.h"
 #include "Engine/Renderer/ImageFormat.h"
+#include "Engine/Renderer/Light3D.h"
 #include "Engine/Renderer/Material.h"
 #include "Engine/Renderer/Mesh.h"
 #include "Engine/Renderer/MeshPrimitives.h"
 #include "Engine/Renderer/Pipeline.h"
 #include "Engine/Renderer/SceneLighting.h"
-#include "Engine/Renderer/Light3D.h"
+#include "Engine/Renderer/Shader.h"
+#include "Engine/Renderer/Texture2D.h"
 
 #include <glm/glm.hpp>
 #include <magic_enum/magic_enum.hpp>
 
 #include <array>
+#include <limits>
+#include <memory>
 #include <span>
+#include <unordered_map>
 
 namespace ByteForge
 {
+    class MaterialShaderCache;
+
     struct MeshRendererSpec
     {
         ImageFormat ColorFormat    = ImageFormat::Swapchain;
@@ -30,32 +38,45 @@ namespace ByteForge
     {
     public:
         explicit MeshRenderer(const MeshRendererSpec& spec = {});
+        ~MeshRenderer();
 
         void BeginScene(const Camera& camera, std::span<const Light3D> lights = {});
         void EndScene();
 
-        void DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const glm::vec4& color = glm::vec4(1.0f),
-                      u32 entityId = 0, f32 shininess = 32.0f, f32 specular = 0.5f);
+        void DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material = nullptr,
+                      const glm::vec4& tint = glm::vec4(1.0f), u32 entityId = 0);
 
         [[nodiscard]] const Ref<Mesh>& GetPrimitive(PrimitiveShape shape);
+
+    private:
+        [[nodiscard]] Ref<Pipeline> CreatePipeline(const Ref<Shader>& program, BlendMode blend) const;
+        [[nodiscard]] Ref<Material> GetMaterial(const Ref<MaterialAsset>& asset);
+        void EvictUnusedMaterials();
 
     private:
         struct DrawData
         {
             glm::mat4 Model;
-            glm::vec4 Color;
+            glm::vec4 Tint;
             u32 EntityId;
-            f32 Shininess;
-            f32 Specular;
-            f32 _Pad;
+            u32 _Pad[3];
         };
         static_assert(sizeof(DrawData) == 96);
 
+        struct MaterialEntry
+        {
+            std::weak_ptr<MaterialAsset> Asset;
+            std::weak_ptr<Shader> Program;
+            Ref<Material> Instance;
+        };
+
         MeshRendererSpec m_Spec;
-        Ref<Pipeline> m_Pipeline;
-        Ref<Material> m_Material;
+        Ref<Texture2D> m_WhiteTexture;
+        Scope<MaterialShaderCache> m_Shaders;
+        std::unordered_map<const MaterialAsset*, MaterialEntry> m_Materials;
         std::array<Ref<Mesh>, magic_enum::enum_count<PrimitiveShape>()> m_Primitives;
 
+        u64 m_Frame = std::numeric_limits<u64>::max();
         bool m_InScene = false;
         bool m_LinearizeColors = false;
         bool m_LightOverflowReported = false;

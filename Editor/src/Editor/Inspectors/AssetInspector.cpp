@@ -384,24 +384,27 @@ namespace ByteForge::EditorUI
                     ImGui::SetItemDefaultFocus();
             };
 
-            for (const BuiltInShader& shader : GetBuiltInShaders())
-                option(shader.Handle, std::string(shader.DisplayName), shader.Description);
+            const std::vector<AssetMetadata> projectShaders = AssetRegistry::GetAssetsOfType(AssetType::Shader);
 
-            bool separated = false;
-            for (const AssetMetadata& metadata : AssetRegistry::GetAssetsOfType(AssetType::Shader))
+            for (const ShaderDomain domain : { ShaderDomain::Sprite, ShaderDomain::Mesh })
             {
-                if (AssetManager::LoadShader(metadata.Handle)->GetDomain() != ShaderDomain::Sprite) continue;
+                ImGui::SeparatorText(std::string(magic_enum::enum_name(domain)).c_str());
 
-                if (!separated)
+                for (const BuiltInShader& shader : GetBuiltInShaders())
                 {
-                    ImGui::Separator();
-                    separated = true;
+                    if (shader.Domain == domain)
+                        option(shader.Handle, std::string(shader.DisplayName), shader.Description);
                 }
 
-                const std::string path = ToGenericUtf8(metadata.Path);
-                ImGui::PushID(path.c_str());
-                option(metadata.Handle, ToUtf8(metadata.Path.stem()), path);
-                ImGui::PopID();
+                for (const AssetMetadata& metadata : projectShaders)
+                {
+                    if (AssetManager::LoadShader(metadata.Handle)->GetDomain() != domain) continue;
+
+                    const std::string path = ToGenericUtf8(metadata.Path);
+                    ImGui::PushID(path.c_str());
+                    option(metadata.Handle, ToUtf8(metadata.Path.stem()), path);
+                    ImGui::PopID();
+                }
             }
 
             ImGui::EndCombo();
@@ -464,20 +467,20 @@ namespace ByteForge::EditorUI
             bool changed = DrawShaderPicker(data);
 
             const Ref<ShaderAsset> shader = data.Shader.IsSet() ? AssetManager::LoadShader(data.Shader) : nullptr;
-            const bool usable = shader && shader->GetProgram() && shader->GetDomain() == ShaderDomain::Sprite;
+            const bool usable = shader && shader->GetProgram() && shader->GetDomain() != ShaderDomain::None;
 
             if (const BuiltInShader* builtIn = FindBuiltInShader(data.Shader))
                 DisabledTextWrapped(builtIn->Description);
 
             if (!shader)
-                ErrorTextWrapped("No shader, sprites with this material are drawn magenta.");
+                ErrorTextWrapped("No shader, objects with this material are drawn magenta.");
+            else if (shader->GetState() == ShaderAssetState::Include)
+                ErrorTextWrapped("This is an include file, not a shader. Objects with this material are drawn magenta.");
             else if (!shader->GetProgram())
             {
-                ErrorTextWrapped("The shader cannot be used, sprites with this material are drawn magenta:");
+                ErrorTextWrapped("The shader cannot be used, objects with this material are drawn magenta:");
                 ImGui::TextWrapped("%s", shader->GetError().c_str());
-            } else if (shader->GetDomain() != ShaderDomain::Sprite)
-                ErrorTextWrapped("This is not a Sprite shader, sprites with this material are drawn magenta.");
-            else if (shader->GetState() == ShaderAssetState::Failed)
+            } else if (shader->GetState() == ShaderAssetState::Failed)
                 ErrorTextWrapped("The shader's last change does not compile, the previous version is used.");
 
             if (usable)

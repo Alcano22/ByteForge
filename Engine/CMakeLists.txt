@@ -156,6 +156,7 @@ add_library(Engine SHARED
         src/Renderer/Camera.cpp
         src/Renderer/Pipeline.cpp
         src/Renderer/Material.cpp
+        src/Renderer/MaterialShaderCache.cpp
         src/Renderer/RenderTarget.cpp
         src/Renderer/Texture2D.cpp
         src/Renderer/SubTexture2D.cpp

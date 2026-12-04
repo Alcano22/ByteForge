@@ -1,10 +1,14 @@
 #include "Engine/Renderer/MeshRenderer.h"
+#include "Engine/Assets/AssetManager.h"
+#include "Engine/Core/Log.h"
 #include "Engine/Renderer/MeshVertex.h"
 #include "Engine/Renderer/Renderer.h"
 #include "Renderer/BuiltInShaders.h"
 #include "Renderer/ColorSpace.h"
-#include "Engine/Core/Log.h"
+#include "Renderer/MaterialShaderCache.h"
 
+#include <array>
+#include <cstddef>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -16,34 +20,49 @@ namespace ByteForge
     {
         m_LinearizeColors = Renderer::StoresLinearColor(spec.ColorFormat);
 
-        const bool hasDepth = spec.DepthFormat != ImageFormat::None;
-        const bool writesEntityIds = spec.EntityIdFormat != ImageFormat::None;
+        constexpr std::array<std::byte, 4> white{ std::byte{ 255 }, std::byte{ 255 },
+                                                  std::byte{ 255 }, std::byte{ 255 } };
+        m_WhiteTexture = Texture2D::Create(1, 1, white, { .Filter = TextureFilter::Nearest, .GenerateMips = false });
 
-        std::vector<ColorAttachment> attachments{ ColorAttachment{ .Format = spec.ColorFormat } };
-        std::vector<std::string> defines;
-        if (writesEntityIds)
-        {
-            attachments.push_back({ .Format = spec.EntityIdFormat });
-            defines.emplace_back("ENTITY_ID");
-        }
+        m_Shaders = MakeScope<MaterialShaderCache>(
+            "MeshRenderer", ShaderDomain::Mesh, spec.EntityIdFormat != ImageFormat::None, m_LinearizeColors,
+            [this](const Ref<Shader>& program, const BlendMode blend) { return CreatePipeline(program, blend); },
+            GetBuiltInShaderPath("MeshError.hlsl"), m_WhiteTexture);
+    }
 
-        m_Pipeline = Pipeline::Create({
-            .Shader           = Shader::Load(GetBuiltInShaderPath("Mesh.hlsl"), std::move(defines)),
+    MeshRenderer::~MeshRenderer() = default;
+
+    Ref<Pipeline> MeshRenderer::CreatePipeline(const Ref<Shader>& program, const BlendMode blend) const
+    {
+        const bool hasDepth = m_Spec.DepthFormat != ImageFormat::None;
+
+        std::vector<ColorAttachment> attachments{ { .Format = m_Spec.ColorFormat, .Blend = blend } };
+        if (m_Spec.EntityIdFormat != ImageFormat::None)
+            attachments.push_back({ .Format = m_Spec.EntityIdFormat });
+
+        return Pipeline::Create({
+            .Shader           = program,
             .VertexLayout     = MeshVertex::GetLayout(),
             .Cull             = CullMode::Back,
             .Front            = FrontFace::CounterClockwise,
             .ColorAttachments = std::move(attachments),
-            .DepthFormat      = spec.DepthFormat,
+            .DepthFormat      = m_Spec.DepthFormat,
             .DepthTest        = hasDepth,
             .DepthWrite       = hasDepth
         });
-        m_Material = Material::Create(m_Pipeline);
     }
 
     void MeshRenderer::BeginScene(const Camera& camera, const std::span<const Light3D> lights)
     {
         if (m_InScene)
             throw LogicError("MeshRenderer::BeginScene: the previous scene has not been ended with EndScene");
+
+        const u64 frame = Renderer::GetFrameNumber();
+        if (frame != m_Frame)
+        {
+            m_Frame = frame;
+            EvictUnusedMaterials();
+        }
 
         const PreparedLights3D prepared = PrepareLights3D(lights, camera.GetPosition(), m_LinearizeColors);
         if ((prepared.Dropped > 0 || prepared.DroppedDirectional > 0) && !m_LightOverflowReported)
@@ -69,8 +88,8 @@ namespace ByteForge
         m_InScene = false;
     }
 
-    void MeshRenderer::DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const glm::vec4& color,
-                                const u32 entityId, const f32 shininess, const f32 specular)
+    void MeshRenderer::DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material,
+                                const glm::vec4& tint, const u32 entityId)
     {
         if (!m_InScene)
             throw LogicError("MeshRenderer: meshes can only be drawn between BeginScene and EndScene");
@@ -78,16 +97,50 @@ namespace ByteForge
         if (!mesh)
             throw LogicError("MeshRenderer::DrawMesh: the mesh must not be null");
 
+        const Ref<MaterialAsset>& resolved = material ? material : AssetManager::GetDefaultMaterial(ShaderDomain::Mesh);
+
         const DrawData data{
-            .Model     = transform,
-            .Color     = m_LinearizeColors ? SrgbToLinear(color) : color,
-            .EntityId  = entityId,
-            .Shininess = shininess,
-            .Specular  = specular,
-            ._Pad      = 0.0f
+            .Model    = transform,
+            .Tint     = m_LinearizeColors ? SrgbToLinear(tint) : tint,
+            .EntityId = entityId,
+            ._Pad     = {}
         };
 
-        Renderer::Submit(m_Material, mesh, data);
+        Renderer::Submit(GetMaterial(resolved), mesh, data);
+    }
+
+    Ref<Material> MeshRenderer::GetMaterial(const Ref<MaterialAsset>& asset)
+    {
+        const MaterialShaderCache::Resolved shader = m_Shaders->Resolve(*asset);
+
+        Ref<Material> material;
+        if (const auto it = m_Materials.find(asset.get()); it != m_Materials.end() &&
+            it->second.Asset.lock() == asset && it->second.Program.lock() == shader.Program)
+        {
+            material = it->second.Instance;
+        } else
+        {
+            material = Material::Create(shader.Pipeline);
+            m_Materials.insert_or_assign(asset.get(), MaterialEntry{
+                .Asset    = asset,
+                .Program  = shader.Program,
+                .Instance = material
+            });
+        }
+
+        if (!shader.IsError)
+            m_Shaders->ApplyParameters(*material, *asset, *shader.Program);
+
+        return material;
+    }
+
+    void MeshRenderer::EvictUnusedMaterials()
+    {
+        std::erase_if(m_Materials, [](const auto& entry)
+        {
+            return entry.second.Asset.expired() || entry.second.Program.expired();
+        });
+        m_Shaders->Evict();
     }
 
     const Ref<Mesh>& MeshRenderer::GetPrimitive(const PrimitiveShape shape)

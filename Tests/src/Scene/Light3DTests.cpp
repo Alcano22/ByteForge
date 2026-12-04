@@ -57,19 +57,19 @@ TEST_CASE("Broken 3D light values are repaired when read", "[scene][light3d][ser
     CHECK(light.InnerAngle == light.OuterAngle);
 }
 
-TEST_CASE("Mesh highlight settings survive the round trip through JSON", "[scene][mesh][serializer]")
+TEST_CASE("The mesh material and tint survive the round trip through JSON", "[scene][mesh][serializer]")
 {
     Scene scene;
-    const Entity entity = scene.CreateEntity("Shiny");
+    const Entity entity = scene.CreateEntity("Crate");
 
     auto& meshRenderer = entity.AddComponent<MeshRendererComponent>();
-    meshRenderer.Shininess = 128.0f;
-    meshRenderer.Specular = 0.0f;
+    meshRenderer.Material = UUID(77);
+    meshRenderer.Color = glm::vec4(0.5f, 0.25f, 1.0f, 1.0f);
 
     Scene loaded;
     SceneSerializer::Deserialize(loaded, SceneSerializer::Serialize(scene));
 
     const auto& read = loaded.FindEntityByUUID(entity.GetUUID()).GetComponent<MeshRendererComponent>();
-    CHECK(read.Shininess == 128.0f);
-    CHECK(read.Specular == 0.0f);
+    CHECK(read.Material == UUID(77));
+    CHECK(read.Color == glm::vec4(0.5f, 0.25f, 1.0f, 1.0f));
 }

@@ -28,6 +28,8 @@
 
 namespace ByteForge
 {
+    class MaterialShaderCache;
+
     struct Renderer2DSpec
     {
         ImageFormat ColorFormat = ImageFormat::Swapchain;
@@ -49,6 +51,7 @@ namespace ByteForge
     {
     public:
         explicit Renderer2D(const Renderer2DSpec& spec = {});
+        ~Renderer2D();
 
         void BeginScene(const Camera& camera, std::span<const Light2D> lights = {});
         void EndScene();
@@ -100,21 +103,10 @@ namespace ByteForge
         void CreateBuffers(u32 capacity);
         [[nodiscard]] bool Grow();
 
-        struct DrawShader
-        {
-            Ref<Shader> Program;
-            Ref<Pipeline> Pipeline;
-            bool IsError = false;
-        };
-
-        [[nodiscard]] DrawShader ResolveShader(const MaterialAsset& asset);
         [[nodiscard]] Ref<Pipeline> CreatePipeline(const Ref<Shader>& program, BlendMode blend) const;
-        void ReportShaderProblem(const MaterialAsset& asset, std::string_view problem);
 
         [[nodiscard]] Ref<Material> GetMaterial(const Ref<MaterialAsset>& asset, const Ref<Texture2D>& texture);
         void EvictUnusedMaterials();
-
-        void ApplyParameters(Material& material, const MaterialAsset& asset, const Shader& program) const;
 
     private:
         struct Vertex
@@ -152,23 +144,13 @@ namespace ByteForge
             Ref<Material> Instance;
         };
 
-        struct PipelineEntry
-        {
-            std::weak_ptr<Shader> Program;
-            Ref<Pipeline> Pipeline;
-        };
-
         Renderer2DSpec m_Spec;
 
         Ref<VertexBuffer> m_VertexBuffer;
         Ref<Mesh> m_Mesh;
         Ref<Texture2D> m_WhiteTexture;
         std::unordered_map<MaterialKey, MaterialEntry, MaterialKeyHash> m_Materials;
-
-        std::unordered_map<const Shader*, PipelineEntry> m_Pipelines;
-        Ref<Shader> m_ErrorShader;
-        Ref<Pipeline> m_ErrorPipeline;
-        std::unordered_map<UUID, u64> m_ReportedShaders;
+        Scope<MaterialShaderCache> m_Shaders;
 
         std::vector<Vertex> m_Vertices;
 
