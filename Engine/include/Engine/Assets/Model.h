@@ -2,6 +2,7 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Scene/UUID.h"
+#include "Engine/Assets/MaterialAsset.h"
 #include "Engine/Renderer/MeshVertex.h"
 #include "Engine/Renderer/Submesh.h"
 
@@ -10,6 +11,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -23,6 +25,8 @@ namespace ByteForge
     struct ModelAssetSettings
     {
         f32 ImportScale = 1.0f;
+        std::map<u32, UUID> RemappedMaterials;
+        bool TexturesConfigured = false;
     };
 
     struct ModelMeshData
@@ -31,6 +35,29 @@ namespace ByteForge
         std::vector<MeshVertex> Vertices;
         std::vector<u32> Indices;
         std::vector<Submesh> Submeshes;
+        std::vector<std::optional<usize>> SubmeshMaterials;
+    };
+
+    struct ModelImageData
+    {
+        std::string Name;
+        std::string Uri;
+    };
+
+    struct ModelTextureSlot
+    {
+        std::string Parameter;
+        usize Image = 0;
+
+        bool operator==(const ModelTextureSlot&) const = default;
+    };
+
+    struct ModelMaterialData
+    {
+        std::string Name;
+        MaterialData Data;
+        std::vector<ModelTextureSlot> Textures;
+        std::vector<std::string> Warnings;
     };
 
     struct ModelNode
@@ -49,6 +76,15 @@ namespace ByteForge
     {
         std::vector<ModelMeshData> Meshes;
         std::vector<ModelNode> Nodes;
+        std::vector<ModelMaterialData> Materials;
+        std::vector<ModelImageData> Images;
+    };
+
+    struct ModelInfo
+    {
+        std::vector<std::string> MeshNames;
+        std::vector<ModelMaterialData> Materials;
+        std::vector<ModelImageData> Images;
     };
 
     using ModelFileReader = std::function<Result<std::vector<std::byte>>(const fs::path& relativePath)>;
@@ -57,9 +93,10 @@ namespace ByteForge
                                                              const ModelFileReader& readFile,
                                                              f32 importScale = 1.0f);
 
-    [[nodiscard]] BYTEFORGE_API Result<std::vector<std::string>> ReadModelMeshNames(std::span<const std::byte> file);
+    [[nodiscard]] BYTEFORGE_API Result<ModelInfo> ReadModelInfo(std::span<const std::byte> file);
 
     [[nodiscard]] BYTEFORGE_API UUID GetModelMeshId(UUID model, usize meshIndex);
+    [[nodiscard]] BYTEFORGE_API UUID GetModelMaterialId(UUID model, usize materialIndex);
 
     BYTEFORGE_API Entity CreateModelEntities(Scene& scene, UUID model, const ModelData& data, const std::string& name);
 }

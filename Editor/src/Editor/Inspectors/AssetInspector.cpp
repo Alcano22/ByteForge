@@ -820,6 +820,16 @@ namespace ByteForge::EditorUI
                 AssetManager::SaveAnimatorController(metadata.Handle);
         }
 
+        void DrawEmbeddedMaterialInspector(const AssetMetadata& metadata, EditorContext& context)
+        {
+            DisabledTextWrapped("This material is part of a model. Use Extract Materials in the "
+                                "model's inspector to get an editable copy.");
+
+            ImGui::BeginDisabled();
+            DrawMaterialInspector(metadata, context);
+            ImGui::EndDisabled();
+        }
+
         void DrawModelInspector(const AssetMetadata& metadata, EditorContext& context)
         {
             static UUID s_Handle{ 0 };
@@ -882,6 +892,71 @@ namespace ByteForge::EditorUI
             }
 
             ImGui::TextDisabled("%zu nodes, drag the model into the Scene or the Hierarchy", model->Nodes.size());
+
+            ImGui::SeparatorText("Materials");
+
+            if (model->Materials.empty())
+            {
+                ImGui::TextDisabled("No materials, every part uses the default material");
+                return;
+            }
+
+            const auto* stored = metadata.GetSettings<ModelAssetSettings>();
+            ModelAssetSettings settings = stored != nullptr ? *stored : ModelAssetSettings{};
+            bool remapped = false;
+
+            for (usize i = 0; i < model->Materials.size(); ++i)
+            {
+                const ModelMaterialData& material = model->Materials[i];
+                const auto index = static_cast<u32>(i);
+
+                ImGui::PushID(static_cast<int>(i));
+
+                UUID target{ 0 };
+                if (const auto it = settings.RemappedMaterials.find(index); it != settings.RemappedMaterials.end())
+                    target = it->second;
+
+                if (EditorUI::AssetReferenceField(material.Name.c_str(), AssetType::Material, target,
+                                                  context.SelectionContext, "Embedded"))
+                {
+                    if (target.IsSet())
+                        settings.RemappedMaterials[index] = target;
+                    else
+                        settings.RemappedMaterials.erase(index);
+                    remapped = true;
+                }
+                ImGui::SetItemTooltip("Parts with this material are drawn with the one set here; "
+                                      "empty uses the material from the file");
+
+                for (const std::string& warning : material.Warnings)
+                    DisabledTextWrapped(std::format("! {}", warning));
+
+                ImGui::PopID();
+            }
+
+            if (ImGui::Button("Extract Materials"))
+            {
+                if (const Result<usize> extracted = AssetManager::ExtractModelMaterials(metadata.Handle))
+                    APP_INFO("Extracted {} material(s) of '{}'", *extracted, ToGenericUtf8(metadata.Path));
+                else
+                    APP_ERROR("Cannot extract the materials of '{}': {}", ToGenericUtf8(metadata.Path),
+                              extracted.error());
+            }
+            else if (remapped)
+                AssetRegistry::SetSettings(metadata.Handle, settings);
+            ImGui::SetItemTooltip("Writes every embedded material as an editable .bfmat into a folder next to "
+                                  "the model and uses those from now on");
+
+            if (!settings.RemappedMaterials.empty())
+            {
+                ImGui::SameLine();
+                if (ImGui::Button("Use Embedded"))
+                {
+                    settings.RemappedMaterials.clear();
+                    AssetRegistry::SetSettings(metadata.Handle, settings);
+                }
+                ImGui::SetItemTooltip("The model uses its own materials again; extracted files are kept");
+            }
         }
     }
 
@@ -923,7 +998,12 @@ namespace ByteForge::EditorUI
                 break;
             case AssetType::Font:         DrawFontInspector(metadata);                  break;
             case AssetType::InputActions: DrawInputActionsInspector(metadata, context); break;
-            case AssetType::Material:     DrawMaterialInspector(metadata, context);     break;
+            case AssetType::Material:
+                if (metadata.IsSubAsset())
+                    DrawEmbeddedMaterialInspector(metadata, context);
+                else
+                    DrawMaterialInspector(metadata, context);
+                break;
             case AssetType::Sprite:       DrawSpriteInspector(metadata, context);       break;
             case AssetType::Tileset:      DrawTilesetInspector(metadata, context);      break;
             case AssetType::Model:        DrawModelInspector(metadata, context);        break;

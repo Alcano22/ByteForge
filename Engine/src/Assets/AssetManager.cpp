@@ -51,6 +51,8 @@ namespace ByteForge
         std::unordered_map<UUID, Ref<FontAsset>> s_Fonts;
         std::unordered_map<UUID, Ref<const ModelData>> s_Models;
         std::unordered_map<UUID, Ref<Mesh>> s_Meshes;
+        std::unordered_map<UUID, std::vector<UUID>> s_MeshMaterials;
+        u64 s_MeshMaterialsRevision = 0;
         std::unordered_map<UUID, std::future<Result<FontAtlasData>>> s_PendingFonts;
         fs::path s_FontCacheDirectory;
         Ref<Texture2D> s_Fallback;
@@ -211,6 +213,142 @@ namespace ByteForge
             {
                 return AssetRegistry::ReadFile((directory / relative).lexically_normal());
             }, settings != nullptr ? settings->ImportScale : 1.0f);
+        }
+
+        UUID FindModelTexture(const AssetMetadata& model, const ModelImageData& image)
+        {
+            if (image.Uri.empty())
+                return UUID{ 0 };
+            return AssetRegistry::GetHandle((model.Path.parent_path() / PathFromUtf8(image.Uri)).lexically_normal());
+        }
+
+        MaterialData BuildModelMaterial(const AssetMetadata& model, const ModelData& data,
+                                        const usize index, const bool report)
+        {
+            const ModelMaterialData& material = data.Materials[index];
+            MaterialData result = material.Data;
+
+            if (report)
+            {
+                for (const std::string& warning : material.Warnings)
+                    CORE_WARN("Model '{}', material '{}': {}", ToGenericUtf8(model.Path), material.Name, warning);
+            }
+
+            for (const ModelTextureSlot& slot : material.Textures)
+            {
+                const ModelImageData& image = data.Images[slot.Image];
+                if (const UUID texture = FindModelTexture(model, image); texture.IsSet())
+                {
+                    result.Parameters[slot.Parameter] = MaterialTexture{ .Handle = texture };
+                    continue;
+                }
+
+                if (!report) continue;
+                if (image.Uri.empty())
+                {
+                    CORE_WARN("Model '{}', material '{}': image '{}' is embedded in the model, "
+                              "embedded images are not supported yet",
+                              ToGenericUtf8(model.Path), material.Name, image.Name);
+                } else
+                {
+                    CORE_WARN("Model '{}', material '{}': image '{}' is not in the project",
+                              ToGenericUtf8(model.Path), material.Name, image.Uri);
+                }
+            }
+
+            return result;
+        }
+
+        MaterialData ReadModelMaterial(const AssetMetadata& metadata)
+        {
+            AssetMetadata owner;
+            if (AssetRegistry::TryGetMetadata(metadata.Parent, owner))
+            {
+                const Ref<const ModelData> model = AssetManager::LoadModel(metadata.Parent);
+                for (usize i = 0; i < model->Materials.size(); ++i)
+                {
+                    if (GetModelMaterialId(metadata.Parent, i) == metadata.Handle)
+                        return BuildModelMaterial(owner, *model, i, true);
+                }
+            }
+
+            CORE_ERROR("AssetManager: material '{}' is no longer part of its model", metadata.GetDisplayName());
+            return MaterialData{ .Shader = MeshStandardShaderId };
+        }
+
+        void ConfigureModelTextures(const AssetMetadata& metadata, const ModelData& model)
+        {
+            const auto* stored = metadata.GetSettings<ModelAssetSettings>();
+            if (AssetRegistry::IsPacked() || stored == nullptr || stored->TexturesConfigured) return;
+
+            bool complete = true;
+            for (const ModelMaterialData& material : model.Materials)
+            {
+                for (const ModelTextureSlot& slot : material.Textures)
+                {
+                    const bool normal = slot.Parameter == "u_NormalMap";
+                    const bool linear = slot.Parameter == "u_MetallicRoughnessMap" || slot.Parameter == "u_OcclusionMap";
+                    if (!normal && !linear) continue;
+
+                    const ModelImageData& image = model.Images[slot.Image];
+                    if (image.Uri.empty()) continue;
+
+                    const UUID texture = FindModelTexture(metadata, image);
+                    AssetMetadata textureMetadata;
+                    if (!texture.IsSet() || !AssetRegistry::TryGetMetadata(texture, textureMetadata))
+                    {
+                        complete = false;
+                        continue;
+                    }
+
+                    const auto* current = textureMetadata.GetSettings<TextureAssetSettings>();
+                    if (current == nullptr) continue;
+
+                    TextureAssetSettings settings = *current;
+                    if (normal && settings.Type != TextureType::NormalMap)
+                        settings.Type = TextureType::NormalMap;
+                    else if (linear && settings.Type == TextureType::Default &&
+                             settings.Sampling.Format != ImageFormat::RGBA8_UNORM)
+                        settings.Sampling.Format = ImageFormat::RGBA8_UNORM;
+                    else
+                        continue;
+
+                    AssetRegistry::SetSettings(texture, std::move(settings));
+                    AssetManager::Reload(texture);
+                    CORE_INFO("Model '{}': '{}' is used as {}, its texture settings were set up for that",
+                              ToGenericUtf8(metadata.Path), image.Uri, normal ? "a normal map" : "a linear data map");
+                }
+            }
+
+            if (!complete) return;
+
+            ModelAssetSettings settings = *stored;
+            settings.TexturesConfigured = true;
+            AssetRegistry::SetSettings(metadata.Handle, std::move(settings));
+        }
+
+        std::string MakeFileStem(const std::string_view name)
+        {
+            std::string stem;
+            for (const char c : name)
+            {
+                const bool forbidden = std::iscntrl(static_cast<u8>(c)) != 0 ||
+                                       std::string_view(R"(<>:"/\|?*)").find(c) != std::string_view::npos;
+                stem.push_back(forbidden ? '_' : c);
+            }
+
+            while (!stem.empty() && (stem.back() == ' ' || stem.back() == '.'))
+                stem.pop_back();
+            return stem.empty() ? "Material" : stem;
+        }
+
+        fs::path MakeUniqueAssetPath(const fs::path& folder, const std::string& stem, const std::string_view extension)
+        {
+            std::error_code error;
+            fs::path path = folder / PathFromUtf8(stem + std::string(extension));
+            for (usize i = 1; fs::exists(AssetRegistry::GetAssetRoot() / path, error); ++i)
+                path = folder / PathFromUtf8(std::format("{} {}{}", stem, i, extension));
+            return path;
         }
     }
 
@@ -409,8 +547,10 @@ namespace ByteForge
         if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Model)
             CORE_WARN("AssetManager: model {} is missing", static_cast<u64>(handle));
         else if (Result<ModelData> parsed = ReadModel(metadata))
+        {
             data = std::move(*parsed);
-        else
+            ConfigureModelTextures(metadata, data);
+        } else
             CORE_ERROR("AssetManager: cannot load '{}': {}", ToGenericUtf8(metadata.Path), parsed.error());
 
         auto model = MakeRef<const ModelData>(std::move(data));
@@ -445,6 +585,118 @@ namespace ByteForge
 
         s_Meshes.emplace(handle, mesh);
         return mesh;
+    }
+
+    std::span<const UUID> AssetManager::GetMeshMaterials(const UUID mesh)
+    {
+        if (s_MeshMaterialsRevision != AssetRegistry::GetRevision())
+        {
+            s_MeshMaterials.clear();
+            s_MeshMaterialsRevision = AssetRegistry::GetRevision();
+        }
+
+        if (const auto it = s_MeshMaterials.find(mesh); it != s_MeshMaterials.end())
+            return it->second;
+
+        std::vector<UUID> materials;
+
+        AssetMetadata metadata;
+        AssetMetadata owner;
+        if (AssetRegistry::TryGetMetadata(mesh, metadata) && metadata.Type == AssetType::Mesh && metadata.IsSubAsset() &&
+            AssetRegistry::TryGetMetadata(metadata.Parent, owner))
+        {
+            const auto* settings = owner.GetSettings<ModelAssetSettings>();
+            const Ref<const ModelData> model = LoadModel(metadata.Parent);
+
+            for (usize i = 0; i < model->Meshes.size(); ++i)
+            {
+                if (GetModelMeshId(metadata.Parent, i) != mesh) continue;
+
+                for (const std::optional<usize>& index : model->Meshes[i].SubmeshMaterials)
+                {
+                    UUID material{ 0 };
+                    if (index)
+                    {
+                        material = GetModelMaterialId(metadata.Parent, *index);
+
+                        AssetMetadata target;
+                        if (settings != nullptr)
+                        {
+                            if (const auto remap = settings->RemappedMaterials.find(static_cast<u32>(*index));
+                                remap != settings->RemappedMaterials.end() &&
+                                AssetRegistry::TryGetMetadata(remap->second, target) && target.Type == AssetType::Material)
+                                material = remap->second;
+                        }
+                    }
+                    materials.push_back(material);
+                }
+                break;
+            }
+        }
+
+        return s_MeshMaterials.insert_or_assign(mesh, std::move(materials)).first->second;
+    }
+
+    Result<usize> AssetManager::ExtractModelMaterials(const UUID handle)
+    {
+        if (AssetRegistry::IsPacked())
+            return Unexpected("materials can only be extracted in the editor");
+
+        AssetMetadata metadata;
+        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Model)
+            return Unexpected("{} is not a model", static_cast<u64>(handle));
+
+        const Ref<const ModelData> model = LoadModel(handle);
+        if (model->Materials.empty())
+            return Unexpected("'{}' has no materials", ToGenericUtf8(metadata.Path));
+
+        const auto* stored = metadata.GetSettings<ModelAssetSettings>();
+        ModelAssetSettings settings = stored != nullptr ? *stored : ModelAssetSettings{};
+
+        const fs::path folder = metadata.Path.parent_path() / PathFromUtf8(ToUtf8(metadata.Path.stem()) + " Materials");
+        std::error_code error;
+        fs::create_directories(AssetRegistry::GetAssetRoot() / folder, error);
+        if (error)
+            return Unexpected("cannot create '{}': {}", ToGenericUtf8(folder), error.message());
+
+        usize extracted = 0;
+        std::string failure;
+        for (usize i = 0; i < model->Materials.size(); ++i)
+        {
+            const auto index = static_cast<u32>(i);
+
+            AssetMetadata existing;
+            if (const auto it = settings.RemappedMaterials.find(index);
+                it != settings.RemappedMaterials.end() && AssetRegistry::TryGetMetadata(it->second, existing))
+                continue;
+
+            const fs::path path = MakeUniqueAssetPath(folder, MakeFileStem(model->Materials[i].Name), MaterialExtension);
+            const MaterialData data = BuildModelMaterial(metadata, *model, i, false);
+
+            if (const auto written = WriteJsonFile(AssetRegistry::GetAssetRoot() / path, SerializeMaterial(data)); !written)
+            {
+                failure = std::format("cannot write '{}': {}", ToGenericUtf8(path), written.error());
+                break;
+            }
+
+            const UUID material = AssetRegistry::Import(path);
+            if (!material.IsSet())
+            {
+                failure = std::format("cannot import '{}'", ToGenericUtf8(path));
+                break;
+            }
+
+            settings.RemappedMaterials[index] = material;
+            ++extracted;
+        }
+
+        if (extracted > 0)
+            AssetRegistry::SetSettings(handle, std::move(settings));
+        s_MeshMaterials.clear();
+
+        if (!failure.empty())
+            return Unexpected(std::move(failure));
+        return extracted;
     }
 
     Ref<PhysicsMaterialAsset> AssetManager::LoadPhysicsMaterial(const UUID handle)
@@ -709,6 +961,8 @@ namespace ByteForge
         AssetMetadata metadata;
         if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Material)
             CORE_ERROR("AssetManager: {} is not a known material", static_cast<u64>(handle));
+        else if (metadata.IsSubAsset())
+            data = ReadModelMaterial(metadata);
         else if (auto parsed = ReadMaterial(handle))
             data = std::move(*parsed);
         else
@@ -928,8 +1182,19 @@ namespace ByteForge
         if (metadata.Type == AssetType::Model)
         {
             s_Models.erase(handle);
-            for (const UUID mesh : AssetRegistry::GetSubAssets(handle))
-                s_Meshes.erase(mesh);
+            s_MeshMaterials.clear();
+            for (const UUID child : AssetRegistry::GetSubAssets(handle))
+            {
+                s_Meshes.erase(child);
+
+                AssetMetadata childMetadata;
+                if (const auto it = s_Materials.find(child);
+                    it != s_Materials.end() && AssetRegistry::TryGetMetadata(child, childMetadata))
+                {
+                    it->second->SetData(ReadModelMaterial(childMetadata));
+                    ResolveMaterial(*it->second);
+                }
+            }
             return;
         }
 
@@ -1087,6 +1352,7 @@ namespace ByteForge
         s_PendingFonts.clear();
         s_Fonts.clear();
         s_Meshes.clear();
+        s_MeshMaterials.clear();
         s_Models.clear();
         s_Fallback.reset();
         Prefab::Clear();

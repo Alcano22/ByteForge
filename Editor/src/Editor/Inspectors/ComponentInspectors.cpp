@@ -4,6 +4,7 @@
 #include "Editor/Panels/TilePalettePanel.h"
 
 #include <Engine/Assets/AssetManager.h>
+#include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Scene/ComponentRegistry.h>
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/TilemapCollision.h>
@@ -168,11 +169,16 @@ namespace ByteForge
         }
 
         void DrawMaterialSlot(const char* label, MeshRendererComponent& meshRenderer,
-                              const usize slot, EditorContext& context)
+                              const usize slot, const UUID fallback, EditorContext& context)
         {
+            std::string noneText = "Default (Mesh Standard)";
+            AssetMetadata fallbackMetadata;
+            if (fallback.IsSet() && AssetRegistry::TryGetMetadata(fallback, fallbackMetadata))
+                noneText = std::format("From Model ({})", fallbackMetadata.GetDisplayName());
+
             UUID material = meshRenderer.GetMaterial(slot);
             if (EditorUI::AssetReferenceField(label, AssetType::Material, material, context.SelectionContext,
-                                              "Default (Mesh Standard)"))
+                                              noneText.c_str()))
                 meshRenderer.SetMaterial(slot, material);
 
             if (!material.IsSet()) return;
@@ -184,21 +190,27 @@ namespace ByteForge
 
         void DrawMeshRenderer(MeshRendererComponent& meshRenderer, Entity, EditorContext& context)
         {
-            EditorUI::AssetReferenceField("Mesh", AssetType::Mesh, meshRenderer.Mesh,
-                                          context.SelectionContext, "Built-in Shape");
+            EditorUI::AssetReferenceField("Mesh", AssetType::Mesh, meshRenderer.Mesh, context.SelectionContext,
+                                          "Built-in Shape");
 
             if (!meshRenderer.Mesh.IsSet())
                 EditorUI::EnumCombo<PrimitiveShape>("Shape", meshRenderer.Shape, magic_enum::enum_values<PrimitiveShape>());
 
             usize slots = 1;
+            std::vector<UUID> fallbacks;
             if (meshRenderer.Mesh.IsSet())
             {
                 if (const Ref<Mesh> mesh = AssetManager::LoadMesh(meshRenderer.Mesh))
                     slots = mesh->GetSubmeshes().size();
+
+                const std::span<const UUID> assigned = AssetManager::GetMeshMaterials(meshRenderer.Mesh);
+                fallbacks.assign(assigned.begin(), assigned.end());
             }
 
+            const auto fallbackOf = [&](const usize slot) { return slot < fallbacks.size() ? fallbacks[slot] : UUID{ 0 }; };
+
             if (slots == 1 && meshRenderer.Materials.size() <= 1)
-                DrawMaterialSlot("Material", meshRenderer, 0, context);
+                DrawMaterialSlot("Material", meshRenderer, 0, fallbackOf(0), context);
             else if (ImGui::TreeNodeEx("Materials", ImGuiTreeNodeFlags_DefaultOpen, "Materials (%zu)", slots))
             {
                 const usize shown = std::max(slots, meshRenderer.Materials.size());
@@ -206,7 +218,7 @@ namespace ByteForge
                 {
                     ImGui::PushID(static_cast<int>(slot));
                     const std::string label = std::format("Element {}", slot);
-                    DrawMaterialSlot(label.c_str(), meshRenderer, slot, context);
+                    DrawMaterialSlot(label.c_str(), meshRenderer, slot, fallbackOf(slot), context);
                     if (slot >= slots)
                         ImGui::TextDisabled("Unused, the mesh has only %zu part(s)", slots);
                     ImGui::PopID();

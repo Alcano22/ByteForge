@@ -567,9 +567,16 @@ namespace ByteForge
             const glm::mat4 model = GetCachedWorldTransform(handle, worlds).GetMatrix();
             const u32 pickingId = ToPickingId(handle);
 
+            const std::span<const UUID> modelMaterials = meshRenderer.Mesh.IsSet()
+                                                       ? AssetManager::GetMeshMaterials(meshRenderer.Mesh)
+                                                       : std::span<const UUID>{};
+
             for (usize slot = 0; slot < mesh->GetSubmeshes().size(); ++slot)
             {
-                const UUID handleOfMaterial = meshRenderer.GetMaterial(slot);
+                UUID handleOfMaterial = meshRenderer.GetMaterial(slot);
+                if (!handleOfMaterial.IsSet() && slot < modelMaterials.size())
+                    handleOfMaterial = modelMaterials[slot];
+
                 const Ref<MaterialAsset> material = handleOfMaterial.IsSet()
                                                   ? AssetManager::LoadMaterial(handleOfMaterial) : nullptr;
 

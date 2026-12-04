@@ -160,8 +160,17 @@ namespace ByteForge
             } else if constexpr (std::is_same_v<T, AudioClipSettings>)
                 return nlohmann::json{ { "stream", value.Stream } };
             else if constexpr (std::is_same_v<T, ModelAssetSettings>)
-                return nlohmann::json{ { "importScale", value.ImportScale } };
-            else
+            {
+                nlohmann::json remapped = nlohmann::json::array();
+                for (const auto& [material, target] : value.RemappedMaterials)
+                    remapped.push_back(nlohmann::json{ { "material", material }, { "target", static_cast<u64>(target) } });
+
+                return nlohmann::json{
+                    { "importScale",        value.ImportScale        },
+                    { "remappedMaterials",  std::move(remapped)      },
+                    { "texturesConfigured", value.TexturesConfigured }
+                };
+            } else
                 return nlohmann::json::object();
         }, settings);
     }
@@ -229,6 +238,26 @@ namespace ByteForge
                     CORE_WARN("AssetSettings: the import scale must be positive, using 1");
                     settings.ImportScale = 1.0f;
                 }
+
+                if (const auto remapped = data.find("remappedMaterials"); remapped != data.end() && remapped->is_array())
+                {
+                    for (const nlohmann::json& entry : *remapped)
+                    {
+                        if (!entry.is_object()) continue;
+
+                        const auto material = entry.find("material");
+                        const auto target = entry.find("target");
+                        if (material == entry.end() || !material->is_number_unsigned() ||
+                            target == entry.end() || !target->is_number_unsigned() || target->get<u64>() == 0)
+                            continue;
+
+                        settings.RemappedMaterials[material->get<u32>()] = UUID(target->get<u64>());
+                    }
+                }
+
+                if (const auto configured = data.find("texturesConfigured");
+                    configured != data.end() && configured->is_boolean())
+                    settings.TexturesConfigured = configured->get<bool>();
 
                 return settings;
             }

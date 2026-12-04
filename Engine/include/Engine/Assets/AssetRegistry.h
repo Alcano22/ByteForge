@@ -106,7 +106,7 @@ namespace ByteForge
         static void RegisterSubAssets(const AssetMetadata& owner);
         static void UnregisterSubAssets(UUID owner);
 
-        static void RegisterModelMeshes(const AssetMetadata& owner);
+        static void RegisterModelSubAssets(const AssetMetadata& owner);
 
     private:
         static fs::path s_AssetRoot;

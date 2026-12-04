@@ -6,6 +6,7 @@
 #include "Engine/Core/Platform.h"
 
 #include <nlohmann/json.hpp>
+#include <magic_enum/magic_enum.hpp>
 
 #include <algorithm>
 #include <format>
@@ -606,7 +607,7 @@ namespace ByteForge
     {
         if (owner.Type == AssetType::Model)
         {
-            RegisterModelMeshes(owner);
+            RegisterModelSubAssets(owner);
             return;
         }
 
@@ -654,7 +655,7 @@ namespace ByteForge
         s_SubAssets.erase(it);
     }
 
-    void AssetRegistry::RegisterModelMeshes(const AssetMetadata& owner)
+    void AssetRegistry::RegisterModelSubAssets(const AssetMetadata& owner)
     {
         const Result<std::vector<std::byte>> file = ReadFile(owner.Path);
         if (!file)
@@ -663,32 +664,38 @@ namespace ByteForge
             return;
         }
 
-        const Result<std::vector<std::string>> names = ReadModelMeshNames(*file);
-        if (!names)
+        const Result<ModelInfo> info = ReadModelInfo(*file);
+        if (!info)
         {
-            CORE_WARN("AssetRegistry: '{}' is not a valid glTF file: {}", ToGenericUtf8(owner.Path), names.error());
+            CORE_WARN("AssetRegistry: '{}' is not a valid glTF file: {}", ToGenericUtf8(owner.Path), info.error());
             return;
         }
 
         std::vector<UUID>& children = s_SubAssets[owner.Handle];
-        for (usize i = 0; i < names->size(); ++i)
+
+        const auto add = [&](const UUID id, const AssetType type, std::string name)
         {
-            const UUID id = GetModelMeshId(owner.Handle, i);
             if (s_Assets.contains(id))
             {
-                CORE_ERROR("AssetRegistry: mesh {} of '{}' clashes with another asset and is skipped",
-                           static_cast<u64>(id), ToGenericUtf8(owner.Path));
-                continue;
+                CORE_ERROR("AssetRegistry: {} {} of '{}' clashes with another asset and is skipped",
+                           magic_enum::enum_name(type), static_cast<u64>(id), ToGenericUtf8(owner.Path));
+                return;
             }
 
             s_Assets[id] = AssetMetadata{
                 .Handle = id,
-                .Type   = AssetType::Mesh,
+                .Type   = type,
                 .Path   = owner.Path,
                 .Parent = owner.Handle,
-                .Name   = (*names)[i]
+                .Name   = std::move(name)
             };
             children.push_back(id);
-        }
+        };
+
+        for (usize i = 0; i < info->MeshNames.size(); ++i)
+            add(GetModelMeshId(owner.Handle, i), AssetType::Mesh, info->MeshNames[i]);
+
+        for (usize i = 0; i < info->Materials.size(); ++i)
+            add(GetModelMaterialId(owner.Handle, i), AssetType::Material, info->Materials[i].Name);
     }
 }

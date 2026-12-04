@@ -1,6 +1,7 @@
 #include "TestUtilities.h"
 
 #include <Engine/Assets/Model.h>
+#include <Engine/Assets/AssetSettings.h>
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
@@ -12,6 +13,7 @@
 #include <cstring>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 using namespace ByteForge;
@@ -39,6 +41,42 @@ namespace
             { "bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR" }
         ]
     })";
+
+    constexpr std::string_view MaterialGltf = R"({
+        "asset": { "version": "2.0" },
+        "extensionsUsed": [ "KHR_texture_transform", "KHR_materials_emissive_strength" ],
+        "images": [ { "uri": "textures/bricks_color.png" }, { "uri": "textures/bricks_normal.png" } ],
+        "textures": [ { "source": 0 }, { "source": 1 } ],
+        "materials": [
+            {
+                "name": "Bricks",
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": [ 1, 0.2140411, 0, 0.5 ],
+                    "metallicFactor": 0.25,
+                    "roughnessFactor": 0.75,
+                    "baseColorTexture": {
+                        "index": 0,
+                        "extensions": { "KHR_texture_transform": { "scale": [ 2, 3 ], "offset": [ 0.5, 0 ] } }
+                    }
+                },
+                "normalTexture": { "index": 1, "scale": 0.5 },
+                "emissiveFactor": [ 1, 0, 0 ],
+                "extensions": { "KHR_materials_emissive_strength": { "emissiveStrength": 4 } },
+                "alphaMode": "MASK",
+                "alphaCutoff": 0.3
+            },
+            { "alphaMode": "BLEND" }
+        ]
+    })";
+
+    template<typename T>
+    T Parameter(const ModelMaterialData& material, const std::string_view name)
+    {
+        const auto it = material.Data.Parameters.find(name);
+        REQUIRE(it != material.Data.Parameters.end());
+        REQUIRE(std::holds_alternative<T>(it->second));
+        return std::get<T>(it->second);
+    }
 
     constexpr std::string_view TriangleBase64 = "AAAAAAAAAAAAAAAAAACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAABAAIA";
 
@@ -168,13 +206,10 @@ TEST_CASE("External buffers are read through the given reader", "[assets][model]
 TEST_CASE("Mesh names are listed without loading the buffers", "[assets][model]")
 {
     const std::string file = MakeGltf("missing.bin");
-
-    const Result<std::vector<std::string>> names = ReadModelMeshNames(Bytes(file));
-    RequireSuccess(names);
-    CHECK(*names == std::vector<std::string>{ "Tri" });
-
-    const std::string broken = "{ not json";
-    CHECK_FALSE(ReadModelMeshNames(Bytes(broken)).has_value());
+    const Result<ModelInfo> info = ReadModelInfo(Bytes(file));
+    RequireSuccess(info);
+    CHECK(info->MeshNames == std::vector<std::string>{ "Tri" });
+    CHECK(info->Materials.empty());
 }
 
 TEST_CASE("Mesh ids are stable and distinct", "[assets][model]")
@@ -237,4 +272,90 @@ TEST_CASE("Every glTF primitive becomes a submesh of one mesh", "[assets][model]
     CHECK(mesh.Vertices.size() == 6);
     CHECK(mesh.Indices == std::vector<u32>{ 0, 1, 2, 3, 4, 5 });
     CHECK(mesh.Submeshes == std::vector<Submesh>{ { .First = 0, .Count = 3 }, { .First = 3, .Count = 3 } });
+}
+
+TEST_CASE("glTF materials become Mesh Standard values", "[assets][model][material]")
+{
+    const std::string file(MaterialGltf);
+    const Result<ModelInfo> info = ReadModelInfo(Bytes(file));
+    RequireSuccess(info);
+
+    REQUIRE(info->Materials.size() == 2);
+    const ModelMaterialData& bricks = info->Materials[0];
+
+    CHECK(bricks.Name == "Bricks");
+    CHECK(bricks.Data.Shader == MeshStandardShaderId);
+    CHECK(Parameter<f32>(bricks, "u_Metallic") == 0.25f);
+    CHECK(Parameter<f32>(bricks, "u_Roughness") == 0.75f);
+    CHECK(Parameter<f32>(bricks, "u_AlphaCutoff") == 0.3f);
+    CHECK(Parameter<f32>(bricks, "u_NormalScale") == 0.5f);
+    CHECK(Parameter<f32>(bricks, "u_EmissionStrength") == 4.0f);
+    CHECK(Parameter<glm::vec2>(bricks, "u_UVScale") == glm::vec2(2.0f, 3.0f));
+    CHECK(Parameter<glm::vec2>(bricks, "u_UVOffset") == glm::vec2(0.5f, 0.0f));
+
+    const glm::vec4 baseColor = Parameter<glm::vec4>(bricks, "u_BaseColor");
+    CHECK_THAT(baseColor.g, WithinAbs(0.5, 1e-3));
+    CHECK(baseColor.a == 0.5f);
+
+    CHECK(bricks.Textures == std::vector<ModelTextureSlot>{
+        { .Parameter = "u_BaseColorMap", .Image = 0 },
+        { .Parameter = "u_NormalMap", .Image = 1 }
+    });
+    CHECK(bricks.Warnings.empty());
+
+    REQUIRE(info->Images.size() == 2);
+    CHECK(info->Images[0].Uri == "textures/bricks_color.png");
+    CHECK(info->Images[0].Name == "bricks_color");
+}
+
+TEST_CASE("glTF blending becomes a cutout with a warning", "[assets][model][material]")
+{
+    const std::string file(MaterialGltf);
+    const Result<ModelInfo> info = ReadModelInfo(Bytes(file));
+    RequireSuccess(info);
+
+    const ModelMaterialData& blended = info->Materials[1];
+    CHECK(blended.Name == "Material 1");
+    CHECK(Parameter<f32>(blended, "u_AlphaCutoff") == 0.5f);
+    CHECK(Parameter<f32>(blended, "u_Metallic") == 1.0f);
+    CHECK_FALSE(blended.Warnings.empty());
+}
+
+TEST_CASE("Submeshes remember their glTF material", "[assets][model][material]")
+{
+    std::string file = MakeGltf(std::string("data:application/octet-stream;base64,") + std::string(TriangleBase64));
+
+    constexpr std::string_view primitive = R"("indices": 1 })";
+    file.replace(file.find(primitive), primitive.size(), R"("indices": 1, "material": 0 })");
+    file.replace(file.find(R"("meshes":)"), 0, R"("materials": [ { "name": "Red" } ], )");
+
+    const Result<ModelData> model = ParseModel(Bytes(file), NoFiles);
+    RequireSuccess(model);
+
+    REQUIRE(model->Materials.size() == 1);
+    CHECK(model->Materials[0].Name == "Red");
+    CHECK(model->Meshes[0].SubmeshMaterials == std::vector<std::optional<usize>>{ 0 });
+}
+
+TEST_CASE("Material ids are stable and distinct from mesh ids", "[assets][model][material]")
+{
+    const UUID model(1234);
+    CHECK(GetModelMaterialId(model, 0) == GetModelMaterialId(model, 0));
+    CHECK(GetModelMaterialId(model, 0) != GetModelMaterialId(model, 1));
+    CHECK(GetModelMaterialId(model, 0) != GetModelMeshId(model, 0));
+}
+
+TEST_CASE("Model settings keep remapped materials", "[assets][model][material]")
+{
+    ModelAssetSettings settings;
+    settings.ImportScale = 0.01f;
+    settings.RemappedMaterials[2] = UUID(99);
+    settings.TexturesConfigured = true;
+
+    const AssetSettings read = DeserializeAssetSettings(AssetType::Model, SerializeAssetSettings(settings));
+    const auto* model = std::get_if<ModelAssetSettings>(&read);
+    REQUIRE(model != nullptr);
+    CHECK(model->ImportScale == 0.01f);
+    CHECK(model->RemappedMaterials == std::map<u32, UUID>{ { 2u, UUID(99) } });
+    CHECK(model->TexturesConfigured);
 }

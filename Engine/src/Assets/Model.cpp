@@ -5,6 +5,7 @@
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Scene.h"
 #include "Engine/Renderer/MeshTangents.h"
+#include "Renderer/ColorSpace.h"
 
 #include <fastgltf/core.hpp>
 #include <fastgltf/tools.hpp>
@@ -22,6 +23,7 @@ namespace ByteForge
     namespace
     {
         constexpr u64 MeshIdSalt = 0x6d65736800000000ull; // "mesh"
+        constexpr u64 MaterialIdSalt = 0x6d61746c00000000ull; // "matl"
 
         u64 Mix(u64 value)
         {
@@ -44,7 +46,9 @@ namespace ByteForge
             if (data.error() != fastgltf::Error::None)
                 return Unexpected("cannot read the file: {}", ErrorText(data.error()));
 
-            fastgltf::Parser parser(fastgltf::Extensions::KHR_mesh_quantization);
+            fastgltf::Parser parser(fastgltf::Extensions::KHR_mesh_quantization |
+                                    fastgltf::Extensions::KHR_texture_transform |
+                                    fastgltf::Extensions::KHR_materials_emissive_strength);
 
             auto asset = parser.loadGltf(data.get(), {}, fastgltf::Options::None);
             if (asset.error() != fastgltf::Error::None)
@@ -57,6 +61,134 @@ namespace ByteForge
         {
             const auto& name = asset.meshes[index].name;
             return name.empty() ? std::format("Mesh {}", index) : std::string(name);
+        }
+
+        std::string MaterialName(const fastgltf::Asset& asset, const usize index)
+        {
+            const auto& name = asset.materials[index].name;
+            return name.empty() ? std::format("Material {}", index) : std::string(name);
+        }
+
+        ModelImageData ReadImage(const fastgltf::Asset& asset, const usize index)
+        {
+            const fastgltf::Image& image = asset.images[index];
+
+            ModelImageData result;
+            if (const auto* source = std::get_if<fastgltf::sources::URI>(&image.data); source != nullptr &&
+                source->uri.isLocalPath())
+                result.Uri = std::string(source->uri.path());
+
+            if (!image.name.empty())
+                result.Name = std::string(image.name);
+            else if (!result.Uri.empty())
+                result.Name = ToUtf8(PathFromUtf8(result.Uri).stem());
+            else
+                result.Name = std::format("Image {}", index);
+
+            return result;
+        }
+
+        void AddTexture(const fastgltf::Asset& asset, const fastgltf::TextureInfo& info,
+                        const std::string_view parameter, ModelMaterialData& material, bool& transformTaken)
+        {
+            if (info.texCoordIndex != 0)
+            {
+                material.Warnings.push_back(std::format("{} uses UV set {}, only the first UV set is read",
+                                                        parameter, info.texCoordIndex));
+            }
+
+            if (info.transform)
+            {
+                const fastgltf::TextureTransform& transform = *info.transform;
+                if (!transformTaken)
+                {
+                    material.Data.Parameters["u_UVScale"] = glm::vec2(transform.uvScale[0], transform.uvScale[1]);
+                    material.Data.Parameters["u_UVOffset"] = glm::vec2(transform.uvOffset[0], transform.uvOffset[1]);
+                    transformTaken = true;
+                } else
+                    material.Warnings.push_back(std::format("{} has its own texture transform, all maps use the first one",
+                                                            parameter));
+
+                if (transform.rotation != 0.0f)
+                    material.Warnings.push_back(std::format("the texture rotation of {} is ignored", parameter));
+            }
+
+            if (info.textureIndex >= asset.textures.size() || !asset.textures[info.textureIndex].imageIndex.has_value() ||
+                asset.textures[info.textureIndex].imageIndex.value() >= asset.images.size())
+            {
+                material.Warnings.push_back(std::format("{} has no PNG or JPEG image and is left out", parameter));
+                return;
+            }
+
+            material.Textures.push_back({
+                .Parameter = std::string(parameter),
+                .Image     = asset.textures[info.textureIndex].imageIndex.value()
+            });
+        }
+
+        ModelMaterialData ReadMaterial(const fastgltf::Asset& asset, const usize index)
+        {
+            const fastgltf::Material& source = asset.materials[index];
+            const auto& pbr = source.pbrData;
+
+            ModelMaterialData material{ .Name = MaterialName(asset, index) };
+            material.Data.Shader = MeshStandardShaderId;
+
+            auto& parameters = material.Data.Parameters;
+            parameters["u_BaseColor"] = LinearToSrgb(glm::vec4(pbr.baseColorFactor[0], pbr.baseColorFactor[1],
+                                                               pbr.baseColorFactor[2], pbr.baseColorFactor[3]));
+            parameters["u_Metallic"] = static_cast<f32>(pbr.metallicFactor);
+            parameters["u_Roughness"] = static_cast<f32>(pbr.roughnessFactor);
+            parameters["u_EmissionColor"] = glm::vec3(LinearToSrgb(glm::vec4(source.emissiveFactor[0],
+                                                                             source.emissiveFactor[1],
+                                                                             source.emissiveFactor[2], 1.0f)));
+            parameters["u_EmissionStrength"] = static_cast<f32>(source.emissiveStrength);
+
+            switch (source.alphaMode)
+            {
+                case fastgltf::AlphaMode::Opaque:
+                    parameters["u_AlphaCutoff"] = 0.0f;
+                    break;
+                case fastgltf::AlphaMode::Mask:
+                    parameters["u_AlphaCutoff"] = static_cast<f32>(source.alphaCutoff);
+                    break;
+                case fastgltf::AlphaMode::Blend:
+                    parameters["u_AlphaCutoff"] = 0.5f;
+                    material.Warnings.emplace_back("transparency is not supported yet, cut out at alpha 0.5 instead");
+                    break;
+            }
+
+            bool transformTaken = false;
+            if (pbr.baseColorTexture.has_value())
+                AddTexture(asset, pbr.baseColorTexture.value(), "u_BaseColorMap", material, transformTaken);
+            if (pbr.metallicRoughnessTexture.has_value())
+                AddTexture(asset, pbr.metallicRoughnessTexture.value(), "u_MetallicRoughnessMap", material, transformTaken);
+            if (source.normalTexture.has_value())
+            {
+                AddTexture(asset, source.normalTexture.value(), "u_NormalMap", material, transformTaken);
+                parameters["u_NormalScale"] = static_cast<f32>(source.normalTexture->scale);
+            }
+            if (source.occlusionTexture.has_value())
+            {
+                AddTexture(asset, source.occlusionTexture.value(), "u_OcclusionMap", material, transformTaken);
+                parameters["u_OcclusionStrength"] = static_cast<f32>(source.occlusionTexture->strength);
+            }
+            if (source.emissiveTexture.has_value())
+                AddTexture(asset, source.emissiveTexture.value(), "u_EmissionMap", material, transformTaken);
+
+            return material;
+        }
+
+        void ReadMaterials(const fastgltf::Asset& asset, std::vector<ModelMaterialData>& materials,
+                           std::vector<ModelImageData>& images)
+        {
+            images.reserve(asset.images.size());
+            for (usize i = 0; i < asset.images.size(); ++i)
+                images.push_back(ReadImage(asset, i));
+
+            materials.reserve(asset.materials.size());
+            for (usize i = 0; i < asset.materials.size(); ++i)
+                materials.push_back(ReadMaterial(asset, i));
         }
 
         Result<std::vector<std::span<const std::byte>>> ResolveBuffers(const fastgltf::Asset& asset,
@@ -365,6 +497,12 @@ namespace ByteForge
                 .First = static_cast<u32>(mesh.Indices.size()),
                 .Count = static_cast<u32>(triangles.size())
             });
+
+            std::optional<usize> material;
+            if (primitive.materialIndex.has_value() && primitive.materialIndex.value() < asset.materials.size())
+                material = primitive.materialIndex.value();
+            mesh.SubmeshMaterials.push_back(material);
+
             for (const u32 index : triangles)
                 mesh.Indices.push_back(first + index);
 
@@ -484,6 +622,8 @@ namespace ByteForge
             }
         }
 
+        ReadMaterials(*asset, model.Materials, model.Images);
+
         std::vector<bool> visited(asset->nodes.size(), false);
         for (const usize root : FindRoots(*asset))
             AddNode(*asset, root, std::nullopt, importScale, model, visited);
@@ -491,22 +631,30 @@ namespace ByteForge
         return model;
     }
 
-    Result<std::vector<std::string>> ReadModelMeshNames(const std::span<const std::byte> file)
+    Result<ModelInfo> ReadModelInfo(const std::span<const std::byte> file)
     {
         const Result<fastgltf::Asset> asset = LoadAsset(file);
         if (!asset)
             return Unexpected(asset.error());
 
-        std::vector<std::string> names;
-        names.reserve(asset->meshes.size());
+        ModelInfo info;
+        info.MeshNames.reserve(asset->meshes.size());
         for (usize i = 0; i < asset->meshes.size(); ++i)
-            names.push_back(MeshName(*asset, i));
-        return names;
+            info.MeshNames.push_back(MeshName(*asset, i));
+
+        ReadMaterials(*asset, info.Materials, info.Images);
+        return info;
     }
 
     UUID GetModelMeshId(const UUID model, const usize meshIndex)
     {
         const u64 id = Mix(static_cast<u64>(model) ^ (MeshIdSalt + meshIndex));
+        return UUID(id != 0 ? id : 1);
+    }
+
+    UUID GetModelMaterialId(const UUID model, const usize materialIndex)
+    {
+        const u64 id = Mix(static_cast<u64>(model) ^ (MaterialIdSalt + materialIndex));
         return UUID(id != 0 ? id : 1);
     }
 
