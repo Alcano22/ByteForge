@@ -28,6 +28,7 @@ struct MeshVertexOutput
     float3 Normal                 : NORMAL;
     float4 Tangent                : TANGENT;
     float2 TexCoord               : TEXCOORD0;
+    float2 ObjectScale            : OBJECTSCALE;
     float4 Tint                   : COLOR;
     nointerpolation uint EntityId : ENTITYID;
 };
@@ -42,15 +43,33 @@ float3 TransformNormal(float4x4 model, float3 normal)
     return dot(c0, cross(c1, c2)) < 0.0 ? -cofactor : cofactor;
 };
 
+float3 TransformDirection(float4x4 model, float3 direction)
+{
+    return model._m00_m10_m20 * direction.x + model._m01_m11_m21 * direction.y + model._m02_m12_m22 * direction.z;
+}
+
 float4 TransformTangent(float4x4 model, float4 tangent)
 {
     const float3 c0 = model._m00_m10_m20;
     const float3 c1 = model._m01_m11_m21;
     const float3 c2 = model._m02_m12_m22;
 
-    const float3 direction = c0 * tangent.x + c1 * tangent.y + c2 * tangent.z;
     const float handedness = dot(c0, cross(c1, c2)) < 0.0 ? -1.0 : 1.0;
-    return float4(direction, tangent.w * handedness);
+    return float4(TransformDirection(model, tangent.xyz), tangent.w * handedness);
+}
+
+float2 ObjectUVScale(float4x4 model, float3 normal, float4 tangent)
+{
+    const float3 u = tangent.xyz;
+    const float3 v = cross(normal, tangent.xyz);
+
+    const float lengthU = length(u);
+    const float lengthV = length(v);
+    if (lengthU < 1e-6 || lengthV < 1e-6)
+        return float2(1.0, 1.0);
+
+    return float2(length(TransformDirection(model, u)) / lengthU,
+                  length(TransformDirection(model, v)) / lengthV);
 }
 
 MeshVertexOutput MeshVertex(MeshVertexInput input)
@@ -63,6 +82,7 @@ MeshVertexOutput MeshVertex(MeshVertexInput input)
     output.Normal        = TransformNormal(u_Draw.Model, input.Normal);
     output.Tangent       = TransformTangent(u_Draw.Model, input.Tangent);
     output.TexCoord      = input.TexCoord;
+    output.ObjectScale   = ObjectUVScale(u_Draw.Model, input.Normal, input.Tangent);
     output.Tint          = u_Draw.Tint;
     output.EntityId      = u_Draw.EntityId;
     return output;
@@ -113,6 +133,12 @@ float3 TangentToWorld(MeshVertexOutput input, float3 tangentNormal)
 
     const float3 B = cross(N, T) * input.Tangent.w;
     return normalize(T * tangentNormal.x + B * tangentNormal.y + N * tangentNormal.z);
+}
+
+float2 MaterialUV(MeshVertexOutput input, float2 tiling, float2 offset, bool scaleWithObject)
+{
+    const float2 scale = scaleWithObject ? tiling * input.ObjectScale : tiling;
+    return input.TexCoord * scale + offset;
 }
 
 float3 EnvironmentBRDF(float3 f0, float roughness, float NoV)

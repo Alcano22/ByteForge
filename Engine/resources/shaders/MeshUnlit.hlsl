@@ -15,13 +15,15 @@
     float2 u_UVScale;
     // @default(0, 0) @name Offset @tooltip Shifts the color map, 1 is one full texture
     float2 u_UVOffset;
+    // @toggle @name Scale With Object @tooltip Tiling counts per meter instead of per mesh, so scaled objects show the map at the same size
+    int u_ScaleWithObject;
 };
 
 MeshVertexOutput VSMain(MeshVertexInput input) { return MeshVertex(input); }
 
 float3 ShadeUnlit(MeshVertexOutput input)
 {
-    const float2 uv = input.TexCoord * u_UVScale + u_UVOffset;
+    const float2 uv = MaterialUV(input, u_UVScale, u_UVOffset, u_ScaleWithObject != 0);
     return u_ColorMap.Sample(u_ColorMapSampler, uv).rgb * u_Color * input.Tint.rgb * u_Intensity;
 }
 
