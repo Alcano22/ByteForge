@@ -24,9 +24,9 @@ namespace ByteForge
 {
     namespace
     {
-        constexpr u64 MeshIdSalt = 0x6d65736800000000ull; // "mesh"
+        constexpr u64 MeshIdSalt     = 0x6d65736800000000ull; // "mesh"
         constexpr u64 MaterialIdSalt = 0x6d61746c00000000ull; // "matl"
-        constexpr u64 TextureIdSalt = 0x7465787400000000ull; // "text"
+        constexpr u64 TextureIdSalt  = 0x7465787400000000ull; // "text"
 
         u64 Mix(u64 value)
         {
@@ -51,7 +51,13 @@ namespace ByteForge
 
             fastgltf::Parser parser(fastgltf::Extensions::KHR_mesh_quantization |
                                     fastgltf::Extensions::KHR_texture_transform |
-                                    fastgltf::Extensions::KHR_materials_emissive_strength);
+                                    fastgltf::Extensions::KHR_materials_emissive_strength |
+                                    fastgltf::Extensions::KHR_materials_transmission |
+                                    fastgltf::Extensions::KHR_materials_volume |
+                                    fastgltf::Extensions::KHR_materials_clearcoat |
+                                    fastgltf::Extensions::KHR_materials_sheen |
+                                    fastgltf::Extensions::KHR_materials_specular |
+                                    fastgltf::Extensions::KHR_materials_ior);
 
             auto asset = parser.loadGltf(data.get(), {}, fastgltf::Options::None);
             if (asset.error() != fastgltf::Error::None)
@@ -198,6 +204,15 @@ namespace ByteForge
                     material.Warnings.emplace_back("transparency is not supported yet, cut out at alpha 0.5 instead");
                     break;
             }
+
+            if (source.transmission)
+                material.Warnings.emplace_back("transmission is not supported yet, the material is drawn opaque");
+            if (source.clearcoat)
+                material.Warnings.emplace_back("the clearcoat layer is not supported yet and left out");
+            if (source.sheen)
+                material.Warnings.emplace_back("the sheen layer is not supported yet and left out");
+            if (source.specular)
+                material.Warnings.emplace_back("KHR_materials_specular is not supported yet, default specular is used");
 
             bool transformTaken = false;
             if (pbr.baseColorTexture.has_value())
