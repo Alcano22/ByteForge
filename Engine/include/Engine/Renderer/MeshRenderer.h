@@ -13,6 +13,7 @@
 #include "Engine/Renderer/SceneLighting.h"
 #include "Engine/Renderer/Shader.h"
 #include "Engine/Renderer/Texture2D.h"
+#include "Engine/Renderer/Environment.h"
 
 #include <glm/glm.hpp>
 #include <magic_enum/magic_enum.hpp>
@@ -40,8 +41,11 @@ namespace ByteForge
         explicit MeshRenderer(const MeshRendererSpec& spec = {});
         ~MeshRenderer();
 
-        void BeginScene(const Camera& camera, std::span<const Light3D> lights = {});
+        void BeginScene(const Camera& camera, std::span<const Light3D> lights = {},
+                        const EnvironmentSettings& environment = {});
         void EndScene();
+
+        void DrawSkybox();
 
         void DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material = nullptr,
                       const glm::vec4& tint = glm::vec4(1.0f), u32 entityId = 0);
@@ -80,6 +84,15 @@ namespace ByteForge
         Scope<MaterialShaderCache> m_Shaders;
         std::unordered_map<const MaterialAsset*, MaterialEntry> m_Materials;
         std::array<Ref<Mesh>, magic_enum::enum_count<PrimitiveShape>()> m_Primitives;
+
+        Ref<Material> m_Skybox;
+        Ref<Mesh> m_FullscreenTriangle;
+        glm::mat4 m_InverseViewProjection{ 1.0f };
+
+        EnvironmentSettings m_EnvironmentSettings;
+        SkyGradient m_Sky;
+        AmbientSH m_AmbientSH{};
+        bool m_EnvironmentReady = false;
 
         u64 m_Frame = std::numeric_limits<u64>::max();
         bool m_InScene = false;

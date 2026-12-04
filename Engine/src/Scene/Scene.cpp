@@ -69,8 +69,7 @@ namespace ByteForge
 
         constexpr f32 MinScaleMagnitude = 1e-6f;
 
-        const std::array<Light3D, 2> DefaultLights3D{{
-            { .Type = Light3DType::Ambient, .Intensity = 0.2f },
+        constexpr std::array<Light3D, 1> DefaultLights3D{{
             { .Type = Light3DType::Directional, .Direction = { -0.4f, -1.0f, -0.3f } }
         }};
 
@@ -529,7 +528,7 @@ namespace ByteForge
         OnUpdateRuntime(Timestep(Physics2DWorld::FixedTimestep));
     }
 
-    void Scene::RenderMeshes(MeshRenderer& meshes, const Camera& camera)
+    void Scene::RenderMeshes(MeshRenderer& meshes, const Camera& camera, const bool drawSkybox)
     {
         const auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent>();
         const auto lightView = m_Registry.view<TransformComponent, Light3DComponent>();
@@ -556,7 +555,9 @@ namespace ByteForge
         }
 
         meshes.BeginScene(camera, lights.empty() ? std::span<const Light3D>(DefaultLights3D)
-                                                 : std::span<const Light3D>(lights));
+                                                 : std::span<const Light3D>(lights), m_Environment);
+        if (drawSkybox)
+            meshes.DrawSkybox();
         for (const auto handle : meshView)
         {
             const auto& meshRenderer = meshView.get<MeshRendererComponent>(handle);
@@ -786,6 +787,7 @@ namespace ByteForge
         m_Registry.clear();
         m_EntityByUUID.clear();
         m_RootOrder.clear();
+        m_Environment = {};
         ResetPhysicsWorld();
     }
 

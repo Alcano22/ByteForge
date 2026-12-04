@@ -3,10 +3,16 @@
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/ComponentRegistry.h"
+#include "Engine/Core/Log.h"
 #include "Engine/Core/FileSystem.h"
+#include "Scripting/ScriptValueJson.h"
 
+#include <magic_enum/magic_enum.hpp>
+
+#include <cmath>
 #include <format>
 #include <fstream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -14,11 +20,78 @@ namespace ByteForge
 {
     namespace
     {
+        bool IsAmbientLight(const nlohmann::json& entityJson)
+        {
+            const auto light = entityJson.find("light3D");
+            if (light == entityJson.end() || !light->is_object())
+                return false;
+
+            const auto type = light->find("type");
+            return type != light->end() && type->is_string() && type->get<std::string>() == "Ambient";
+        }
+
         void ReadComponents(const Entity entity, const nlohmann::json& entityJson)
         {
             entity.GetComponent<TagComponent>().Tag = entityJson.value("tag", std::string("Entity"));
 
+            if (IsAmbientLight(entityJson))
+            {
+                nlohmann::json withoutLight = entityJson;
+                withoutLight.erase("light3D");
+                ComponentRegistry::ReadAll(entity, withoutLight);
+                return;
+            }
+
             ComponentRegistry::ReadAll(entity, entityJson);
+        }
+
+        nlohmann::json WriteEnvironment(const EnvironmentSettings& environment)
+        {
+            return nlohmann::json{
+                { "mode",         std::string(magic_enum::enum_name(environment.Mode)) },
+                { "color",        JsonValue::ToJson(environment.Color)                 },
+                { "skyColor",     JsonValue::ToJson(environment.Sky.SkyColor)          },
+                { "horizonColor", JsonValue::ToJson(environment.Sky.HorizonColor)      },
+                { "groundColor",  JsonValue::ToJson(environment.Sky.GroundColor)       },
+                { "sunSize",      environment.Sky.SunSize                              },
+                { "intensity",    environment.Intensity                                }
+            };
+        }
+
+        EnvironmentSettings ReadEnvironment(const nlohmann::json& json)
+        {
+            EnvironmentSettings environment;
+            if (!json.is_object()) return environment;
+
+            if (const auto mode = json.find("mode"); mode != json.end() && mode->is_string())
+            {
+                const std::string name = mode->get<std::string>();
+                if (const std::optional<EnvironmentMode> parsed = magic_enum::enum_cast<EnvironmentMode>(name))
+                    environment.Mode = *parsed;
+                else
+                {
+                    CORE_WARN("Scene: unknown environment mode '{}', using {}",
+                              name, magic_enum::enum_name(environment.Mode));
+                }
+            }
+
+            const auto color = [&json](const char* key, const glm::vec3& fallback)
+            {
+                return json.contains(key) ? JsonValue::ToVec3(json.at(key)) : fallback;
+            };
+            environment.Color            = color("color", environment.Color);
+            environment.Sky.SkyColor     = color("skyColor", environment.Sky.SkyColor);
+            environment.Sky.HorizonColor = color("horizonColor", environment.Sky.HorizonColor);
+            environment.Sky.GroundColor  = color("groundColor", environment.Sky.GroundColor);
+
+            const f32 sunSize = json.value("sunSize", environment.Sky.SunSize);
+            environment.Sky.SunSize = std::isfinite(sunSize) ? std::clamp(sunSize, 0.0f, MaxSunSize)
+                                                             : environment.Sky.SunSize;
+
+            const f32 intensity = json.value("intensity", environment.Intensity);
+            environment.Intensity = std::isfinite(intensity) ? std::max(intensity, 0.0f) : environment.Intensity;
+
+            return environment;
         }
 
         Entity CreateFromJson(Scene& scene, const nlohmann::json& data)
@@ -52,8 +125,9 @@ namespace ByteForge
     nlohmann::json SceneSerializer::Serialize(Scene& scene)
     {
         nlohmann::json data;
-        data["version"] = 1;
-        data["entities"] = nlohmann::json::array();
+        data["version"]     = 1;
+        data["environment"] = WriteEnvironment(scene.GetEnvironment());
+        data["entities"]    = nlohmann::json::array();
 
         for (const Entity root : scene.GetRootEntities())
             SerializeHierarchy(root, data["entities"]);
@@ -65,16 +139,50 @@ namespace ByteForge
     {
         scene.Clear();
 
+        const bool hasEnvironment = data.contains("environment");
+        scene.GetEnvironment() = hasEnvironment ? ReadEnvironment(data.at("environment")) : EnvironmentSettings{};
+
         if (!data.contains("entities")) return;
 
+        glm::vec3 ambient(0.0f);
+        usize ambientLights = 0;
+
         for (const auto& entityJson : data.at("entities"))
+        {
+            if (IsAmbientLight(entityJson))
+            {
+                const nlohmann::json& light = entityJson.at("light3D");
+                const glm::vec3 color = light.contains("color") ? JsonValue::ToVec3(light.at("color")) : glm::vec3(1.0f);
+                const f32 intensity = light.value("intensity", 1.0f);
+                if (std::isfinite(intensity))
+                    ambient += glm::max(color, glm::vec3(0.0f)) * std::max(intensity, 0.0f);
+                ++ambientLights;
+            }
+
             CreateFromJson(scene, entityJson);
+        }
 
         for (const auto& entityJson : data.at("entities"))
         {
             const Entity entity = scene.FindEntityByUUID(UUID(entityJson.at("uuid").get<u64>()));
             LinkToParent(scene, entity, entityJson);
         }
+
+        if (ambientLights == 0) return;
+
+        if (hasEnvironment)
+        {
+            CORE_WARN("Scene: {} ambient light(s) were left out, the scene environment lights from all sides now",
+                      ambientLights);
+            return;
+        }
+
+        EnvironmentSettings& environment = scene.GetEnvironment();
+        environment.Mode = EnvironmentMode::Color;
+        environment.Color = ambient;
+        environment.Intensity = 1.0f;
+        CORE_INFO("Scene: {} ambient light(s) were turned into the scene environment (Lighting window); "
+                  "save the scene to keep it", ambientLights);
     }
 
     void SceneSerializer::SerializeToFile(Scene& scene, const fs::path& file)

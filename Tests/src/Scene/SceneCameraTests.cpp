@@ -172,3 +172,15 @@ TEST_CASE("Cameras saved before HDR use ACES at zero exposure", "[scene][camera]
     CHECK(camera.Tonemap.Mode == Tonemapper::ACES);
     CHECK(camera.Tonemap.Exposure == 0.0f);
 }
+
+TEST_CASE("The camera background survives the round trip through JSON", "[scene][camera][serializer]")
+{
+    Scene scene;
+    const Entity entity = scene.CreateEntity("Camera");
+    entity.AddComponent<CameraComponent>().Background = CameraBackground::Skybox;
+
+    Scene loaded;
+    SceneSerializer::Deserialize(loaded, SceneSerializer::Serialize(scene));
+    CHECK(loaded.FindEntityByUUID(entity.GetUUID()).GetComponent<CameraComponent>().Background ==
+          CameraBackground::Skybox);
+}

@@ -37,6 +37,34 @@ cbuffer SceneUBO : register(b0)
     uint4 u_Light3DCount;
     DirectionalLight3D u_DirectionalLights[MAX_DIRECTIONAL_LIGHTS];
     Light3D u_Lights3D[MAX_LIGHTS_3D];
+
+    float4 u_AmbientSH[9];
+    float4 u_SkyColor;
+    float4 u_HorizonColor;
+    float4 u_GroundColor;
+    float4 u_SunDirection;
+    float4 u_SunColor;
 };
+
+float3 SkyGradient(float3 direction)
+{
+    if (direction.y >= 0.0)
+        return lerp(u_HorizonColor.rgb, u_SkyColor.rgb, pow(saturate(direction.y), 0.5));
+    return lerp(u_HorizonColor.rgb, u_GroundColor.rgb, pow(saturate(-direction.y), 0.3));
+}
+
+float3 EvaluateAmbient(float3 n)
+{
+    float3 result = u_AmbientSH[0].rgb * 0.282095
+                  + u_AmbientSH[1].rgb * (0.488603 * n.y)
+                  + u_AmbientSH[2].rgb * (0.488603 * n.z)
+                  + u_AmbientSH[3].rgb * (0.488603 * n.x)
+                  + u_AmbientSH[4].rgb * (1.092548 * n.x * n.y)
+                  + u_AmbientSH[5].rgb * (1.092548 * n.y * n.z)
+                  + u_AmbientSH[6].rgb * (0.315392 * (3.0 * n.z * n.z - 1.0))
+                  + u_AmbientSH[7].rgb * (1.092548 * n.x * n.z)
+                  + u_AmbientSH[8].rgb * (0.546274 * (n.x * n.x - n.y * n.y));
+    return max(result, 0.0);
+}
 
 #endif

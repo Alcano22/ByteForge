@@ -7,6 +7,7 @@
 #include "Engine/Renderer/Camera.h"
 #include "Engine/Renderer/Renderer2D.h"
 #include "Engine/Renderer/MeshRenderer.h"
+#include "Engine/Renderer/Environment.h"
 #include "Engine/Scene/UUID.h"
 #include "Engine/Scene/PhysicsLayers.h"
 #include "Engine/Scene/SceneTime.h"
@@ -67,7 +68,11 @@ namespace ByteForge
         void OnUpdateRuntime(Timestep ts);
         void OnStepRuntime();
 
-        void RenderMeshes(MeshRenderer& meshes, const Camera& camera);
+        void RenderMeshes(MeshRenderer& meshes, const Camera& camera, bool drawSkybox = false);
+
+        [[nodiscard]] EnvironmentSettings& GetEnvironment() { return m_Environment; }
+        [[nodiscard]] const EnvironmentSettings& GetEnvironment() const { return m_Environment; }
+
         void RenderSprites(Renderer2D& sprites, const Camera& camera);
 
         [[nodiscard]] static Ref<Mesh> ResolveMesh(const MeshRendererComponent& component, MeshRenderer& meshes);
@@ -132,6 +137,8 @@ namespace ByteForge
         std::unordered_map<UUID, entt::entity> m_EntityByUUID;
 
         std::vector<UUID> m_RootOrder;
+
+        EnvironmentSettings m_Environment;
 
         std::vector<UUID> m_PendingDestroy;
         std::optional<UUID> m_PendingSceneLoad;

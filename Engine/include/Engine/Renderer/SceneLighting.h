@@ -4,6 +4,7 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <span>
 
 namespace ByteForge
@@ -41,11 +42,25 @@ namespace ByteForge
         f32 CosInner = -1.5f;
     };
 
+    struct SceneEnvironment
+    {
+        std::array<glm::vec3, 9> AmbientSH{};
+        glm::vec3 SkyColor{ 0.0f };
+        glm::vec3 HorizonColor{ 0.0f };
+        glm::vec3 GroundColor{ 0.0f };
+
+        glm::vec3 SunDirection{ 0.0f, 1.0f, 0.0f };
+        glm::vec3 SunColor{ 0.0f };
+        f32 SunCosOuter = 2.0f;
+        f32 SunCosInner = 2.0f;
+    };
+
     struct SceneLighting
     {
         glm::vec3 Ambient{ 0.03f };
         std::span<const SceneLight2D> Lights2D;
         std::span<const SceneDirectionalLight> DirectionalLights;
         std::span<const SceneLight3D> Lights3D;
+        SceneEnvironment Environment;
     };
 }

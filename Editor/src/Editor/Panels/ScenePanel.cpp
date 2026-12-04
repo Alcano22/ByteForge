@@ -217,7 +217,7 @@ namespace ByteForge
         m_Canvas.Render(tonemap,
             [&](MeshRenderer& meshes)
             {
-                scene->RenderMeshes(meshes, camera);
+                scene->RenderMeshes(meshes, camera, view3D);
             },
             [&](Renderer2D& sprites, LineRenderer& lines)
             {

@@ -156,7 +156,12 @@ namespace ByteForge
                 ImGui::DragFloat("Far", &camera.PerspectiveFar, 1.0f, SceneCamera::MinNearPlane, MaxFloat, "%.1f", clamp);
             }
 
-            ImGui::ColorEdit4("Clear Color", glm::value_ptr(camera.ClearColor));
+            EditorUI::EnumCombo<CameraBackground>("Background", camera.Background,
+                                                  magic_enum::enum_values<CameraBackground>());
+            ImGui::SetItemTooltip("Skybox shows the scene's environment (Lighting window) behind meshes");
+
+            if (camera.Background == CameraBackground::SolidColor)
+                ImGui::ColorEdit4("Clear Color", glm::value_ptr(camera.ClearColor));
 
             ImGui::Checkbox("Fixed Aspect", &camera.UseFixedAspect);
             if (camera.UseFixedAspect)
@@ -280,9 +285,6 @@ namespace ByteForge
 
             switch (light.Type)
             {
-                case Light3DType::Ambient:
-                    ImGui::TextDisabled("Lights every mesh evenly from all sides");
-                    return;
                 case Light3DType::Directional:
                     ImGui::TextDisabled("Shines along the entity's local -Z axis like the sun, its position does not matter");
                     return;

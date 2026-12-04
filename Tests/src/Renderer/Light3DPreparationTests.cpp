@@ -31,18 +31,6 @@ namespace
     }
 }
 
-TEST_CASE("Ambient lights add up and are not listed", "[renderer][light3d]")
-{
-    const PreparedLights3D prepared = Prepare({
-        { .Type = Light3DType::Ambient, .Color = { 1.0f, 0.0f, 0.0f }, .Intensity = 0.25f },
-        { .Type = Light3DType::Ambient, .Color = { 0.0f, 0.0f, 1.0f }, .Intensity = 0.5f }
-    });
-
-    CheckNear(prepared.Ambient, { 0.25f, 0.0f, 0.5f });
-    CHECK(prepared.Directional.empty());
-    CHECK(prepared.Lights.empty());
-}
-
 TEST_CASE("Directional lights get a normalized direction", "[renderer][light3d]")
 {
     const PreparedLights3D prepared = Prepare({
@@ -111,10 +99,10 @@ TEST_CASE("Broken and dark lights are left out", "[renderer][light3d]")
 
 TEST_CASE("Light colors follow the target's color space", "[renderer][light3d]")
 {
-    const std::vector<Light3D> lights{ { .Type = Light3DType::Ambient, .Color = glm::vec3(0.5f) } };
+    const std::vector<Light3D> lights{ { .Type = Light3DType::Directional, .Color = glm::vec3(0.5f) } };
 
-    CHECK_THAT(Prepare(lights, false).Ambient.r, WithinAbs(0.5, Epsilon));
-    CHECK_THAT(Prepare(lights, true).Ambient.r, WithinAbs(0.214, 1e-3));
+    CHECK_THAT(Prepare(lights, false).Directional[0].Color.r, WithinAbs(0.5, Epsilon));
+    CHECK_THAT(Prepare(lights, true).Directional[0].Color.r, WithinAbs(0.214, 1e-3));
 }
 
 TEST_CASE("Over the limits the nearest lights and the brightest suns stay", "[renderer][light3d]")

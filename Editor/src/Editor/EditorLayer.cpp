@@ -9,6 +9,7 @@
 #include "Editor/Panels/ScenePanel.h"
 #include "Editor/Panels/GamePanel.h"
 #include "Editor/Panels/SettingsPanel.h"
+#include "Editor/Panels/LightingPanel.h"
 #include "Editor/Viewport/TransformGizmo.h"
 
 #include <Engine/Core/Platform.h>
@@ -85,6 +86,7 @@ namespace ByteForge
         m_Context.Open<AssetsPanel>();
         m_Context.Open<ConsolePanel>();
         m_Context.Open<SettingsPanel>();
+        m_Context.Open<LightingPanel>().SetOpen(false);
     }
 
     void EditorLayer::OnEvent(Event& event)

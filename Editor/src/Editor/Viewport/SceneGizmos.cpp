@@ -372,7 +372,7 @@ namespace ByteForge::SceneGizmos
     void DrawLight3D(LineRenderer& lines, const Entity entity)
     {
         const auto* light = entity.TryGetComponent<Light3DComponent>();
-        if (light == nullptr || light->Type == Light3DType::Ambient) return;
+        if (light == nullptr) return;
 
         const TransformComponent world = entity.GetWorldTransform();
         const glm::vec3 position = world.Position;
@@ -426,9 +426,6 @@ namespace ByteForge::SceneGizmos
                     lines.DrawLine(position, end + side * outerRadius, color);
                 break;
             }
-
-            case Light3DType::Ambient:
-                break;
         }
     }
 }

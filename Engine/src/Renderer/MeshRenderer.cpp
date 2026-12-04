@@ -7,7 +7,9 @@
 #include "Renderer/ColorSpace.h"
 #include "Renderer/MaterialShaderCache.h"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
@@ -15,6 +17,14 @@
 
 namespace ByteForge
 {
+    namespace
+    {
+        struct SkyboxDraw
+        {
+            glm::mat4 InverseViewProjection;
+        };
+    }
+
     MeshRenderer::MeshRenderer(const MeshRendererSpec& spec)
         : m_Spec(spec)
     {
@@ -31,6 +41,25 @@ namespace ByteForge
                 return CreatePipeline(program, blend, doubleSided);
             },
             GetBuiltInShaderPath("MeshError.hlsl"), m_WhiteTexture);
+
+        std::vector<ColorAttachment> skyboxAttachments{ { .Format = spec.ColorFormat } };
+        std::vector<std::string> skyboxDefines;
+        if (spec.EntityIdFormat != ImageFormat::None)
+        {
+            skyboxAttachments.push_back({ .Format = spec.EntityIdFormat });
+            skyboxDefines.emplace_back("ENTITY_ID");
+        }
+
+        m_Skybox = Material::Create(Pipeline::Create({
+            .Shader           = Shader::Load(GetBuiltInShaderPath("Skybox.hlsl"), std::move(skyboxDefines)),
+            .VertexLayout     = MeshVertex::GetLayout(),
+            .Cull             = CullMode::None,
+            .ColorAttachments = std::move(skyboxAttachments),
+            .DepthFormat      = spec.DepthFormat,
+            .DepthTest        = false,
+            .DepthWrite       = false
+        }));
+        m_FullscreenTriangle = MeshPrimitives::CreateFullscreenTriangle();
     }
 
     MeshRenderer::~MeshRenderer() = default;
@@ -56,7 +85,8 @@ namespace ByteForge
         });
     }
 
-    void MeshRenderer::BeginScene(const Camera& camera, const std::span<const Light3D> lights)
+    void MeshRenderer::BeginScene(const Camera& camera, const std::span<const Light3D> lights,
+                                  const EnvironmentSettings& environment)
     {
         if (m_InScene)
             throw LogicError("MeshRenderer::BeginScene: the previous scene has not been ended with EndScene");
@@ -76,10 +106,45 @@ namespace ByteForge
             m_LightOverflowReported = true;
         }
 
+        if (!m_EnvironmentReady || environment != m_EnvironmentSettings)
+        {
+            m_EnvironmentSettings = environment;
+            m_Sky = PrepareSkyGradient(environment, m_LinearizeColors);
+            m_AmbientSH = ProjectAmbient(m_Sky);
+            m_EnvironmentReady = true;
+        }
+
+        SceneEnvironment sceneEnvironment{
+            .AmbientSH    = m_AmbientSH,
+            .SkyColor     = m_Sky.Sky,
+            .HorizonColor = m_Sky.Horizon,
+            .GroundColor  = m_Sky.Ground
+        };
+
+        const f32 sunSize = std::isfinite(environment.Sky.SunSize) ? std::clamp(environment.Sky.SunSize, 0.0f, MaxSunSize)
+                                                                   : 0.0f;
+        if (environment.Mode == EnvironmentMode::Procedural && sunSize > 0.0f && !prepared.Directional.empty())
+        {
+            const auto brightness = [](const SceneDirectionalLight& light)
+            {
+                return light.Color.r + light.Color.g + light.Color.b;
+            };
+            const SceneDirectionalLight& sun = *std::ranges::max_element(prepared.Directional, {}, brightness);
+
+            const f32 radius = glm::radians(sunSize) * 0.5f;
+            sceneEnvironment.SunDirection = -sun.Direction;
+            sceneEnvironment.SunColor     = sun.Color * SunDiscBrightness;
+            sceneEnvironment.SunCosOuter  = std::cos(radius);
+            sceneEnvironment.SunCosInner  = std::cos(radius * 0.7f);
+        }
+
+        m_InverseViewProjection = glm::inverse(camera.GetViewProjection());
+
         Renderer::BeginScene(camera, SceneLighting{
-            .Ambient           = prepared.Ambient,
+            .Ambient           = glm::vec3(0.0f),
             .DirectionalLights = prepared.Directional,
-            .Lights3D          = prepared.Lights
+            .Lights3D          = prepared.Lights,
+            .Environment       = sceneEnvironment
         });
         m_InScene = true;
     }
@@ -90,6 +155,14 @@ namespace ByteForge
             throw LogicError("MeshRenderer::EndScene: BeginScene has not been called");
 
         m_InScene = false;
+    }
+
+    void MeshRenderer::DrawSkybox()
+    {
+        if (!m_InScene)
+            throw LogicError("MeshRenderer::DrawSkybox: call it between BeginScene and EndScene");
+
+        Renderer::Submit(m_Skybox, m_FullscreenTriangle, SkyboxDraw{ .InverseViewProjection = m_InverseViewProjection });
     }
 
     void MeshRenderer::DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material,

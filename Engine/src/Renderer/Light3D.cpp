@@ -55,10 +55,6 @@ namespace ByteForge
 
             switch (light.Type)
             {
-                case Light3DType::Ambient:
-                    prepared.Ambient += color;
-                    break;
-
                 case Light3DType::Directional:
                     prepared.Directional.push_back({
                         .Direction = NormalizedOr(light.Direction, glm::vec3(0.0f, -1.0f, 0.0f)),

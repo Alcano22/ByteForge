@@ -23,6 +23,7 @@ namespace ByteForge
         json["perspectiveNear"]  = component.PerspectiveNear;
         json["perspectiveFar"]   = component.PerspectiveFar;
         json["clearColor"]       = ToJson(component.ClearColor);
+        json["background"]       = std::string(magic_enum::enum_name(component.Background));
         json["useFixedAspect"]   = component.UseFixedAspect;
         json["fixedAspect"]      = component.FixedAspect;
         json["tonemapper"]       = std::string(magic_enum::enum_name(component.Tonemap.Mode));
@@ -51,6 +52,16 @@ namespace ByteForge
         component.FieldOfView     = json.value("fieldOfView", defaults.FieldOfView);
         component.PerspectiveNear = json.value("perspectiveNear", defaults.PerspectiveNear);
         component.PerspectiveFar  = json.value("perspectiveFar", defaults.PerspectiveFar);
+
+        component.Background = defaults.Background;
+        if (const auto background = json.find("background"); background != json.end() && background->is_string())
+        {
+            const std::string name = background->get<std::string>();
+            if (const std::optional<CameraBackground> parsed = magic_enum::enum_cast<CameraBackground>(name))
+                component.Background = *parsed;
+            else
+                CORE_WARN("Camera: unknown background '{}', using {}", name, magic_enum::enum_name(defaults.Background));
+        }
 
         if (json.contains("clearColor"))
             component.ClearColor = ToVec4(json.at("clearColor"));

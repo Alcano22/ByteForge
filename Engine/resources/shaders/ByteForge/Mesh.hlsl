@@ -188,7 +188,9 @@ float3 ShadeSurface(Surface surface, float3 worldPosition)
     const float3 diffuseColor = surface.BaseColor * (1.0 - metallic);
     const float3 f0 = lerp(float3(0.04, 0.04, 0.04), surface.BaseColor, metallic);
 
-    float3 color = u_AmbientColor.rgb * (diffuseColor + EnvironmentBRDF(f0, roughness, NoV)) * surface.Occlusion;
+    const float3 R = reflect(-V, N);
+    float3 color = (EvaluateAmbient(N) * diffuseColor + EvaluateAmbient(R) * EnvironmentBRDF(f0, roughness, NoV))
+                 * surface.Occlusion;
 
     for (uint i = 0; i < u_Light3DCount.x; ++i)
     {

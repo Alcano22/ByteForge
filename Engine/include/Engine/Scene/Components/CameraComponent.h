@@ -14,6 +14,12 @@ namespace ByteForge
         Perspective
     };
 
+    enum class CameraBackground : u8
+    {
+        SolidColor,
+        Skybox
+    };
+
     struct CameraComponent
     {
         bool Primary = true;
@@ -27,6 +33,7 @@ namespace ByteForge
         f32 PerspectiveNear = 0.1f;
         f32 PerspectiveFar = 1000.0f;
 
+        CameraBackground Background = CameraBackground::SolidColor;
         glm::vec4 ClearColor{ 0.01f, 0.01f, 0.01f, 1.0f };
 
         bool UseFixedAspect = true;

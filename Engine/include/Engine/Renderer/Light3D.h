@@ -12,7 +12,6 @@ namespace ByteForge
 {
     enum class Light3DType : u8
     {
-        Ambient,
         Directional,
         Point,
         Spot
@@ -38,7 +37,6 @@ namespace ByteForge
 
     struct PreparedLights3D
     {
-        glm::vec3 Ambient{ 0.0f };
         std::vector<SceneDirectionalLight> Directional;
         std::vector<SceneLight3D> Lights;
         usize DroppedDirectional = 0;

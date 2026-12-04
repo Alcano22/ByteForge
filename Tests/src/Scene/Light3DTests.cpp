@@ -4,6 +4,7 @@
 #include <Engine/Scene/SceneSerializer.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
@@ -72,4 +73,52 @@ TEST_CASE("The mesh material and tint survive the round trip through JSON", "[sc
     const auto& read = loaded.FindEntityByUUID(entity.GetUUID()).GetComponent<MeshRendererComponent>();
     CHECK(read.GetMaterial(0) == UUID(77));
     CHECK(read.Color == glm::vec4(0.5f, 0.25f, 1.0f, 1.0f));
+}
+
+TEST_CASE("The scene environment survives the round trip through JSON", "[scene][environment][serializer]")
+{
+    Scene scene;
+    EnvironmentSettings& environment = scene.GetEnvironment();
+    environment.Mode = EnvironmentMode::Procedural;
+    environment.Sky.SkyColor = { 0.1f, 0.2f, 0.3f };
+    environment.Sky.SunSize = 4.0f;
+    environment.Intensity = 1.5f;
+
+    Scene loaded;
+    SceneSerializer::Deserialize(loaded, SceneSerializer::Serialize(scene));
+    CHECK(loaded.GetEnvironment() == environment);
+}
+
+TEST_CASE("Ambient lights of old scenes become a color environment", "[scene][environment][serializer]")
+{
+    const nlohmann::json data = {
+        { "version", 1 },
+        { "entities", nlohmann::json::array({
+            {
+                { "uuid", 5 },
+                { "tag", "Ambient Light" },
+                { "light3D", { { "type", "Ambient" }, { "color", { 1.0, 0.5, 0.25 } }, { "intensity", 0.4 } } }
+            }
+        }) }
+    };
+
+    Scene scene;
+    SceneSerializer::Deserialize(scene, data);
+
+    const EnvironmentSettings& environment = scene.GetEnvironment();
+    CHECK(environment.Mode == EnvironmentMode::Color);
+    CHECK_THAT(environment.Color.r, Catch::Matchers::WithinAbs(0.4, 1e-6));
+    CHECK_THAT(environment.Color.g, Catch::Matchers::WithinAbs(0.2, 1e-6));
+    CHECK_THAT(environment.Color.b, Catch::Matchers::WithinAbs(0.1, 1e-6));
+
+    const Entity entity = scene.FindEntityByUUID(UUID(5));
+    REQUIRE(entity.IsValid());
+    CHECK_FALSE(entity.HasComponent<Light3DComponent>());
+}
+
+TEST_CASE("Scenes without an environment get the procedural sky", "[scene][environment][serializer]")
+{
+    Scene scene;
+    SceneSerializer::Deserialize(scene, nlohmann::json{ { "version", 1 }, { "entities", nlohmann::json::array() } });
+    CHECK(scene.GetEnvironment() == EnvironmentSettings{});
 }

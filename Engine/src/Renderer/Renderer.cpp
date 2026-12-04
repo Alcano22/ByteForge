@@ -64,6 +64,15 @@ namespace ByteForge
             };
         }
 
+        const SceneEnvironment& environment = lighting.Environment;
+        for (usize i = 0; i < environment.AmbientSH.size(); ++i)
+            uniforms.AmbientSH[i] = glm::vec4(environment.AmbientSH[i], 0.0f);
+        uniforms.SkyColor     = glm::vec4(environment.SkyColor, 0.0f);
+        uniforms.HorizonColor = glm::vec4(environment.HorizonColor, 0.0f);
+        uniforms.GroundColor  = glm::vec4(environment.GroundColor, 0.0f);
+        uniforms.SunDirection = glm::vec4(environment.SunDirection, environment.SunCosOuter);
+        uniforms.SunColor     = glm::vec4(environment.SunColor, environment.SunCosInner);
+
         RenderBackend::Get().BeginScene(uniforms);
     }
 

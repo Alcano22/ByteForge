@@ -65,7 +65,7 @@ namespace ByteForge
         m_Canvas.Render(settings.Tonemap,
             [&](MeshRenderer& meshes)
             {
-                scene->RenderMeshes(meshes, camera);
+                scene->RenderMeshes(meshes, camera, settings.Background == CameraBackground::Skybox);
             },
             [&](Renderer2D& sprites, LineRenderer&)
             {
