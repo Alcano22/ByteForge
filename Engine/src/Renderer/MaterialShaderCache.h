@@ -58,6 +58,7 @@ namespace ByteForge
         Ref<Shader> m_ErrorShader;
         Ref<Pipeline> m_ErrorPipeline;
         Ref<Texture2D> m_WhiteTexture;
+        Ref<Texture2D> m_FlatNormalTexture;
 
         std::unordered_map<const Shader*, PipelineEntry> m_Pipelines;
         std::unordered_map<UUID, u64> m_Reported;

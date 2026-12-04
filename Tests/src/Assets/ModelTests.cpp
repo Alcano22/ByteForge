@@ -92,7 +92,11 @@ TEST_CASE("A glTF triangle with an embedded buffer is parsed", "[assets][model]"
     CheckNear(mesh.Vertices[1].Position, { 1.0f, 0.0f, 0.0f });
 
     for (const MeshVertex& vertex : mesh.Vertices)
+    {
         CheckNear(vertex.Normal, { 0.0f, 0.0f, 1.0f });
+        CHECK_THAT(glm::dot(glm::vec3(vertex.Tangent), vertex.Normal), WithinAbs(0.0, 1e-4));
+        CHECK(std::abs(vertex.Tangent.w) == 1.0f);
+    }
 }
 
 TEST_CASE("Model nodes keep their hierarchy and transforms", "[assets][model]")

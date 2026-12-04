@@ -6,6 +6,8 @@
 #include <magic_enum/magic_enum.hpp>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <exception>
 #include <format>
 #include <utility>
@@ -36,6 +38,14 @@ namespace ByteForge
     {
         m_ErrorShader = Shader::Load(errorShader, entityIds ? EntityIdDefines() : std::vector<std::string>{});
         m_ErrorPipeline = m_CreatePipeline(m_ErrorShader, GetDefaultBlend(domain));
+
+        constexpr std::array<std::byte, 4> flat{ std::byte{ 128 }, std::byte{ 128 },
+                                                 std::byte{ 255 }, std::byte{ 255 } };
+        m_FlatNormalTexture = Texture2D::Create(1, 1, flat, {
+            .Format       = ImageFormat::RGBA8_UNORM,
+            .Filter       = TextureFilter::Nearest,
+            .GenerateMips = false
+        });
     }
 
     bool MaterialShaderCache::HasTexture(const Shader& program, const std::string_view name)
@@ -114,7 +124,8 @@ namespace ByteForge
 
                 const UUID handle = std::get<MaterialTexture>(value).Handle;
                 const TextureAsset* texture = handle.IsSet() ? asset.FindTexture(handle) : nullptr;
-                material.Set(property.Name, texture != nullptr ? texture->GetTexture() : m_WhiteTexture);
+                const Ref<Texture2D>& fallback = property.IsNormalMap ? m_FlatNormalTexture : m_WhiteTexture;
+                material.Set(property.Name, texture != nullptr ? texture->GetTexture() : fallback);
                 continue;
             }
 

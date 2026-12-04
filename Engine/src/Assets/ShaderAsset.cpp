@@ -230,6 +230,14 @@ namespace ByteForge
                     target.Default = std::move(values);
                     any = true;
                     i = close + 1;
+                } else if (key == "toggle")
+                {
+                    target.Toggle = true;
+                    any = true;
+                } else if (key == "normal")
+                {
+                    target.NormalMap = true;
+                    any = true;
                 } else if (key == "tooltip" || key == "name")
                 {
                     const std::string_view rest = Trim(text.substr(i));
@@ -625,6 +633,17 @@ BYTEFORGE_SURFACE(MySurface)
                 property.Range = annotations->Range;
             }
 
+            if (annotations != nullptr && annotations->Toggle)
+            {
+                if (value.Type != ShaderDataType::Int)
+                    return Unexpected("'{}': @toggle needs an int", value.Name);
+
+                property.IsToggle = true;
+            }
+
+            if (annotations != nullptr && annotations->NormalMap)
+                return Unexpected("'{}': @normal is for textures", value.Name);
+
             if (annotations != nullptr && !annotations->Default.empty())
             {
                 const u32 components = ComponentCount(property);
@@ -652,11 +671,13 @@ BYTEFORGE_SURFACE(MySurface)
             if (skipped(texture)) continue;
 
             const ShaderAnnotations* annotations = annotationsOf(texture);
-            if (annotations != nullptr && (annotations->Color || annotations->Range || !annotations->Default.empty()))
-                return Unexpected("'{}': textures only take @name and @tooltip", texture);
+            if (annotations != nullptr && (annotations->Color || annotations->Range || annotations->Toggle ||
+                                           !annotations->Default.empty()))
+                return Unexpected("'{}': textures only take @name, @tooltip and @normal", texture);
 
             ShaderProperty property = makeProperty(texture, annotations);
             property.Type = ShaderPropertyType::Texture;
+            property.IsNormalMap = annotations != nullptr && annotations->NormalMap;
             properties.push_back(std::move(property));
         }
 

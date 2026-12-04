@@ -18,6 +18,7 @@ struct MeshVertexInput
     float3 Position : POSITION;
     float3 Normal   : NORMAL;
     float2 TexCoord : TEXCOORD0;
+    float4 Tangent  : TANGENT;
 };
 
 struct MeshVertexOutput
@@ -25,6 +26,7 @@ struct MeshVertexOutput
     float4 Position               : SV_Position;
     float3 WorldPosition          : WORLDPOS;
     float3 Normal                 : NORMAL;
+    float4 Tangent                : TANGENT;
     float2 TexCoord               : TEXCOORD0;
     float4 Tint                   : COLOR;
     nointerpolation uint EntityId : ENTITYID;
@@ -40,6 +42,17 @@ float3 TransformNormal(float4x4 model, float3 normal)
     return dot(c0, cross(c1, c2)) < 0.0 ? -cofactor : cofactor;
 };
 
+float4 TransformTangent(float4x4 model, float4 tangent)
+{
+    const float3 c0 = model._m00_m10_m20;
+    const float3 c1 = model._m01_m11_m21;
+    const float3 c2 = model._m02_m12_m22;
+
+    const float3 direction = c0 * tangent.x + c1 * tangent.y + c2 * tangent.z;
+    const float handedness = dot(c0, cross(c1, c2)) < 0.0 ? -1.0 : 1.0;
+    return float4(direction, tangent.w * handedness);
+}
+
 MeshVertexOutput MeshVertex(MeshVertexInput input)
 {
     const float4 world = mul(u_Draw.Model, float4(input.Position, 1.0));
@@ -48,6 +61,7 @@ MeshVertexOutput MeshVertex(MeshVertexInput input)
     output.Position      = mul(u_ViewProjection, world);
     output.WorldPosition = world.xyz;
     output.Normal        = TransformNormal(u_Draw.Model, input.Normal);
+    output.Tangent       = TransformTangent(u_Draw.Model, input.Tangent);
     output.TexCoord      = input.TexCoord;
     output.Tint          = u_Draw.Tint;
     output.EntityId      = u_Draw.EntityId;
@@ -76,6 +90,29 @@ Surface DefaultSurface(MeshVertexOutput input)
     surface.Emission  = float3(0.0, 0.0, 0.0);
     surface.Normal    = normalize(input.Normal);
     return surface;
+}
+
+float3 UnpackNormal(float4 texel, float scale, bool flipGreen)
+{
+    float3 normal = texel.xyz * 2.0 - 1.0;
+    if (flipGreen)
+        normal.y = -normal.y;
+    normal.xy *= scale;
+    return normalize(normal);
+}
+
+float3 TangentToWorld(MeshVertexOutput input, float3 tangentNormal)
+{
+    const float3 N = normalize(input.Normal);
+
+    float3 T = input.Tangent.xyz - N * dot(N, input.Tangent.xyz);
+    const float lengthT = length(T);
+    if (lengthT < 1e-6)
+        return N;
+    T /= lengthT;
+
+    const float3 B = cross(N, T) * input.Tangent.w;
+    return normalize(T * tangentNormal.x + B * tangentNormal.y + N * tangentNormal.z);
 }
 
 float3 EnvironmentBRDF(float3 f0, float roughness, float NoV)

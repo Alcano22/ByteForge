@@ -4,6 +4,7 @@
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Scene.h"
+#include "Engine/Renderer/MeshTangents.h"
 
 #include <fastgltf/core.hpp>
 #include <fastgltf/tools.hpp>
@@ -258,7 +259,7 @@ namespace ByteForge
                                  const std::span<const std::span<const std::byte>> buffers,
                                  const fastgltf::Primitive& primitive, const f32 scale, ModelMeshData& mesh)
         {
-            std::optional<usize> positionIndex, normalIndex, texCoordIndex;
+            std::optional<usize> positionIndex, normalIndex, texCoordIndex, tangentIndex;
             for (const auto& attribute : primitive.attributes)
             {
                 if (attribute.name == "POSITION")
@@ -267,6 +268,8 @@ namespace ByteForge
                     normalIndex = attribute.accessorIndex;
                 else if (attribute.name == "TEXCOORD_0")
                     texCoordIndex = attribute.accessorIndex;
+                else if (attribute.name == "TANGENT")
+                    tangentIndex = attribute.accessorIndex;
             }
 
             if (!positionIndex)
@@ -294,10 +297,17 @@ namespace ByteForge
                 texCoords = *read;
             }
 
-            if (mesh.Vertices.size() + positions->Count > std::numeric_limits<u32>::max())
-                return Unexpected("the mesh has too many vertices");
+            std::optional<AccessorReader> tangents;
+            if (tangentIndex && normals)
+            {
+                const Result<AccessorReader> read = ReadAccessor(asset, buffers, *tangentIndex, 4);
+                if (!read || read->Count != positions->Count)
+                    return Unexpected("the tangents do not match the positions: {}", read ? "wrong count" : read.error());
+                tangents = *read;
+            }
 
-            const auto first = static_cast<u32>(mesh.Vertices.size());
+            std::vector<MeshVertex> vertices;
+            vertices.reserve(positions->Count);
             for (usize i = 0; i < positions->Count; ++i)
             {
                 MeshVertex vertex;
@@ -306,7 +316,12 @@ namespace ByteForge
                     vertex.Normal = glm::vec3(normals->Get(i, 0), normals->Get(i, 1), normals->Get(i, 2));
                 if (texCoords)
                     vertex.TexCoord = glm::vec2(texCoords->Get(i, 0), texCoords->Get(i, 1));
-                mesh.Vertices.push_back(vertex);
+                if (tangents)
+                {
+                    vertex.Tangent = glm::vec4(tangents->Get(i, 0), tangents->Get(i, 1), tangents->Get(i, 2),
+                                               tangents->Get(i, 3) < 0.0f ? -1.0f : 1.0f);
+                }
+                vertices.push_back(vertex);
             }
 
             std::vector<u32> triangles;
@@ -322,22 +337,32 @@ namespace ByteForge
                     const u32 index = indices->GetIndex(i);
                     if (index >= positions->Count)
                         return Unexpected("an index points past the vertices");
-                    triangles.push_back(first + index);
+                    triangles.push_back(index);
                 }
             } else
             {
                 triangles.reserve(positions->Count);
                 for (usize i = 0; i < positions->Count; ++i)
-                    triangles.push_back(first + static_cast<u32>(i));
+                    triangles.push_back(static_cast<u32>(i));
             }
 
             if (triangles.size() % 3 != 0)
                 return Unexpected("a triangle list has {} indices, which is not a multiple of 3", triangles.size());
 
             if (!normals)
-                ComputeNormals(mesh.Vertices, first, triangles);
+                ComputeNormals(vertices, 0, triangles);
 
-            mesh.Indices.insert(mesh.Indices.end(), triangles.begin(), triangles.end());
+            if (!tangents)
+                GenerateTangents(vertices, triangles);
+
+            if (mesh.Vertices.size() + vertices.size() > std::numeric_limits<u32>::max())
+                return Unexpected("the mesh has too many vertices");
+
+            const auto first = static_cast<u32>(mesh.Vertices.size());
+            mesh.Vertices.insert(mesh.Vertices.end(), vertices.begin(), vertices.end());
+            for (const u32 index : triangles)
+                mesh.Indices.push_back(first + index);
+
             return {};
         }
 

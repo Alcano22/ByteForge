@@ -55,7 +55,9 @@ namespace ByteForge::EditorUI
             }
 
             TextureAssetSettings& settings = s_Settings;
-            bool apply = EditTextureSettings(settings.Sampling);
+            bool apply = EnumCombo<TextureType>("Texture Type", settings.Type, magic_enum::enum_values<TextureType>());
+            ImGui::SetItemTooltip("Normal Map loads the texture as linear data, as normal maps need");
+            apply |= EditTextureSettings(settings.Sampling, settings.Type == TextureType::NormalMap);
 
             ImGui::SeparatorText("Sprite");
 
@@ -411,6 +413,23 @@ namespace ByteForge::EditorUI
             return changed;
         }
 
+        void DrawNormalMapCheck(const UUID texture)
+        {
+            AssetMetadata metadata;
+            if (!texture.IsSet() || !AssetRegistry::TryGetMetadata(texture, metadata)) return;
+
+            const TextureAssetSettings* settings = metadata.GetSettings<TextureAssetSettings>();
+            if (settings != nullptr && settings->Type == TextureType::NormalMap) return;
+
+            ErrorTextWrapped("This texture is not marked as a normal map, so it loads as sRGB color.");
+            if (ImGui::SmallButton("Mark as Normal Map"))
+            {
+                TextureAssetSettings fixedSettings = settings != nullptr ? *settings : TextureAssetSettings{};
+                fixedSettings.Type = TextureType::NormalMap;
+                EditorContext::ApplyTextureSettings(texture, fixedSettings);
+            }
+        }
+
         bool DrawMaterialProperty(const ShaderProperty& property, MaterialValue& value, EditorContext& context)
         {
             const char* label = property.DisplayName.c_str();
@@ -428,10 +447,19 @@ namespace ByteForge::EditorUI
                 case ShaderPropertyType::Int:
                 {
                     i32& number = std::get<i32>(value);
-                    changed = property.Range
-                            ? ImGui::SliderInt(label, &number, static_cast<i32>(property.Range->x),
-                                               static_cast<i32>(property.Range->y))
-                            : ImGui::DragInt(label, &number);
+                    if (property.IsToggle)
+                    {
+                        bool enabled = number != 0;
+                        changed = ImGui::Checkbox(label, &enabled);
+                        if (changed)
+                            number = enabled ? 1 : 0;
+                    } else
+                    {
+                        changed = property.Range
+                                ? ImGui::SliderInt(label, &number, static_cast<i32>(property.Range->x),
+                                                   static_cast<i32>(property.Range->y))
+                                : ImGui::DragInt(label, &number);
+                    }
                     break;
                 }
                 case ShaderPropertyType::Vector2:
@@ -450,9 +478,16 @@ namespace ByteForge::EditorUI
                     break;
                 }
                 case ShaderPropertyType::Texture:
-                    changed = AssetReferenceField(label, AssetType::Texture2D, std::get<MaterialTexture>(value).Handle,
-                                                  context.SelectionContext, "White");
-                    break;
+                {
+                    UUID& handle = std::get<MaterialTexture>(value).Handle;
+                    changed = AssetReferenceField(label, AssetType::Texture2D, handle, context.SelectionContext,
+                                                  property.IsNormalMap ? "Flat" : "White");
+                    if (!property.Tooltip.empty())
+                        ImGui::SetItemTooltip("%s", property.Tooltip.c_str());
+                    if (property.IsNormalMap)
+                        DrawNormalMapCheck(handle);
+                    return changed;
+                }
             }
 
             if (!property.Tooltip.empty())

@@ -36,6 +36,8 @@ namespace ByteForge
         bool Color = false;
         std::optional<glm::vec2> Range;
         std::vector<f32> Default;
+        bool Toggle = false;
+        bool NormalMap = false;
         std::string DisplayName;
         std::string Tooltip;
 
@@ -82,6 +84,8 @@ namespace ByteForge
         std::string Tooltip;
 
         glm::vec4 Default{ 0.0f };
+        bool IsToggle = false;
+        bool IsNormalMap = false;
     };
 
     [[nodiscard]] BYTEFORGE_API std::span<const std::string_view> GetReservedShaderNames(ShaderDomain domain);

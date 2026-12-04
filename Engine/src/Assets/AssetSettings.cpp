@@ -147,14 +147,15 @@ namespace ByteForge
 
                 const TextureSettings& sampling = value.Sampling;
                 return nlohmann::json{
-                    { "format",        std::string(magic_enum::enum_name(sampling.Format)) },
-                    { "filter",        std::string(magic_enum::enum_name(sampling.Filter)) },
-                    { "wrap",          std::string(magic_enum::enum_name(sampling.Wrap))   },
-                    { "generateMips",  sampling.GenerateMips                               },
-                    { "spriteMode",    std::string(magic_enum::enum_name(value.Mode))      },
-                    { "pixelsPerUnit", value.PixelsPerUnit                                 },
+                    { "format",        std::string(magic_enum::enum_name(sampling.Format))     },
+                    { "filter",        std::string(magic_enum::enum_name(sampling.Filter))     },
+                    { "wrap",          std::string(magic_enum::enum_name(sampling.Wrap))       },
+                    { "generateMips",  sampling.GenerateMips                                   },
+                    { "spriteMode",    std::string(magic_enum::enum_name(value.Mode))          },
+                    { "pixelsPerUnit", value.PixelsPerUnit                                     },
                     { "pivot",         nlohmann::json::array({ value.Pivot.x, value.Pivot.y }) },
-                    { "sprites",       std::move(sprites)                                  }
+                    { "sprites",       std::move(sprites)                                      },
+                    { "type",          std::string(magic_enum::enum_name(value.Type))          }
                 };
             } else if constexpr (std::is_same_v<T, AudioClipSettings>)
                 return nlohmann::json{ { "stream", value.Stream } };
@@ -193,6 +194,7 @@ namespace ByteForge
                 settings.PixelsPerUnit = NumberOr(data, "pixelsPerUnit", settings.PixelsPerUnit);
                 settings.Pivot         = Vec2Or(data, "pivot", settings.Pivot);
                 settings.Sprites       = ReadSprites(data);
+                settings.Type          = EnumOr(data, "type", settings.Type);
 
                 if (!std::isfinite(settings.PixelsPerUnit) || settings.PixelsPerUnit <= 0.0f)
                 {

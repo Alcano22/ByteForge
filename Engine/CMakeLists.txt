@@ -87,6 +87,11 @@ endif()
 
 target_precompile_headers(ByteForgeCore PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include/Engine/Core/CorePCH.h)
 
+enable_language(C)
+add_library(mikktspace STATIC vendor/mikktspace/mikktspace.c)
+target_include_directories(mikktspace PUBLIC vendor/mikktspace)
+set_target_properties(mikktspace PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 add_library(Engine SHARED
         src/Core/Application.cpp
         src/Core/Window.cpp
@@ -168,6 +173,7 @@ add_library(Engine SHARED
         src/Renderer/PerspectiveCamera.cpp
         src/Renderer/Mesh.cpp
         src/Renderer/MeshPrimitives.cpp
+        src/Renderer/MeshTangents.cpp
         src/Renderer/MeshRenderer.cpp
         src/Renderer/ShaderLibrary.cpp
         src/Renderer/Light2D.cpp
@@ -280,6 +286,7 @@ target_link_libraries(Engine PRIVATE
         unofficial::spirv-reflect
         box2d::box2d
         fastgltf::fastgltf
+        mikktspace
         SDL3::SDL3
         msdfgen::msdfgen-core
         msdfgen::msdfgen-ext

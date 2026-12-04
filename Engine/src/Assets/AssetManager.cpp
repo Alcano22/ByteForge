@@ -77,7 +77,7 @@ namespace ByteForge
         void RequestLoad(const UUID handle, const AssetMetadata& metadata)
         {
             const TextureAssetSettings* stored = metadata.GetSettings<TextureAssetSettings>();
-            const TextureSettings settings = stored != nullptr ? stored->Sampling : TextureSettings{};
+            const TextureSettings settings = stored != nullptr ? GetLoadSettings(*stored) : TextureSettings{};
             const fs::path path = metadata.Path;
             AssetSource source = AssetRegistry::GetSource();
 

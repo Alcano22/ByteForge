@@ -165,3 +165,17 @@ TEST_CASE("Moving a texture moves its sprites along", "[assets][sprites]")
     CHECK(AssetRegistry::GetHandle("Characters/Sheet.png") == fixture.Texture);
     CHECK_FALSE(AssetRegistry::GetHandle("Sheet.png").IsSet());
 }
+
+TEST_CASE("The texture type survives the meta file and makes normal maps linear", "[assets][textures]")
+{
+    TextureAssetSettings original;
+    original.Type = TextureType::NormalMap;
+    original.Sampling.Format = ImageFormat::RGBA8_SRGB;
+
+    const AssetSettings restored = DeserializeAssetSettings(AssetType::Texture2D, SerializeAssetSettings(original));
+    const auto& settings = std::get<TextureAssetSettings>(restored);
+
+    CHECK(settings.Type == TextureType::NormalMap);
+    CHECK(GetLoadSettings(settings).Format == ImageFormat::RGBA8_UNORM);
+    CHECK(GetLoadSettings(TextureAssetSettings{}).Format == ImageFormat::RGBA8_SRGB);
+}

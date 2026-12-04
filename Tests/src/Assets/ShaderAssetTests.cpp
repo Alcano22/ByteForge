@@ -369,3 +369,36 @@ TEST_CASE("Shader variants are built once and cached, failures too", "[assets][s
     CHECK_FALSE(asset.GetVariant(lit));
     CHECK(calls == 2);
 }
+
+TEST_CASE("@toggle makes an int a checkbox and @normal marks normal map textures", "[assets][shader]")
+{
+    const ShaderSourceInfo info = Parse("// @domain Mesh\n// @toggle\nint u_FlipGreen;\n// @normal\nTexture2D u_NormalMap;\n");
+    CHECK(info.Annotations.at("u_FlipGreen").Toggle);
+    CHECK(info.Annotations.at("u_NormalMap").NormalMap);
+
+    const ShaderMaterialLayout layout{
+        .Values   = { { "u_FlipGreen", ShaderDataType::Int, 0, 4 } },
+        .Textures = { "u_NormalMap" },
+        .UniformBlockCount = 1
+    };
+
+    const Result<std::vector<ShaderProperty>> properties = BuildShaderProperties(layout, info);
+    RequireSuccess(properties);
+    REQUIRE(properties->size() == 2);
+    CHECK((*properties)[0].IsToggle);
+    CHECK((*properties)[1].IsNormalMap);
+
+    ShaderSourceInfo wrong{ .Domain = ShaderDomain::Mesh };
+    wrong.Annotations["u_FlipGreen"] = { .NormalMap = true };
+    const auto normalOnValue = BuildShaderProperties(layout, wrong);
+    REQUIRE_FALSE(normalOnValue);
+    CHECK(normalOnValue.error() == "'u_FlipGreen': @normal is for textures");
+
+    const ShaderMaterialLayout floatLayout{ .Values = { { "u_Glow", ShaderDataType::Float, 0, 4 } },
+                                            .UniformBlockCount = 1 };
+    ShaderSourceInfo toggleOnFloat{ .Domain = ShaderDomain::Mesh };
+    toggleOnFloat.Annotations["u_Glow"] = { .Toggle = true };
+    const auto toggled = BuildShaderProperties(floatLayout, toggleOnFloat);
+    REQUIRE_FALSE(toggled);
+    CHECK(toggled.error() == "'u_Glow': @toggle needs an int");
+}

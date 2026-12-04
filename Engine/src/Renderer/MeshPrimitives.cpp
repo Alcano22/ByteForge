@@ -1,5 +1,6 @@
 #include "Engine/Renderer/MeshPrimitives.h"
 #include "Engine/Renderer/MeshVertex.h"
+#include "Engine/Renderer/MeshTangents.h"
 
 #include <glm/gtc/constants.hpp>
 
@@ -67,6 +68,7 @@ namespace ByteForge::MeshPrimitives
                 indices.push_back(first + index);
         }
 
+        GenerateTangents(vertices, indices);
         return CreateMesh(vertices, indices);
     }
 
@@ -112,6 +114,7 @@ namespace ByteForge::MeshPrimitives
             }
         }
 
+        GenerateTangents(vertices, indices);
         return CreateMesh(vertices, indices);
     }
 
@@ -123,14 +126,15 @@ namespace ByteForge::MeshPrimitives
         const f32 half = size * 0.5f;
         constexpr glm::vec3 up{ 0.0f, 1.0f, 0.0f };
 
-        const std::vector<MeshVertex> vertices{
+        std::vector<MeshVertex> vertices{
                 { .Position = { -half, 0.0f,  half }, .Normal = up, .TexCoord = { 0.0f, 1.0f } },
                 { .Position = {  half, 0.0f,  half }, .Normal = up, .TexCoord = { 1.0f, 1.0f } },
                 { .Position = {  half, 0.0f, -half }, .Normal = up, .TexCoord = { 1.0f, 0.0f } },
                 { .Position = { -half, 0.0f, -half }, .Normal = up, .TexCoord = { 0.0f, 0.0f } }
         };
-        const std::vector<u32> indices{ 0, 1, 2, 2, 3, 0 };
+        std::vector<u32> indices{ 0, 1, 2, 2, 3, 0 };
 
+        GenerateTangents(vertices, indices);
         return CreateMesh(vertices, indices);
     }
 

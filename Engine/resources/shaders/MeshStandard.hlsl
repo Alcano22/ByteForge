@@ -16,7 +16,11 @@
 [[vk::binding(6, 1)]] Texture2D u_EmissionMap;
 [[vk::binding(7, 1)]] SamplerState u_EmissionMapSampler;
 
-[[vk::binding(8, 1)]] cbuffer MaterialUBO
+// @normal @tooltip Tangent-space normal map, OpenGL style (green up); set the texture type to Normal Map
+[[vk::binding(8, 1)]] Texture2D u_NormalMap;
+[[vk::binding(9, 1)]] SamplerState u_NormalMapSampler;
+
+[[vk::binding(10, 1)]] cbuffer MaterialUBO
 {
     // @color @default(1, 1, 1, 1) @tooltip Multiplied with the base color map and the Mesh Renderer's color
     float4 u_BaseColor;
@@ -32,18 +36,29 @@
     float3 u_EmissionColor;
     // @range(0, 20) @default(1) @tooltip Above 1 the emission glows past white, the tonemapper handles that
     float u_EmissionStrength;
+    // @range(0, 2) @default(1) @tooltip 0 turns the normal map off, above 1 exaggerates it
+    float u_NormalScale;
+    // @toggle @tooltip For DirectX-style normal maps (green down), e.g. from Unreal or some Substance exports
+    int u_FlipGreen;
+    // @default(1, 1) @name Tiling @tooltip How often the maps repeat across the mesh; keep it positive, negative values mirror the maps and the normal map then lights the wrong way
+    float2 u_UVScale;
+    // @default(0, 0) @name Offset @tooltip Shifts all maps, 1 is one full texture
+    float2 u_UVOffset;
 };
 
 MeshVertexOutput VSMain(MeshVertexInput input) { return MeshVertex(input); }
 
 Surface StandardSurface(MeshVertexOutput input)
 {
-    const float4 baseColor = u_BaseColorMap.Sample(u_BaseColorMapSampler, input.TexCoord) * u_BaseColor;
+    const float2 uv = input.TexCoord * u_UVScale + u_UVOffset;
+
+    const float4 baseColor = u_BaseColorMap.Sample(u_BaseColorMapSampler, uv) * u_BaseColor;
     if (baseColor.a < u_AlphaCutoff) discard;
 
-    const float4 metallicRoughness = u_MetallicRoughnessMap.Sample(u_MetallicRoughnessMapSampler, input.TexCoord);
-    const float occlusion = u_OcclusionMap.Sample(u_OcclusionMapSampler, input.TexCoord).r;
-    const float3 emission = u_EmissionMap.Sample(u_EmissionMapSampler, input.TexCoord).rgb;
+    const float4 metallicRoughness = u_MetallicRoughnessMap.Sample(u_MetallicRoughnessMapSampler, uv);
+    const float occlusion = u_OcclusionMap.Sample(u_OcclusionMapSampler, uv).r;
+    const float3 emission = u_EmissionMap.Sample(u_EmissionMapSampler, uv).rgb;
+    const float4 normalTexel = u_NormalMap.Sample(u_NormalMapSampler, uv);
 
     Surface surface = DefaultSurface(input);
     surface.BaseColor *= baseColor.rgb;
@@ -51,6 +66,7 @@ Surface StandardSurface(MeshVertexOutput input)
     surface.Roughness  = u_Roughness * metallicRoughness.g;
     surface.Occlusion  = lerp(1.0, occlusion, u_OcclusionStrength);
     surface.Emission   = emission * u_EmissionColor * u_EmissionStrength;
+    surface.Normal     = TangentToWorld(input, UnpackNormal(normalTexel, u_NormalScale, u_FlipGreen != 0));
     return surface;
 }
 

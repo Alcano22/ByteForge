@@ -23,6 +23,7 @@ add_executable(ByteForgeTests
         src/Scene/MeshRendererTests.cpp
         src/Renderer/Light2DPreparationTests.cpp
         src/Renderer/Light3DPreparationTests.cpp
+        src/Renderer/MeshTangentsTests.cpp
         src/Scripting/InputAPITests.cpp
         src/Scripting/MathAPITests.cpp
         src/Scripting/LogicAPITests.cpp

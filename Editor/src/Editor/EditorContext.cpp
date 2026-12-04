@@ -129,7 +129,8 @@ namespace ByteForge
         AssetMetadata before;
         const TextureAssetSettings* stored = AssetRegistry::TryGetMetadata(handle, before)
                                            ? before.GetSettings<TextureAssetSettings>() : nullptr;
-        const bool resample = stored == nullptr || !(stored->Sampling == settings.Sampling);
+        const bool resample = stored == nullptr || stored->Sampling != settings.Sampling ||
+                                                   stored->Type != settings.Type;
 
         if (!AssetRegistry::SetSettings(handle, settings)) return;
 

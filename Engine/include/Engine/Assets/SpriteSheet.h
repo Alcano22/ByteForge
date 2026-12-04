@@ -40,6 +40,12 @@ namespace ByteForge
 
     inline constexpr f32 DefaultPixelsPerUnit = 100.0f;
 
+    enum class TextureType : u8
+    {
+        Default,
+        NormalMap
+    };
+
     struct TextureAssetSettings
     {
         TextureSettings Sampling;
@@ -50,7 +56,16 @@ namespace ByteForge
         glm::vec2 Pivot{ 0.5f };
 
         std::vector<SpriteRegion> Sprites;
+        TextureType Type = TextureType::Default;
     };
+
+    [[nodiscard]] inline TextureSettings GetLoadSettings(const TextureAssetSettings& settings)
+    {
+        TextureSettings sampling = settings.Sampling;
+        if (settings.Type == TextureType::NormalMap)
+            sampling.Format = ImageFormat::RGBA8_UNORM;
+        return sampling;
+    }
 
     [[nodiscard]] inline UUID GetSingleSpriteId(const UUID texture)
     {
