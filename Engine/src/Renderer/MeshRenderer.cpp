@@ -91,11 +91,28 @@ namespace ByteForge
     void MeshRenderer::DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material,
                                 const glm::vec4& tint, const u32 entityId)
     {
+        if (!mesh)
+            throw LogicError("MeshRenderer::DrawMesh: the mesh must not be null");
+
+        for (usize i = 0; i < mesh->GetSubmeshes().size(); ++i)
+            DrawSubmesh(mesh, i, transform, material, tint, entityId);
+    }
+
+    void MeshRenderer::DrawSubmesh(const Ref<Mesh>& mesh, usize submesh, const glm::mat4& transform,
+                                   const Ref<MaterialAsset>& material, const glm::vec4& tint, const u32 entityId)
+    {
         if (!m_InScene)
             throw LogicError("MeshRenderer: meshes can only be drawn between BeginScene and EndScene");
 
         if (!mesh)
-            throw LogicError("MeshRenderer::DrawMesh: the mesh must not be null");
+            throw LogicError("MeshRenderer::DrawSubmesh: the mesh must not be null");
+
+        const std::span<const Submesh> submeshes = mesh->GetSubmeshes();
+        if (submesh >= submeshes.size())
+        {
+            throw LogicError("MeshRenderer::DrawSubmesh: submesh {} does not exist, the mesh has {}",
+                             submesh, submeshes.size());
+        }
 
         const Ref<MaterialAsset>& resolved = material ? material : AssetManager::GetDefaultMaterial(ShaderDomain::Mesh);
 
@@ -106,7 +123,8 @@ namespace ByteForge
             ._Pad     = {}
         };
 
-        Renderer::Submit(GetMaterial(resolved), mesh, data);
+        const DrawRange range{ .Count = submeshes[submesh].Count, .First = submeshes[submesh].First };
+        Renderer::Submit(GetMaterial(resolved), mesh, data, range);
     }
 
     Ref<Material> MeshRenderer::GetMaterial(const Ref<MaterialAsset>& asset)

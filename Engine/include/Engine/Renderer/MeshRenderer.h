@@ -46,6 +46,10 @@ namespace ByteForge
         void DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material = nullptr,
                       const glm::vec4& tint = glm::vec4(1.0f), u32 entityId = 0);
 
+        void DrawSubmesh(const Ref<Mesh>& mesh, usize submesh, const glm::mat4& transform,
+                         const Ref<MaterialAsset>& material = nullptr, const glm::vec4& tint = glm::vec4(1.0f),
+                         u32 entityId = 0);
+
         [[nodiscard]] const Ref<Mesh>& GetPrimitive(PrimitiveShape shape);
 
     private:

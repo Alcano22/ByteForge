@@ -438,7 +438,7 @@ namespace ByteForge
                 if (data.Indices.empty())
                     CORE_WARN("AssetManager: mesh '{}' has no triangles", data.Name);
                 else
-                    mesh = CreateMesh(data.Vertices, data.Indices);
+                    mesh = CreateMesh(data.Vertices, data.Indices, data.Submeshes);
                 break;
             }
         }

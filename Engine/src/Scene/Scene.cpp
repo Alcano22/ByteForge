@@ -564,11 +564,17 @@ namespace ByteForge
             const Ref<Mesh> mesh = ResolveMesh(meshRenderer, meshes);
             if (!mesh) continue;
 
-            const Ref<MaterialAsset> material = meshRenderer.Material.IsSet()
-                                              ? AssetManager::LoadMaterial(meshRenderer.Material) : nullptr;
+            const glm::mat4 model = GetCachedWorldTransform(handle, worlds).GetMatrix();
+            const u32 pickingId = ToPickingId(handle);
 
-            meshes.DrawMesh(mesh, GetCachedWorldTransform(handle, worlds).GetMatrix(), material, meshRenderer.Color,
-                            ToPickingId(handle));
+            for (usize slot = 0; slot < mesh->GetSubmeshes().size(); ++slot)
+            {
+                const UUID handleOfMaterial = meshRenderer.GetMaterial(slot);
+                const Ref<MaterialAsset> material = handleOfMaterial.IsSet()
+                                                  ? AssetManager::LoadMaterial(handleOfMaterial) : nullptr;
+
+                meshes.DrawSubmesh(mesh, slot, model, material, meshRenderer.Color, pickingId);
+            }
         }
         meshes.EndScene();
     }

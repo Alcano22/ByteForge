@@ -360,6 +360,11 @@ namespace ByteForge
 
             const auto first = static_cast<u32>(mesh.Vertices.size());
             mesh.Vertices.insert(mesh.Vertices.end(), vertices.begin(), vertices.end());
+
+            mesh.Submeshes.push_back({
+                .First = static_cast<u32>(mesh.Indices.size()),
+                .Count = static_cast<u32>(triangles.size())
+            });
             for (const u32 index : triangles)
                 mesh.Indices.push_back(first + index);
 

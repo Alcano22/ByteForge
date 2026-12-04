@@ -63,13 +63,13 @@ TEST_CASE("The mesh material and tint survive the round trip through JSON", "[sc
     const Entity entity = scene.CreateEntity("Crate");
 
     auto& meshRenderer = entity.AddComponent<MeshRendererComponent>();
-    meshRenderer.Material = UUID(77);
+    meshRenderer.SetMaterial(0, UUID(77));
     meshRenderer.Color = glm::vec4(0.5f, 0.25f, 1.0f, 1.0f);
 
     Scene loaded;
     SceneSerializer::Deserialize(loaded, SceneSerializer::Serialize(scene));
 
     const auto& read = loaded.FindEntityByUUID(entity.GetUUID()).GetComponent<MeshRendererComponent>();
-    CHECK(read.Material == UUID(77));
+    CHECK(read.GetMaterial(0) == UUID(77));
     CHECK(read.Color == glm::vec4(0.5f, 0.25f, 1.0f, 1.0f));
 }

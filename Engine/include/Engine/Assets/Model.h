@@ -1,8 +1,9 @@
 #pragma once
 
 #include "Engine/Core/Core.h"
-#include "Engine/Renderer/MeshVertex.h"
 #include "Engine/Scene/UUID.h"
+#include "Engine/Renderer/MeshVertex.h"
+#include "Engine/Renderer/Submesh.h"
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -29,6 +30,7 @@ namespace ByteForge
         std::string Name;
         std::vector<MeshVertex> Vertices;
         std::vector<u32> Indices;
+        std::vector<Submesh> Submeshes;
     };
 
     struct ModelNode

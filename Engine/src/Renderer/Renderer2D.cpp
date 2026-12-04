@@ -33,22 +33,6 @@ namespace ByteForge
                 { ShaderDataType::UInt,   "EntityId" }
             };
         }
-
-        bool HasTexture(const Shader& program, const std::string_view name)
-        {
-            return std::ranges::contains(program.GetMaterialLayout().Textures, name);
-        }
-
-        bool HasValue(const Shader& program, const std::string_view name)
-        {
-            return std::ranges::contains(program.GetMaterialLayout().Values, name, &ShaderMaterialValue::Name);
-        }
-
-        const std::vector<std::string>& EntityIdDefines()
-        {
-            static const std::vector<std::string> defines{ "ENTITY_ID" };
-            return defines;
-        }
     }
 
     Renderer2D::Renderer2D(const Renderer2DSpec& spec)

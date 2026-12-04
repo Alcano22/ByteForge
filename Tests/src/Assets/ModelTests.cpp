@@ -49,6 +49,16 @@ namespace
         return text;
     }
 
+    std::string MakeTwoPrimitiveGltf()
+    {
+        std::string text = MakeGltf(std::string("data:application/octet-stream;base64,") + std::string(TriangleBase64));
+        constexpr std::string_view one = R"([ { "attributes": { "POSITION": 0 }, "indices": 1 } ])";
+        constexpr std::string_view two = R"([ { "attributes": { "POSITION": 0 }, "indices": 1 },
+                                              { "attributes": { "POSITION": 0 }, "indices": 1 } ])";
+        text.replace(text.find(one), one.size(), two);
+        return text;
+    }
+
     std::span<const std::byte> Bytes(const std::string& text)
     {
         return std::as_bytes(std::span(text.data(), text.size()));
@@ -89,6 +99,7 @@ TEST_CASE("A glTF triangle with an embedded buffer is parsed", "[assets][model]"
     CHECK(mesh.Name == "Tri");
     REQUIRE(mesh.Vertices.size() == 3);
     CHECK(mesh.Indices == std::vector<u32>{ 0, 1, 2 });
+    CHECK(mesh.Submeshes == std::vector<Submesh>{ { .First = 0, .Count = 3 } });
     CheckNear(mesh.Vertices[1].Position, { 1.0f, 0.0f, 0.0f });
 
     for (const MeshVertex& vertex : mesh.Vertices)
@@ -213,4 +224,17 @@ TEST_CASE("A mesh renderer's mesh asset survives the round trip through JSON", "
     const Entity copy = loaded.FindEntityByUUID(entity.GetUUID());
     REQUIRE(copy.IsValid());
     CHECK(copy.GetComponent<MeshRendererComponent>().Mesh == UUID(4242));
+}
+
+TEST_CASE("Every glTF primitive becomes a submesh of one mesh", "[assets][model]")
+{
+    const std::string file = MakeTwoPrimitiveGltf();
+    const Result<ModelData> model = ParseModel(Bytes(file), NoFiles);
+    RequireSuccess(model);
+
+    REQUIRE(model->Meshes.size() == 1);
+    const ModelMeshData& mesh = model->Meshes[0];
+    CHECK(mesh.Vertices.size() == 6);
+    CHECK(mesh.Indices == std::vector<u32>{ 0, 1, 2, 3, 4, 5 });
+    CHECK(mesh.Submeshes == std::vector<Submesh>{ { .First = 0, .Count = 3 }, { .First = 3, .Count = 3 } });
 }

@@ -167,22 +167,55 @@ namespace ByteForge
             ImGui::SetItemTooltip("Brightness in stops before tonemapping, +1 doubles it");
         }
 
+        void DrawMaterialSlot(const char* label, MeshRendererComponent& meshRenderer,
+                              const usize slot, EditorContext& context)
+        {
+            UUID material = meshRenderer.GetMaterial(slot);
+            if (EditorUI::AssetReferenceField(label, AssetType::Material, material, context.SelectionContext,
+                                              "Default (Mesh Standard)"))
+                meshRenderer.SetMaterial(slot, material);
+
+            if (!material.IsSet()) return;
+
+            const Ref<ShaderAsset>& shader = AssetManager::LoadMaterial(material)->GetShader();
+            if (shader && shader->GetProgram() && shader->GetDomain() != ShaderDomain::Mesh)
+                EditorUI::ErrorTextWrapped("This material uses a sprite shader, this part is drawn magenta");
+        }
+
         void DrawMeshRenderer(MeshRendererComponent& meshRenderer, Entity, EditorContext& context)
         {
-            EditorUI::AssetReferenceField("Mesh", AssetType::Mesh, meshRenderer.Mesh, context.SelectionContext,
-                                          "Built-in Shape");
+            EditorUI::AssetReferenceField("Mesh", AssetType::Mesh, meshRenderer.Mesh,
+                                          context.SelectionContext, "Built-in Shape");
 
             if (!meshRenderer.Mesh.IsSet())
                 EditorUI::EnumCombo<PrimitiveShape>("Shape", meshRenderer.Shape, magic_enum::enum_values<PrimitiveShape>());
 
-            EditorUI::AssetReferenceField("Material", AssetType::Material, meshRenderer.Material,
-                                          context.SelectionContext, "Default (Mesh Standard)");
-
-            if (meshRenderer.Material.IsSet())
+            usize slots = 1;
+            if (meshRenderer.Mesh.IsSet())
             {
-                const Ref<ShaderAsset>& shader = AssetManager::LoadMaterial(meshRenderer.Material)->GetShader();
-                if (shader && shader->GetProgram() && shader->GetDomain() != ShaderDomain::Mesh)
-                    EditorUI::ErrorTextWrapped("This material uses a sprite shader, the mesh is drawn magenta");
+                if (const Ref<Mesh> mesh = AssetManager::LoadMesh(meshRenderer.Mesh))
+                    slots = mesh->GetSubmeshes().size();
+            }
+
+            if (slots == 1 && meshRenderer.Materials.size() <= 1)
+                DrawMaterialSlot("Material", meshRenderer, 0, context);
+            else if (ImGui::TreeNodeEx("Materials", ImGuiTreeNodeFlags_DefaultOpen, "Materials (%zu)", slots))
+            {
+                const usize shown = std::max(slots, meshRenderer.Materials.size());
+                for (usize slot = 0; slot < shown; ++slot)
+                {
+                    ImGui::PushID(static_cast<int>(slot));
+                    const std::string label = std::format("Element {}", slot);
+                    DrawMaterialSlot(label.c_str(), meshRenderer, slot, context);
+                    if (slot >= slots)
+                        ImGui::TextDisabled("Unused, the mesh has only %zu part(s)", slots);
+                    ImGui::PopID();
+                }
+
+                if (meshRenderer.Materials.size() > slots && ImGui::Button("Remove Unused Slots"))
+                    meshRenderer.Materials.resize(slots);
+
+                ImGui::TreePop();
             }
 
             ImGui::ColorEdit3("Color", glm::value_ptr(meshRenderer.Color));

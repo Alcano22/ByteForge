@@ -7,14 +7,22 @@
 #include <glm/glm.hpp>
 #include <nlohmann/json_fwd.hpp>
 
+#include <vector>
+
 namespace ByteForge
 {
-    struct MeshRendererComponent
+    struct BYTEFORGE_API MeshRendererComponent
     {
         UUID Mesh{ 0 };
         PrimitiveShape Shape = PrimitiveShape::Cube;
-        UUID Material{ 0 };
+        std::vector<UUID> Materials;
         glm::vec4 Color{ 1.0f };
+
+        [[nodiscard]] UUID GetMaterial(const usize slot) const
+        {
+            return slot < Materials.size() ? Materials[slot] : UUID{ 0 };
+        }
+        void SetMaterial(usize slot, UUID material);
 
         static void Write(const MeshRendererComponent& component, nlohmann::json& json);
         static void Read(MeshRendererComponent& component, const nlohmann::json& json);
