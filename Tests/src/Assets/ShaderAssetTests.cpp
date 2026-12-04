@@ -402,3 +402,23 @@ TEST_CASE("@toggle makes an int a checkbox and @normal marks normal map textures
     REQUIRE_FALSE(toggled);
     CHECK(toggled.error() == "'u_Glow': @toggle needs an int");
 }
+
+TEST_CASE("@name and @tooltip end at the next annotation", "[assets][shader]")
+{
+    const ShaderSourceInfo info = Parse(
+        "// @toggle @name Scale With Object @tooltip Tiling per meter, e.g. 2 means twice per meter\n"
+        "int u_ScaleWithObject;\n"
+        "// @tooltip Contact: art@studio for questions @range(0, 1)\n"
+        "float u_Glow;\n");
+
+    const ShaderAnnotations& scale = info.Annotations.at("u_ScaleWithObject");
+    CHECK(scale.Toggle);
+    CHECK(scale.DisplayName == "Scale With Object");
+    CHECK(scale.Tooltip == "Tiling per meter, e.g. 2 means twice per meter");
+
+    const ShaderAnnotations& glow = info.Annotations.at("u_Glow");
+    CHECK(glow.Tooltip == "Contact: art@studio for questions");
+    CHECK(glow.Range == glm::vec2(0.0f, 1.0f));
+
+    CHECK(ParseError("// @name @tooltip Text\nfloat x;") == "line 1: @name needs a text");
+}

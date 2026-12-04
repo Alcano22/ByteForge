@@ -240,13 +240,18 @@ namespace ByteForge
                     any = true;
                 } else if (key == "tooltip" || key == "name")
                 {
-                    const std::string_view rest = Trim(text.substr(i));
-                    if (rest.empty())
+                    usize end = i;
+                    while (end < text.size() &&
+                           !(text[end] == '@' && end > 0 && std::isspace(static_cast<u8>(text[end - 1])) != 0))
+                        ++end;
+
+                    const std::string_view value = Trim(text.substr(i, end - i));
+                    if (value.empty())
                         return Unexpected("line {}: @{} needs a text", line, key);
 
-                    (key == "tooltip" ? target.Tooltip : target.DisplayName) = std::string(rest);
+                    (key == "tooltip" ? target.Tooltip : target.DisplayName) = std::string(value);
                     any = true;
-                    i = text.size();
+                    i = end;
                 } else
                     return Unexpected("line {}: unknown annotation '@{}'", line, key);
 
