@@ -47,8 +47,10 @@ namespace ByteForge
 
             auto& transform = entity.GetComponent<TransformComponent>();
             if (type == Light3DType::Directional)
+            {
                 transform.Rotation = glm::quat(glm::radians(glm::vec3(-50.0f, -30.0f, 0.0f)));
-            else if (type == Light3DType::Spot)
+                light.CastShadows = true;
+            } else if (type == Light3DType::Spot)
                 transform.Rotation = glm::quat(glm::radians(glm::vec3(-90.0f, 0.0f, 0.0f)));
         }
 

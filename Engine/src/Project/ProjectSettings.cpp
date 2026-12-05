@@ -40,6 +40,13 @@ namespace ByteForge
                 settings.WindowHeight = window->value("height", defaults.WindowHeight);
             } else
                 settings.WindowTitle = settings.Name;
+
+            if (const auto shadows = json.find("shadows"); shadows != json.end() && shadows->is_object())
+            {
+                settings.Shadows.Distance = shadows->value("distance", defaults.Shadows.Distance);
+                settings.Shadows.CascadeCount = shadows->value("cascades", defaults.Shadows.CascadeCount);
+                settings.Shadows.Resolution = shadows->value("resolution", defaults.Shadows.Resolution);
+            }
         } catch (const nlohmann::json::exception& e)
         {
             return Unexpected("'{}' has invalid values: {}", ToUtf8(file), e.what());
@@ -48,6 +55,7 @@ namespace ByteForge
         if (settings.WindowWidth == 0 || settings.WindowHeight == 0)
             return Unexpected("'{}' has an empty window size", ToUtf8(file));
 
+        settings.Shadows = settings.Shadows.Sanitized();
         return settings;
     }
 
@@ -65,6 +73,11 @@ namespace ByteForge
                 { "title",  WindowTitle  },
                 { "width",  WindowWidth  },
                 { "height", WindowHeight }
+            } },
+            { "shadows", {
+                { "distance",   Shadows.Distance     },
+                { "cascades",   Shadows.CascadeCount },
+                { "resolution", Shadows.Resolution   }
             } }
         };
 

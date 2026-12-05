@@ -1,0 +1,133 @@
+#include "Editor/Settings/ProjectGraphicsPage.h"
+#include "Editor/EditorContext.h"
+#include "Editor/EditorWidgets.h"
+
+#include <Engine/Core/FileSystem.h>
+#include <Engine/Core/Log.h>
+#include <Engine/Project/Project.h>
+#include <Engine/Project/ProjectSettings.h>
+#include <Engine/Renderer/MeshRenderer.h>
+
+#include <imgui.h>
+
+#include <array>
+#include <format>
+#include <string>
+
+namespace ByteForge
+{
+    void ProjectGraphicsPage::Draw(EditorContext&)
+    {
+        if (!m_Dirty && (!m_Loaded || ReadFileTime() != m_FileTime))
+            Reload();
+
+        if (!m_Error.empty())
+        {
+            EditorUI::ErrorTextWrapped("%s", m_Error.c_str());
+            ImGui::Separator();
+        }
+
+        constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
+        bool changed = false;
+
+        ImGui::SeparatorText("Shadows");
+
+        changed |= ImGui::DragFloat("Distance", &m_Shadows.Distance, 0.5f, ShadowSettings::MinDistance,
+                                    ShadowSettings::MaxDistance, "%.1f m", clamp);
+        ImGui::SetItemTooltip("How far from the camera shadows are drawn; shorter is sharper");
+
+        auto cascades = static_cast<i32>(m_Shadows.CascadeCount);
+        if (ImGui::SliderInt("Cascades", &cascades, 1, static_cast<i32>(ShadowSettings::MaxCascades), "%d", clamp))
+        {
+            m_Shadows.CascadeCount = static_cast<u32>(cascades);
+            changed = true;
+        }
+        ImGui::SetItemTooltip("More cascades keep shadows sharp close to the camera and far away, each costs a pass");
+
+        constexpr std::array<u32, 5> resolutions{ 512, 1024, 2048, 4096, 8192 };
+        const std::string preview = std::to_string(m_Shadows.Resolution);
+        if (ImGui::BeginCombo("Resolution", preview.c_str()))
+        {
+            for (const u32 resolution : resolutions)
+            {
+                const std::string label = std::to_string(resolution);
+                if (ImGui::Selectable(label.c_str(), resolution == m_Shadows.Resolution))
+                {
+                    changed |= resolution != m_Shadows.Resolution;
+                    m_Shadows.Resolution = resolution;
+                }
+            }
+            ImGui::EndCombo();
+        }
+
+        const f64 megabytes = static_cast<f64>(m_Shadows.Resolution) * m_Shadows.Resolution * 4.0 *
+                              m_Shadows.CascadeCount / (1024.0 * 1024.0);
+        ImGui::TextDisabled("%.0f MB of shadow maps per view", megabytes);
+
+        if (changed)
+            m_Dirty = true;
+
+        ImGui::Separator();
+
+        ImGui::BeginDisabled(!m_Dirty);
+        if (ImGui::Button("Apply"))
+            Apply();
+        ImGui::SameLine();
+        if (ImGui::Button("Revert"))
+            Reload();
+        ImGui::EndDisabled();
+
+        if (m_Dirty)
+        {
+            ImGui::SameLine();
+            ImGui::TextDisabled("Unsaved changes");
+        }
+    }
+
+    void ProjectGraphicsPage::Reload()
+    {
+        m_Error.clear();
+
+        const Project& project = Project::GetActive();
+        ProjectSettings settings = project.MakeDefaultSettings();
+
+        if (Result<ProjectSettings> loaded = project.LoadSettings())
+            settings = std::move(*loaded);
+        else
+            m_Error = std::format("{} (applying will replace the file)", loaded.error());
+
+        m_Shadows = settings.Shadows.Sanitized();
+        MeshRenderer::SetShadowSettings(m_Shadows);
+
+        m_FileTime = ReadFileTime();
+        m_Loaded = true;
+        m_Dirty = false;
+    }
+
+    void ProjectGraphicsPage::Apply()
+    {
+        const Project& project = Project::GetActive();
+        ProjectSettings settings = project.LoadSettings().value_or(project.MakeDefaultSettings());
+        settings.Shadows = m_Shadows.Sanitized();
+
+        if (const auto saved = settings.Save(GetFile()); !saved)
+        {
+            APP_ERROR("Could not write project file: {}", saved.error());
+            return;
+        }
+
+        MeshRenderer::SetShadowSettings(settings.Shadows);
+        APP_INFO("Graphics settings saved");
+
+        m_Error.clear();
+        m_FileTime = ReadFileTime();
+        m_Dirty = false;
+    }
+
+    fs::path ProjectGraphicsPage::GetFile() { return Project::GetActive().GetProjectFile(); }
+
+    fs::file_time_type ProjectGraphicsPage::ReadFileTime()
+    {
+        return GetLastWriteTime(GetFile()).value_or(fs::file_time_type::min());
+    }
+}

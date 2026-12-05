@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/Core/Core.h"
+#include "Engine/Renderer/ShadowSettings.h"
 
 #include <glm/glm.hpp>
 
@@ -29,6 +30,10 @@ namespace ByteForge
     {
         glm::vec3 Direction{ 0.0f, -1.0f, 0.0f };
         glm::vec3 Color{ 0.0f };
+        bool CastsShadows = false;
+        f32 ShadowStrength = 1.0f;
+        f32 ShadowDepthBias = 1.0f;
+        f32 ShadowNormalBias = 1.0f;
     };
 
     struct SceneLight3D
@@ -56,6 +61,15 @@ namespace ByteForge
         glm::vec4 Specular{ 0.0f, 1.0f, 0.0f, 0.0f };
     };
 
+    struct SceneShadows
+    {
+        std::array<glm::mat4, ShadowSettings::MaxCascades> Matrices{};
+        std::array<glm::vec4, ShadowSettings::MaxCascades> Cascades{};
+        glm::vec4 Params{ 0.0f };
+        glm::vec4 Camera{ 0.0f };
+        glm::vec4 Map{ 0.0f };
+    };
+
     struct SceneLighting
     {
         glm::vec3 Ambient{ 0.03f };
@@ -63,5 +77,6 @@ namespace ByteForge
         std::span<const SceneDirectionalLight> DirectionalLights;
         std::span<const SceneLight3D> Lights3D;
         SceneEnvironment Environment;
+        SceneShadows Shadows;
     };
 }

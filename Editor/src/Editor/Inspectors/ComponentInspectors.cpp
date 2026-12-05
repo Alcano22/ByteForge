@@ -237,6 +237,9 @@ namespace ByteForge
 
             ImGui::ColorEdit3("Color", glm::value_ptr(meshRenderer.Color));
             ImGui::SetItemTooltip("Multiplied with the material's base color");
+
+            ImGui::Checkbox("Cast Shadows", &meshRenderer.CastShadows);
+            ImGui::Checkbox("Receive Shadows", &meshRenderer.ReceiveShadows);
         }
 
         void DrawLight2D(Light2DComponent& light, Entity, EditorContext&)
@@ -275,6 +278,22 @@ namespace ByteForge
             ImGui::TextDisabled("Shines along the entity's local X axis, turn it with the rotation");
         }
 
+        void DrawLightShadows(Light3DComponent& light)
+        {
+            constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
+
+            ImGui::Checkbox("Cast Shadows", &light.CastShadows);
+            ImGui::SetItemTooltip("Only the brightest directional light with shadows casts them");
+            if (!light.CastShadows) return;
+
+            ImGui::SliderFloat("Shadow Strength", &light.ShadowStrength, 0.0f, 1.0f, "%.2f", clamp);
+            ImGui::DragFloat("Depth Bias", &light.ShadowDepthBias, 0.01f, 0.0f, 10.0f, "%.2f", clamp);
+            ImGui::SetItemTooltip("Pushes shadows away from the light; raise it against stripes on lit surfaces "
+                                  "(shadow acne), lower it if shadows come loose from their objects");
+            ImGui::DragFloat("Normal Bias", &light.ShadowNormalBias, 0.01f, 0.0f, 10.0f, "%.2f", clamp);
+            ImGui::SetItemTooltip("Shrinks shadows along the surface normal; helps against acne on steep surfaces");
+        }
+
         void DrawLight3D(Light3DComponent& light, Entity, EditorContext&)
         {
             constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
@@ -286,7 +305,9 @@ namespace ByteForge
             switch (light.Type)
             {
                 case Light3DType::Directional:
-                    ImGui::TextDisabled("Shines along the entity's local -Z axis like the sun, its position does not matter");
+                    ImGui::TextDisabled("Shines along the entity's local -Z axis "
+                                        "like the sun, its position does not matter");
+                    DrawLightShadows(light);
                     return;
                 case Light3DType::Point:
                 case Light3DType::Spot:

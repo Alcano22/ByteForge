@@ -2,6 +2,7 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Scene/UUID.h"
+#include "Engine/Renderer/ShadowSettings.h"
 
 #include <cstdint>
 #include <expected>
@@ -22,6 +23,8 @@ namespace ByteForge
         std::string WindowTitle = "ByteForge Game";
         u32 WindowWidth = 1280;
         u32 WindowHeight = 720;
+
+        ShadowSettings Shadows;
 
         std::string EngineVersion;
 

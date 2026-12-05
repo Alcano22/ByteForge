@@ -47,6 +47,12 @@ cbuffer SceneUBO : register(b0)
     float4 u_SunDirection;
     float4 u_SunColor;
     float4 u_EnvironmentSpecular;
+
+    float4x4 u_ShadowMatrices[4];
+    float4 u_ShadowCascades[4];
+    float4 u_ShadowParams;
+    float4 u_ShadowCamera;
+    float4 u_ShadowMap;
 };
 
 float3 SkyGradient(float3 direction)

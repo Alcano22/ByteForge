@@ -1,8 +1,10 @@
 #include "Engine/Renderer/MeshRenderer.h"
-#include "Engine/Assets/AssetManager.h"
 #include "Engine/Core/Log.h"
+#include "Engine/Math/Frustum.h"
+#include "Engine/Assets/AssetManager.h"
 #include "Engine/Renderer/MeshVertex.h"
 #include "Engine/Renderer/Renderer.h"
+#include "Engine/Renderer/ShadowCascades.h"
 #include "Renderer/BuiltInShaders.h"
 #include "Renderer/ColorSpace.h"
 #include "Renderer/MaterialShaderCache.h"
@@ -70,6 +72,13 @@ namespace ByteForge
                 .GenerateMips = false
             });
         }
+
+        ShadowSettings s_ShadowSettings;
+
+        struct ShadowDraw
+        {
+            glm::mat4 LightModelViewProjection;
+        };
     }
 
     MeshRenderer::MeshRenderer(const MeshRendererSpec& spec)
@@ -137,6 +146,18 @@ namespace ByteForge
         }));
         m_Prefilter->SetTexture("u_Source", m_BlackTexture);
         m_PrefilterSource = m_BlackTexture;
+
+        m_ShadowCaster = Material::Create(Pipeline::Create({
+            .Shader           = Shader::Load(GetBuiltInShaderPath("ShadowCaster.hlsl"), {}),
+            .VertexLayout     = MeshVertex::GetLayout(),
+            .Cull             = CullMode::None,
+            .ColorAttachments = {},
+            .DepthFormat      = ImageFormat::Depth32F,
+            .DepthTest        = true,
+            .DepthWrite       = true,
+            .DepthCompare     = CompareOp::LessOrEqual
+        }));
+        EnsureShadowMap(1, 1);
     }
 
     MeshRenderer::~MeshRenderer() = default;
@@ -238,7 +259,8 @@ namespace ByteForge
             .Ambient           = glm::vec3(0.0f),
             .DirectionalLights = prepared.Directional,
             .Lights3D          = prepared.Lights,
-            .Environment       = sceneEnvironment
+            .Environment       = sceneEnvironment,
+            .Shadows           = m_Shadows
         });
         m_InScene = true;
     }
@@ -298,6 +320,75 @@ namespace ByteForge
         m_SpecularReady = true;
     }
 
+    const ShadowSettings& MeshRenderer::GetShadowSettings() { return s_ShadowSettings; }
+
+    void MeshRenderer::SetShadowSettings(const ShadowSettings& settings)
+    {
+        s_ShadowSettings = settings.Sanitized();
+    }
+
+    void MeshRenderer::RenderShadows(const Camera& camera, const std::span<const Light3D> lights,
+                                     const std::span<const ShadowCaster> casters)
+    {
+        if (m_InScene)
+            throw LogicError("MeshRenderer::RenderShadows: call it before BeginScene, outside any render target");
+
+        m_Shadows = {};
+
+        const PreparedLights3D prepared = PrepareLights3D(lights, camera.GetPosition(), m_LinearizeColors);
+        const auto sun = std::ranges::find_if(prepared.Directional, &SceneDirectionalLight::CastsShadows);
+        if (sun == prepared.Directional.end() || Renderer::IsFrameSkipped())
+            return;
+
+        f32 casterMinDepth = std::numeric_limits<f32>::max();
+        for (const ShadowCaster& caster : casters)
+        {
+            const glm::vec3 nearest(sun->Direction.x >= 0.0f ? caster.Bounds.Min.x : caster.Bounds.Max.x,
+                                    sun->Direction.y >= 0.0f ? caster.Bounds.Min.y : caster.Bounds.Max.y,
+                                    sun->Direction.z >= 0.0f ? caster.Bounds.Min.z : caster.Bounds.Max.z);
+            casterMinDepth = std::min(casterMinDepth, glm::dot(nearest, sun->Direction));
+        }
+
+        const ShadowSettings& settings = s_ShadowSettings;
+        const ShadowCascadeSet cascades = ComputeShadowCascades({
+            .CameraViewProjection = camera.GetViewProjection(),
+            .CameraPosition       = camera.GetPosition(),
+            .LightDirection       = sun->Direction,
+            .CasterMinDepth       = casterMinDepth,
+            .Settings             = settings
+        });
+        if (cascades.Cascades.empty())
+            return;
+
+        const auto count = static_cast<u32>(cascades.Cascades.size());
+        EnsureShadowMap(settings.Resolution, count);
+
+        for (u32 i = 0; i < count; ++i)
+        {
+            const ShadowCascade& cascade = cascades.Cascades[i];
+            const Frustum frustum = Frustum::FromViewProjection(cascade.ViewProjection);
+
+            Renderer::BeginRenderTarget(m_ShadowMap->GetLayerTarget(i));
+            for (const ShadowCaster& caster : casters)
+            {
+                if (!caster.Geometry || !frustum.Intersects(caster.Bounds)) continue;
+
+                Renderer::Submit(m_ShadowCaster, caster.Geometry,
+                                 ShadowDraw{ .LightModelViewProjection = cascade.ViewProjection * caster.Transform });
+            }
+            Renderer::EndRenderTarget();
+
+            m_Shadows.Matrices[i] = cascade.ViewProjection;
+            m_Shadows.Cascades[i] = glm::vec4(cascade.FarDepth, cascade.TexelSize, cascade.DepthRange, 0.0f);
+        }
+
+        m_Shadows.Params = glm::vec4(static_cast<f32>(count), sun->ShadowStrength, sun->ShadowDepthBias,
+                                     sun->ShadowNormalBias);
+        m_Shadows.Camera = glm::vec4(cascades.CameraForward, cascades.Distance);
+        m_Shadows.Map = glm::vec4(1.0f / static_cast<f32>(settings.Resolution), ShadowBlendFraction,
+                                  ShadowFadeStart, 0.0f);
+    }
+
     void MeshRenderer::DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material,
                                 const glm::vec4& tint, const u32 entityId)
     {
@@ -309,7 +400,8 @@ namespace ByteForge
     }
 
     void MeshRenderer::DrawSubmesh(const Ref<Mesh>& mesh, usize submesh, const glm::mat4& transform,
-                                   const Ref<MaterialAsset>& material, const glm::vec4& tint, const u32 entityId)
+                                   const Ref<MaterialAsset>& material, const glm::vec4& tint,
+                                   const u32 entityId, const bool receiveShadows)
     {
         if (!m_InScene)
             throw LogicError("MeshRenderer: meshes can only be drawn between BeginScene and EndScene");
@@ -330,6 +422,7 @@ namespace ByteForge
             .Model    = transform,
             .Tint     = m_LinearizeColors ? SrgbToLinear(tint) : tint,
             .EntityId = entityId,
+            .Flags    = receiveShadows ? 1u : 0u,
             ._Pad     = {}
         };
 
@@ -366,6 +459,8 @@ namespace ByteForge
             material->SetTexture("_EnvironmentSpecular", m_EnvironmentSpecular);
         if (std::ranges::contains(textures, "_BrdfLut"))
             material->SetTexture("_BrdfLut", m_BrdfLut);
+        if (std::ranges::contains(textures, "_ShadowMap"))
+            material->SetTexture("_ShadowMap", m_ShadowMap);
 
         return material;
     }
@@ -405,6 +500,20 @@ namespace ByteForge
                 Renderer::EndRenderTarget();
             }
         }
+    }
+
+    void MeshRenderer::EnsureShadowMap(const u32 resolution, const u32 cascades)
+    {
+        if (m_ShadowMap && m_ShadowMap->GetWidth() == resolution && m_ShadowMap->GetLayerCount() == cascades) return;
+
+        m_ShadowMap = TextureArray::Create({
+            .Width        = resolution,
+            .Height       = resolution,
+            .Layers       = cascades,
+            .Format       = ImageFormat::Depth32F,
+            .Filter       = TextureFilter::Linear,
+            .CompareDepth = true
+        });
     }
 
     void MeshRenderer::EvictUnusedMaterials()

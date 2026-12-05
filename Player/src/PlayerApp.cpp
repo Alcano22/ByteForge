@@ -87,6 +87,7 @@ namespace ByteForge
         void OnAttach() override
         {
             MountAssets();
+            MeshRenderer::SetShadowSettings(m_Settings.Shadows);
 
             m_Renderer = MakeScope<Renderer2D>(Renderer2DSpec{ .DepthFormat = ImageFormat::Depth32F });
             m_MeshRenderer = MakeScope<MeshRenderer>(MeshRendererSpec{
@@ -157,7 +158,7 @@ namespace ByteForge
             const SceneCamera camera = MakeSceneCamera(settings, transform, view.Aspect);
 
             m_Tonemap->Resize({ view.Rect.Width, view.Rect.Height });
-            m_MeshRenderer->PrepareEnvironment(m_Scene.GetEnvironment());
+            m_Scene.PrepareRendering(*m_MeshRenderer, camera);
             Renderer::BeginRenderTarget(m_Tonemap->GetSceneTarget());
             m_Scene.RenderMeshes(*m_MeshRenderer, camera, settings.Background == CameraBackground::Skybox);
             Renderer::EndRenderTarget();

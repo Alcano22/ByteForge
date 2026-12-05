@@ -2,6 +2,7 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Core/NonCopyable.h"
+#include "Engine/Math/AABB.h"
 #include "Engine/Assets/MaterialAsset.h"
 #include "Engine/Renderer/Camera.h"
 #include "Engine/Renderer/ImageFormat.h"
@@ -14,7 +15,9 @@
 #include "Engine/Renderer/Shader.h"
 #include "Engine/Renderer/Texture2D.h"
 #include "Engine/Renderer/TextureCube.h"
+#include "Engine/Renderer/TextureArray.h"
 #include "Engine/Renderer/Environment.h"
+#include "Engine/Renderer/ShadowSettings.h"
 
 #include <glm/glm.hpp>
 #include <magic_enum/magic_enum.hpp>
@@ -36,6 +39,13 @@ namespace ByteForge
         ImageFormat EntityIdFormat = ImageFormat::None;
     };
 
+    struct ShadowCaster
+    {
+        Ref<Mesh> Geometry;
+        glm::mat4 Transform{ 1.0f };
+        AABB Bounds;
+    };
+
     class BYTEFORGE_API MeshRenderer : NonCopyable
     {
     public:
@@ -50,12 +60,18 @@ namespace ByteForge
 
         void PrepareEnvironment(const EnvironmentSettings& environment);
 
+        [[nodiscard]] static const ShadowSettings& GetShadowSettings();
+        static void SetShadowSettings(const ShadowSettings& settings);
+
+        void RenderShadows(const Camera& camera, std::span<const Light3D> lights,
+                           std::span<const ShadowCaster> casters);
+
         void DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material = nullptr,
                       const glm::vec4& tint = glm::vec4(1.0f), u32 entityId = 0);
 
         void DrawSubmesh(const Ref<Mesh>& mesh, usize submesh, const glm::mat4& transform,
                          const Ref<MaterialAsset>& material = nullptr, const glm::vec4& tint = glm::vec4(1.0f),
-                         u32 entityId = 0);
+                         u32 entityId = 0, bool receiveShadows = true);
 
         [[nodiscard]] const Ref<Mesh>& GetPrimitive(PrimitiveShape shape);
 
@@ -65,6 +81,8 @@ namespace ByteForge
 
         void FilterEnvironment(const EnvironmentSettings& environment, const Ref<Texture2D>& map);
 
+        void EnsureShadowMap(u32 resolution, u32 cascades);
+
         void EvictUnusedMaterials();
 
     private:
@@ -73,7 +91,8 @@ namespace ByteForge
             glm::mat4 Model;
             glm::vec4 Tint;
             u32 EntityId;
-            u32 _Pad[3];
+            u32 Flags;
+            u32 _Pad[2];
         };
         static_assert(sizeof(DrawData) == 96);
 
@@ -113,6 +132,10 @@ namespace ByteForge
         EnvironmentSettings m_FilteredEnvironment;
         u64 m_FilteredMapRevision = 0;
         bool m_SpecularReady = false;
+
+        Ref<TextureArray> m_ShadowMap;
+        Ref<Material> m_ShadowCaster;
+        SceneShadows m_Shadows;
 
         u64 m_Frame = std::numeric_limits<u64>::max();
         bool m_InScene = false;

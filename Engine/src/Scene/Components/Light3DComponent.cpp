@@ -30,12 +30,16 @@ namespace ByteForge
 
     void Light3DComponent::Write(const Light3DComponent& component, nlohmann::json& json)
     {
-        json["type"]       = std::string(magic_enum::enum_name(component.Type));
-        json["color"]      = ToJson(component.Color);
-        json["intensity"]  = component.Intensity;
-        json["range"]      = component.Range;
-        json["innerAngle"] = component.InnerAngle;
-        json["outerAngle"] = component.OuterAngle;
+        json["type"]             = std::string(magic_enum::enum_name(component.Type));
+        json["color"]            = ToJson(component.Color);
+        json["intensity"]        = component.Intensity;
+        json["range"]            = component.Range;
+        json["innerAngle"]       = component.InnerAngle;
+        json["outerAngle"]       = component.OuterAngle;
+        json["castShadows"]      = component.CastShadows;
+        json["shadowStrength"]   = component.ShadowStrength;
+        json["shadowDepthBias"]  = component.ShadowDepthBias;
+        json["shadowNormalBias"] = component.ShadowNormalBias;
     }
 
     void Light3DComponent::Read(Light3DComponent& component, const nlohmann::json& json)
@@ -58,5 +62,10 @@ namespace ByteForge
 
         component.OuterAngle = ReadAngle(json, "outerAngle", defaults.OuterAngle);
         component.InnerAngle = std::min(ReadAngle(json, "innerAngle", defaults.InnerAngle), component.OuterAngle);
+
+        component.CastShadows      = json.value("castShadows", defaults.CastShadows);
+        component.ShadowStrength   = std::min(ReadNonNegative(json, "shadowStrength", defaults.ShadowStrength), 1.0f);
+        component.ShadowDepthBias  = ReadNonNegative(json, "shadowDepthBias", defaults.ShadowDepthBias);
+        component.ShadowNormalBias = ReadNonNegative(json, "shadowNormalBias", defaults.ShadowNormalBias);
     }
 }

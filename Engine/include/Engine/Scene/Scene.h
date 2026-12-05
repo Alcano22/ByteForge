@@ -8,6 +8,7 @@
 #include "Engine/Renderer/Renderer2D.h"
 #include "Engine/Renderer/MeshRenderer.h"
 #include "Engine/Renderer/Environment.h"
+#include "Engine/Renderer/Light3D.h"
 #include "Engine/Scene/UUID.h"
 #include "Engine/Scene/PhysicsLayers.h"
 #include "Engine/Scene/SceneTime.h"
@@ -68,6 +69,8 @@ namespace ByteForge
         void OnUpdateRuntime(Timestep ts);
         void OnStepRuntime();
 
+        void PrepareRendering(MeshRenderer& meshes, const Camera& camera);
+
         void RenderMeshes(MeshRenderer& meshes, const Camera& camera, bool drawSkybox = false);
 
         [[nodiscard]] EnvironmentSettings& GetEnvironment() { return m_Environment; }
@@ -124,6 +127,8 @@ namespace ByteForge
 
         using WorldCache = std::unordered_map<entt::entity, TransformComponent>;
         const TransformComponent& GetCachedWorldTransform(entt::entity handle, WorldCache& cache) const;
+
+        [[nodiscard]] std::vector<Light3D> CollectLights3D(WorldCache& worlds);
 
         static void DispatchSensorEvent(Entity self, Entity other, bool entered);
         static void DispatchCollisionEvent(Entity self, Entity other, bool entered);

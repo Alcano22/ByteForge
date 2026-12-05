@@ -17,6 +17,8 @@ namespace ByteForge
         PrimitiveShape Shape = PrimitiveShape::Cube;
         std::vector<UUID> Materials;
         glm::vec4 Color{ 1.0f };
+        bool CastShadows = true;
+        bool ReceiveShadows = true;
 
         [[nodiscard]] UUID GetMaterial(const usize slot) const
         {

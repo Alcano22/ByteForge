@@ -124,3 +124,33 @@ TEST_CASE("Scenes without an environment get the procedural sky", "[scene][envir
     SceneSerializer::Deserialize(scene, nlohmann::json{ { "version", 1 }, { "entities", nlohmann::json::array() } });
     CHECK(scene.GetEnvironment() == EnvironmentSettings{});
 }
+
+TEST_CASE("Shadow settings of lights and meshes survive the round trip", "[scene][shadows][serializer]")
+{
+    Scene scene;
+    const Entity sun = scene.CreateEntity("Sun");
+    auto& light = sun.AddComponent<Light3DComponent>();
+    light.Type = Light3DType::Directional;
+    light.CastShadows = true;
+    light.ShadowStrength = 0.75f;
+    light.ShadowDepthBias = 2.0f;
+    light.ShadowNormalBias = 0.5f;
+
+    const Entity cube = scene.CreateEntity("Cube");
+    auto& meshRenderer = cube.AddComponent<MeshRendererComponent>();
+    meshRenderer.CastShadows = false;
+    meshRenderer.ReceiveShadows = false;
+
+    Scene loaded;
+    SceneSerializer::Deserialize(loaded, SceneSerializer::Serialize(scene));
+
+    const auto& readLight = loaded.FindEntityByUUID(sun.GetUUID()).GetComponent<Light3DComponent>();
+    CHECK(readLight.CastShadows);
+    CHECK(readLight.ShadowStrength == 0.75f);
+    CHECK(readLight.ShadowDepthBias == 2.0f);
+    CHECK(readLight.ShadowNormalBias == 0.5f);
+
+    const auto& readMesh = loaded.FindEntityByUUID(cube.GetUUID()).GetComponent<MeshRendererComponent>();
+    CHECK_FALSE(readMesh.CastShadows);
+    CHECK_FALSE(readMesh.ReceiveShadows);
+}

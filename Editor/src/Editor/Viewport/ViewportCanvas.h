@@ -49,11 +49,10 @@ namespace ByteForge
             Renderer::EndRenderTarget();
         }
 
-        template<typename MeshFn, typename OverlayFn>
-        void Render(const TonemapSettings& tonemap, const EnvironmentSettings& environment,
-                    MeshFn&& drawMeshes, OverlayFn&& drawOverlay)
+        template<typename PrepareFn, typename MeshFn, typename OverlayFn>
+        void Render(const TonemapSettings& tonemap, PrepareFn&& prepare, MeshFn&& drawMeshes, OverlayFn&& drawOverlay)
         {
-            m_MeshRenderer->PrepareEnvironment(environment);
+            std::forward<PrepareFn>(prepare)(*m_MeshRenderer);
             Render(tonemap, std::forward<MeshFn>(drawMeshes), std::forward<OverlayFn>(drawOverlay));
         }
 

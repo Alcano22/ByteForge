@@ -126,3 +126,24 @@ TEST_CASE("Over the limits the nearest lights and the brightest suns stay", "[re
     for (const SceneDirectionalLight& light : prepared.Directional)
         CHECK(light.Color.r > 1.5f);
 }
+
+TEST_CASE("Only the brightest shadow casting directional light keeps its shadows", "[renderer][light3d][shadows]")
+{
+    const std::vector<Light3D> lights{
+        { .Type = Light3DType::Directional, .Intensity = 1.0f, .CastShadows = true },
+        { .Type = Light3DType::Directional, .Intensity = 3.0f, .CastShadows = true },
+        { .Type = Light3DType::Directional, .Intensity = 5.0f, .CastShadows = false }
+    };
+
+    const PreparedLights3D prepared = PrepareLights3D(lights, glm::vec3(0.0f), false);
+    REQUIRE(prepared.Directional.size() == 3);
+
+    usize casting = 0;
+    for (const SceneDirectionalLight& light : prepared.Directional)
+    {
+        if (!light.CastsShadows) continue;
+        ++casting;
+        CHECK_THAT(light.Color.r, WithinAbs(3.0, 1e-5));
+    }
+    CHECK(casting == 1);
+}

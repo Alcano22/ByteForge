@@ -57,6 +57,7 @@ add_executable(Editor
         src/Editor/Panels/TilePalettePanel.cpp
         src/Editor/Panels/LightingPanel.cpp
         src/Editor/Settings/ProjectGeneralPage.cpp
+        src/Editor/Settings/ProjectGraphicsPage.cpp
         src/Editor/Settings/ThemeSettingsPage.cpp
         src/Editor/Settings/ToolingSettingsPage.cpp
         src/Editor/Settings/WindowSettings.cpp

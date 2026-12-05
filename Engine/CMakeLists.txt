@@ -185,6 +185,7 @@ add_library(Engine SHARED
         src/Renderer/OutlineRenderer.cpp
         src/Renderer/TonemapRenderer.cpp
         src/Renderer/Environment.cpp
+        src/Renderer/ShadowCascades.cpp
         src/Text/FontAtlas.cpp
         src/Text/FontAtlasFile.cpp
         src/Text/Font.cpp

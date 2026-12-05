@@ -57,8 +57,12 @@ namespace ByteForge
             {
                 case Light3DType::Directional:
                     prepared.Directional.push_back({
-                        .Direction = NormalizedOr(light.Direction, glm::vec3(0.0f, -1.0f, 0.0f)),
-                        .Color     = color
+                        .Direction        = NormalizedOr(light.Direction, glm::vec3(0.0f, -1.0f, 0.0f)),
+                        .Color            = color,
+                        .CastsShadows     = light.CastShadows,
+                        .ShadowStrength   = std::clamp(FiniteOr(light.ShadowStrength, 1.0f), 0.0f, 1.0f),
+                        .ShadowDepthBias  = std::max(FiniteOr(light.ShadowDepthBias, 1.0f), 0.0f),
+                        .ShadowNormalBias = std::max(FiniteOr(light.ShadowNormalBias, 1.0f), 0.0f)
                     });
                     break;
 
@@ -102,6 +106,20 @@ namespace ByteForge
                 return glm::distance(light.Position, focus) - light.Range;
             });
             prepared.Lights.erase(keep, prepared.Lights.end());
+        }
+
+        SceneDirectionalLight* sun = nullptr;
+        for (SceneDirectionalLight& light : prepared.Directional)
+        {
+            if (!light.CastsShadows) continue;
+
+            if (sun == nullptr || Brightness(light.Color) > Brightness(sun->Color))
+            {
+                if (sun != nullptr)
+                    sun->CastsShadows = false;
+                sun = &light;
+            } else
+                light.CastsShadows = false;
         }
 
         return prepared;

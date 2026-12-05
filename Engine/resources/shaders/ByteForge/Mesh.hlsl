@@ -7,13 +7,16 @@
 [[vk::binding(31, 1)]] SamplerState _EnvironmentSpecularSampler;
 [[vk::binding(32, 1)]] Texture2D _BrdfLut;
 [[vk::binding(33, 1)]] SamplerState _BrdfLutSampler;
+[[vk::binding(34, 1)]] Texture2DArray _ShadowMap;
+[[vk::binding(35, 1)]] SamplerComparisonState _ShadowMapSampler;
 
 struct MeshDrawData
 {
     float4x4 Model;
     float4 Tint;
     uint EntityId;
-    uint3 _Pad;
+    uint Flags;
+    uint2 _Pad;
 };
 
 [[vk::push_constant]] MeshDrawData u_Draw;
@@ -181,6 +184,64 @@ float3 EvaluateLight(float3 N, float3 V, float NoV, float alpha,
     return (diffuseColor + specular) * radiance * NoL;
 }
 
+float SampleShadowCascade(uint cascade, float3 worldPosition, float3 normal)
+{
+    const float4 info = u_ShadowCascades[cascade];
+    const float3 position = worldPosition + normal * (u_ShadowParams.w * info.y);
+    const float4 clip = mul(u_ShadowMatrices[cascade], float4(position, 1.0));
+    const float3 coord = clip.xyz / clip.w;
+
+    const float2 uv = coord.xy * 0.5 + 0.5;
+    const float depth = coord.z - u_ShadowParams.z * info.y / info.z;
+    if (any(uv < 0.0) || any(uv > 1.0) || depth > 1.0)
+        return 1.0;
+
+    const float texel = u_ShadowMap.x;
+    float lit = 0.0;
+
+    [unroll]
+    for (int y = -1; y <= 1; ++y)
+    {
+        [unroll]
+        for (int x = -1; x <= 1; ++x)
+            lit += _ShadowMap.SampleCmpLevelZero(_ShadowMapSampler, float3(uv + float2(x, y) * texel, float(cascade)), depth);
+    }
+
+    return lit / 9.0;
+}
+
+float EvaluateShadow(float3 worldPosition, float3 normal)
+{
+    const uint count = uint(u_ShadowParams.x);
+    if (count == 0 || (u_Draw.Flags & 1u) == 0)
+        return 1.0;
+
+    const float viewDepth = dot(worldPosition - u_CameraPosition.xyz, u_ShadowCamera.xyz);
+    const float distance = u_ShadowCamera.w;
+    if (viewDepth >= distance)
+        return 1.0;
+
+    uint cascade = 0;
+    while (cascade + 1 < count && viewDepth > u_ShadowCascades[cascade].x)
+        ++cascade;
+
+    float lit = SampleShadowCascade(cascade, worldPosition, normal);
+
+    const float far = u_ShadowCascades[cascade].x;
+    const float start = cascade == 0 ? 0.0 : u_ShadowCascades[cascade - 1].x;
+    const float blendStart = far - (far - start) * u_ShadowMap.y;
+    if (cascade + 1 < count && viewDepth > blendStart)
+    {
+        const float next = SampleShadowCascade(cascade + 1, worldPosition, normal);
+        lit = lerp(lit, next, saturate((viewDepth - blendStart) / max(far - blendStart, 1e-4)));
+    }
+
+    const float fadeStart = distance * u_ShadowMap.z;
+    lit = lerp(lit, 1.0, saturate((viewDepth - fadeStart) / max(distance - fadeStart, 1e-4)));
+
+    return lerp(1.0, lit, u_ShadowParams.y);
+}
+
 float3 ShadeSurface(Surface surface, float3 worldPosition)
 {
     const float3 N = normalize(surface.Normal);
@@ -208,10 +269,13 @@ float3 ShadeSurface(Surface surface, float3 worldPosition)
 
     float3 color = (EvaluateAmbient(N) * diffuseColor + specular) * surface.Occlusion;
 
+    const float shadow = EvaluateShadow(worldPosition, N);
+
     for (uint i = 0; i < u_Light3DCount.x; ++i)
     {
         const DirectionalLight3D light = u_DirectionalLights[i];
-        color += EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, -light.Direction.xyz, light.Color.rgb);
+        const float3 radiance = light.Direction.w > 0.5 ? light.Color.rgb * shadow : light.Color.rgb;
+        color += EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, -light.Direction.xyz, radiance);
     }
 
     for (uint j = 0; j < u_Light3DCount.y; ++j)

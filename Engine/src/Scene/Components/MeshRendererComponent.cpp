@@ -43,6 +43,8 @@ namespace ByteForge
         }
 
         json["color"] = ToJson(component.Color);
+        json["castShadows"] = component.CastShadows;
+        json["receiveShadows"] = component.ReceiveShadows;
     }
 
     void MeshRendererComponent::Read(MeshRendererComponent& component, const nlohmann::json& json)
@@ -73,5 +75,7 @@ namespace ByteForge
             component.SetMaterial(0, UUID(json.value("material", u64{ 0 })));
 
         component.Color = json.contains("color") ? ToVec4(json.at("color")) : defaults.Color;
+        component.CastShadows = json.value("castShadows", defaults.CastShadows);
+        component.ReceiveShadows = json.value("receiveShadows", defaults.ReceiveShadows);
     }
 }

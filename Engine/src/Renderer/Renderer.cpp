@@ -49,7 +49,7 @@ namespace ByteForge
         for (usize i = 0; i < directional.size(); ++i)
         {
             uniforms.DirectionalLights[i] = {
-                .Direction = glm::vec4(directional[i].Direction, 0.0f),
+                .Direction = glm::vec4(directional[i].Direction, directional[i].CastsShadows ? 1.0f : 0.0f),
                 .Color     = glm::vec4(directional[i].Color, 0.0f)
             };
         }
@@ -73,6 +73,13 @@ namespace ByteForge
         uniforms.SunDirection        = glm::vec4(environment.SunDirection, environment.SunCosOuter);
         uniforms.SunColor            = glm::vec4(environment.SunColor, environment.SunCosInner);
         uniforms.EnvironmentSpecular = environment.Specular;
+
+        const SceneShadows& shadows = lighting.Shadows;
+        uniforms.ShadowMatrices = shadows.Matrices;
+        uniforms.ShadowCascades = shadows.Cascades;
+        uniforms.ShadowParams   = shadows.Params;
+        uniforms.ShadowCamera   = shadows.Camera;
+        uniforms.ShadowMap      = shadows.Map;
 
         RenderBackend::Get().BeginScene(uniforms);
     }

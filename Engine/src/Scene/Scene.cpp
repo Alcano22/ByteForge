@@ -529,31 +529,64 @@ namespace ByteForge
         OnUpdateRuntime(Timestep(Physics2DWorld::FixedTimestep));
     }
 
-    void Scene::RenderMeshes(MeshRenderer& meshes, const Camera& camera, const bool drawSkybox)
+    std::vector<Light3D> Scene::CollectLights3D(WorldCache& worlds)
     {
-        const auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent>();
-        const auto lightView = m_Registry.view<TransformComponent, Light3DComponent>();
-
-        WorldCache worlds;
-        worlds.reserve(meshView.size_hint() + lightView.size_hint());
-
         std::vector<Light3D> lights;
-        for (const auto handle : lightView)
+        for (const auto handle : m_Registry.view<TransformComponent, Light3DComponent>())
         {
             const auto& light = m_Registry.get<Light3DComponent>(handle);
             const TransformComponent& world = GetCachedWorldTransform(handle, worlds);
 
             lights.push_back({
-                .Type       = light.Type,
-                .Position   = world.Position,
-                .Direction  = world.Rotation * glm::vec3(0.0f, 0.0f, -1.0f),
-                .Color      = light.Color,
-                .Intensity  = light.Intensity,
-                .Range      = light.Range,
-                .InnerAngle = light.InnerAngle,
-                .OuterAngle = light.OuterAngle
+                .Type             = light.Type,
+                .Position         = world.Position,
+                .Direction        = world.Rotation * glm::vec3(0.0f, 0.0f, -1.0f),
+                .Color            = light.Color,
+                .Intensity        = light.Intensity,
+                .Range            = light.Range,
+                .InnerAngle       = light.InnerAngle,
+                .OuterAngle       = light.OuterAngle,
+                .CastShadows      = light.CastShadows,
+                .ShadowStrength   = light.ShadowStrength,
+                .ShadowDepthBias  = light.ShadowDepthBias,
+                .ShadowNormalBias = light.ShadowNormalBias
             });
         }
+        return lights;
+    }
+
+    void Scene::PrepareRendering(MeshRenderer& meshes, const Camera& camera)
+    {
+        meshes.PrepareEnvironment(m_Environment);
+
+        WorldCache worlds;
+        const std::vector<Light3D> lights = CollectLights3D(worlds);
+
+        std::vector<ShadowCaster> casters;
+        for (const auto handle : m_Registry.view<TransformComponent, MeshRendererComponent>())
+        {
+            const auto& meshRenderer = m_Registry.get<MeshRendererComponent>(handle);
+            if (!meshRenderer.CastShadows) continue;
+
+            const Ref<Mesh> mesh = ResolveMesh(meshRenderer, meshes);
+            if (!mesh) continue;
+
+            const glm::mat4 model = GetCachedWorldTransform(handle, worlds).GetMatrix();
+            const AABB bounds{ .Min = mesh->GetBoundsMin(), .Max = mesh->GetBoundsMax() };
+            casters.push_back({ .Geometry = mesh, .Transform = model, .Bounds = TransformBounds(bounds, model) });
+        }
+
+        meshes.RenderShadows(camera, lights.empty() ? std::span<const Light3D>(DefaultLights3D)
+                                                    : std::span<const Light3D>(lights), casters);
+    }
+
+    void Scene::RenderMeshes(MeshRenderer& meshes, const Camera& camera, const bool drawSkybox)
+    {
+        const auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent>();
+
+        WorldCache worlds;
+        worlds.reserve(meshView.size_hint());
+        const std::vector<Light3D> lights = CollectLights3D(worlds);
 
         meshes.BeginScene(camera, lights.empty() ? std::span<const Light3D>(DefaultLights3D)
                                                  : std::span<const Light3D>(lights), m_Environment);
@@ -589,7 +622,8 @@ namespace ByteForge
                 const Ref<MaterialAsset> material = handleOfMaterial.IsSet()
                                                   ? AssetManager::LoadMaterial(handleOfMaterial) : nullptr;
 
-                meshes.DrawSubmesh(mesh, slot, model, material, meshRenderer.Color, pickingId);
+                meshes.DrawSubmesh(mesh, slot, model, material, meshRenderer.Color,
+                                   pickingId, meshRenderer.ReceiveShadows);
             }
         }
         meshes.EndScene();
