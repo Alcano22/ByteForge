@@ -174,7 +174,15 @@ namespace ByteForge
 
             EditorUI::EnumCombo<AntiAliasingMode>("Anti-Aliasing", camera.Tonemap.AntiAliasing,
                                                   magic_enum::enum_values<AntiAliasingMode>());
-            ImGui::SetItemTooltip("FXAA smooths jagged edges of meshes after tonemapping; sprites and UI stay sharp");
+            ImGui::SetItemTooltip("FXAA smooths edges in one pass. TAA collects samples over frames: smoother, "
+                                  "also for small details and shadow edges, but can trail behind fast motion");
+
+            if (camera.Tonemap.AntiAliasing == AntiAliasingMode::TAA)
+            {
+                ImGui::SliderFloat("Sharpness", &camera.Tonemap.Sharpness, 0.0f, 1.0f, "%.2f",
+                                   ImGuiSliderFlags_AlwaysClamp);
+                ImGui::SetItemTooltip("TAA softens the image a little, this sharpens it again; 0 turns it off");
+            }
         }
 
         void DrawMaterialSlot(const char* label, MeshRendererComponent& meshRenderer,

@@ -10,6 +10,8 @@
 
 #include <glm/glm.hpp>
 
+#include <array>
+
 namespace ByteForge
 {
     struct TonemapRendererSpec
@@ -23,16 +25,19 @@ namespace ByteForge
     class BYTEFORGE_API TonemapRenderer : NonCopyable
     {
     public:
-        static constexpr ImageFormat SceneColorFormat = ImageFormat::RGBA16F;
-        static constexpr ImageFormat SceneDepthFormat = ImageFormat::Depth32F;
-        static constexpr ImageFormat EntityIdFormat   = ImageFormat::R32_UINT;
+        static constexpr ImageFormat SceneColorFormat    = ImageFormat::RGBA16F;
+        static constexpr ImageFormat SceneVelocityFormat = ImageFormat::RG16F;
+        static constexpr ImageFormat SceneDepthFormat    = ImageFormat::Depth32F;
+        static constexpr ImageFormat EntityIdFormat      = ImageFormat::R32_UINT;
 
         explicit TonemapRenderer(const TonemapRendererSpec& spec = {});
 
         void Resize(glm::uvec2 size);
+
+        void Prepare(const TonemapSettings& settings);
         void Draw(const TonemapSettings& settings) const;
 
-        void Prepare(const TonemapSettings& settings) const;
+        void SetMotionVectorDebug(const bool enabled) { m_ShowMotion = enabled; }
 
         [[nodiscard]] const Ref<RenderTarget>& GetSceneTarget() const;
 
@@ -49,5 +54,14 @@ namespace ByteForge
         Ref<Material> m_LdrMaterial;
         Ref<Material> m_FxaaMaterial;
         Ref<RenderTarget> m_LdrTarget;
+
+        std::array<Ref<RenderTarget>, 2> m_History;
+        std::array<Ref<Material>, 2> m_ResolveMaterials;
+        std::array<Ref<Material>, 2> m_ResolvedLdrMaterials;
+        Ref<Material> m_SharpenMaterial;
+        Ref<Material> m_MotionMaterial;
+        u32 m_HistoryIndex = 0;
+        bool m_HistoryValid = false;
+        bool m_ShowMotion = false;
     };
 }

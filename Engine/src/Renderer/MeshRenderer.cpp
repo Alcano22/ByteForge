@@ -5,10 +5,12 @@
 #include "Engine/Renderer/MeshVertex.h"
 #include "Engine/Renderer/Renderer.h"
 #include "Engine/Renderer/ShadowCascades.h"
+#include "Engine/Renderer/TemporalJitter.h"
 #include "Renderer/BuiltInShaders.h"
 #include "Renderer/ColorSpace.h"
 #include "Renderer/MaterialShaderCache.h"
 
+#include <glm/gtc/matrix_access.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/packing.hpp>
 
@@ -86,11 +88,19 @@ namespace ByteForge
             glm::vec4 UVTransform;
             glm::vec4 Cutout;
         };
+
+        std::array<glm::vec4, 3> ToRows(const glm::mat4& matrix)
+        {
+            return {{ glm::row(matrix, 0), glm::row(matrix, 1), glm::row(matrix, 2) }};
+        }
     }
 
     MeshRenderer::MeshRenderer(const MeshRendererSpec& spec)
         : m_Spec(spec)
     {
+        if (spec.VelocityFormat == ImageFormat::None)
+            throw LogicError("MeshRendererSpec: a velocity format is required, mesh shaders write motion vectors");
+
         m_LinearizeColors = Renderer::StoresLinearColor(spec.ColorFormat);
 
         constexpr std::array<std::byte, 4> white{ std::byte{ 255 }, std::byte{ 255 },
@@ -105,7 +115,10 @@ namespace ByteForge
             },
             GetBuiltInShaderPath("MeshError.hlsl"), m_WhiteTexture);
 
-        std::vector<ColorAttachment> skyboxAttachments{ { .Format = spec.ColorFormat } };
+        std::vector<ColorAttachment> skyboxAttachments{
+            { .Format = spec.ColorFormat    },
+            { .Format = spec.VelocityFormat }
+        };
         std::vector<std::string> skyboxDefines;
         if (spec.EntityIdFormat != ImageFormat::None)
         {
@@ -179,7 +192,10 @@ namespace ByteForge
     {
         const bool hasDepth = m_Spec.DepthFormat != ImageFormat::None;
 
-        std::vector<ColorAttachment> attachments{ { .Format = m_Spec.ColorFormat, .Blend = blend } };
+        std::vector<ColorAttachment> attachments{
+            { .Format = m_Spec.ColorFormat, .Blend = blend },
+            { .Format = m_Spec.VelocityFormat }
+        };
         if (m_Spec.EntityIdFormat != ImageFormat::None)
             attachments.push_back({ .Format = m_Spec.EntityIdFormat });
 
@@ -206,6 +222,10 @@ namespace ByteForge
         {
             m_Frame = frame;
             EvictUnusedMaterials();
+
+            m_PreviousViewProjection = m_HasViewProjection ? m_CurrentViewProjection : camera.GetViewProjection();
+            m_CurrentViewProjection = camera.GetViewProjection();
+            m_HasViewProjection = true;
         }
 
         const PreparedLights3D prepared = PrepareLights3D(lights, camera.GetPosition(), m_LinearizeColors);
@@ -275,7 +295,8 @@ namespace ByteForge
             .DirectionalLights = prepared.Directional,
             .Lights3D          = prepared.Lights,
             .Environment       = sceneEnvironment,
-            .Shadows           = shadows
+            .Shadows           = shadows,
+            .Motion            = { .Jitter = m_Jitter, .PreviousViewProjection = m_PreviousViewProjection }
         });
         m_InScene = true;
     }
@@ -428,6 +449,18 @@ namespace ByteForge
                                   ShadowFadeStart, 0.0f);
     }
 
+    void MeshRenderer::SetTemporalJitter(const bool enabled, const glm::uvec2 targetSize)
+    {
+        if (!enabled || targetSize.x == 0 || targetSize.y == 0)
+        {
+            m_Jitter = glm::vec2(0.0f);
+            return;
+        }
+
+        const glm::vec2 pixels = GetTemporalJitter(Renderer::GetFrameNumber());
+        m_Jitter = pixels * 2.0f / glm::vec2(targetSize);
+    }
+
     std::optional<MeshRenderer::ShadowCutout> MeshRenderer::FindShadowCutout(const MaterialAsset* material)
     {
         if (material == nullptr)
@@ -494,8 +527,8 @@ namespace ByteForge
     }
 
     void MeshRenderer::DrawSubmesh(const Ref<Mesh>& mesh, usize submesh, const glm::mat4& transform,
-                                   const Ref<MaterialAsset>& material, const glm::vec4& tint,
-                                   const u32 entityId, const bool receiveShadows)
+                                   const Ref<MaterialAsset>& material, const glm::vec4& tint, const u32 entityId,
+                                   const bool receiveShadows, const std::optional<glm::mat4>& previousTransform)
     {
         if (!m_InScene)
             throw LogicError("MeshRenderer: meshes can only be drawn between BeginScene and EndScene");
@@ -513,11 +546,12 @@ namespace ByteForge
         const Ref<MaterialAsset>& resolved = material ? material : AssetManager::GetDefaultMaterial(ShaderDomain::Mesh);
 
         const DrawData data{
-            .Model    = transform,
-            .Tint     = m_LinearizeColors ? SrgbToLinear(tint) : tint,
-            .EntityId = entityId,
-            .Flags    = receiveShadows ? 1u : 0u,
-            ._Pad     = {}
+            .ModelRows         = ToRows(transform),
+            .PreviousModelRows = ToRows(previousTransform.value_or(transform)),
+            .Tint              = m_LinearizeColors ? SrgbToLinear(tint) : tint,
+            .EntityId          = entityId,
+            .Flags             = receiveShadows ? 1u : 0u,
+            ._Pad              = {}
         };
 
         const DrawRange range{ .Count = submeshes[submesh].Count, .First = submeshes[submesh].First };

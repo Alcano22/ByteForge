@@ -17,6 +17,7 @@
 #include <glm/glm.hpp>
 
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -130,6 +131,15 @@ namespace ByteForge
 
         [[nodiscard]] std::vector<Light3D> CollectLights3D(WorldCache& worlds);
 
+        struct MeshMotion
+        {
+            glm::mat4 Current{ 1.0f };
+            glm::mat4 Previous{ 1.0f };
+            u64 Frame = 0;
+        };
+
+        [[nodiscard]] const glm::mat4& TrackMeshMotion(entt::entity handle, const glm::mat4& current, u64 frame);
+
         static void DispatchSensorEvent(Entity self, Entity other, bool entered);
         static void DispatchCollisionEvent(Entity self, Entity other, bool entered);
 
@@ -144,6 +154,9 @@ namespace ByteForge
         std::vector<UUID> m_RootOrder;
 
         EnvironmentSettings m_Environment;
+
+        std::unordered_map<entt::entity, MeshMotion> m_MeshMotion;
+        u64 m_MeshMotionFrame = std::numeric_limits<u64>::max();
 
         std::vector<UUID> m_PendingDestroy;
         std::optional<UUID> m_PendingSceneLoad;

@@ -53,6 +53,9 @@ cbuffer SceneUBO : register(b0)
     float4 u_ShadowParams;
     float4 u_ShadowCamera;
     float4 u_ShadowMap;
+
+    float4x4 u_UnjitteredViewProjection;
+    float4x4 u_PreviousViewProjection;
 };
 
 float3 SkyGradient(float3 direction)

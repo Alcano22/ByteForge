@@ -36,6 +36,7 @@ namespace ByteForge
     struct MeshRendererSpec
     {
         ImageFormat ColorFormat    = ImageFormat::Swapchain;
+        ImageFormat VelocityFormat = ImageFormat::None;
         ImageFormat DepthFormat    = ImageFormat::None;
         ImageFormat EntityIdFormat = ImageFormat::None;
     };
@@ -71,12 +72,16 @@ namespace ByteForge
 
         void SetShadowCascadeDebug(const bool enabled) { m_ShadowCascadeDebug = enabled; }
 
+        void SetTemporalJitter(bool enabled, glm::uvec2 targetSize);
+        [[nodiscard]] glm::vec2 GetJitterUV() const { return m_Jitter * 0.5f; }
+
         void DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material = nullptr,
                       const glm::vec4& tint = glm::vec4(1.0f), u32 entityId = 0);
 
         void DrawSubmesh(const Ref<Mesh>& mesh, usize submesh, const glm::mat4& transform,
                          const Ref<MaterialAsset>& material = nullptr, const glm::vec4& tint = glm::vec4(1.0f),
-                         u32 entityId = 0, bool receiveShadows = true);
+                         u32 entityId = 0, bool receiveShadows = true,
+                         const std::optional<glm::mat4>& previousTransform = std::nullopt);
 
         [[nodiscard]] const Ref<Mesh>& GetPrimitive(PrimitiveShape shape);
 
@@ -104,13 +109,14 @@ namespace ByteForge
     private:
         struct DrawData
         {
-            glm::mat4 Model;
+            std::array<glm::vec4, 3> ModelRows;
+            std::array<glm::vec4, 3> PreviousModelRows;
             glm::vec4 Tint;
             u32 EntityId;
             u32 Flags;
             u32 _Pad[2];
         };
-        static_assert(sizeof(DrawData) == 96);
+        static_assert(sizeof(DrawData) == 128, "DrawData must fit the guaranteed push constant size");
 
         struct MaterialEntry
         {
@@ -162,6 +168,11 @@ namespace ByteForge
         Ref<Pipeline> m_CutoutCasterPipeline;
         std::unordered_map<const Texture2D*, CutoutCasterEntry> m_CutoutCasters;
         bool m_ShadowCascadeDebug = false;
+
+        glm::vec2 m_Jitter{ 0.0f };
+        glm::mat4 m_CurrentViewProjection{ 1.0f };
+        glm::mat4 m_PreviousViewProjection{ 1.0f };
+        bool m_HasViewProjection = false;
 
         u64 m_Frame = std::numeric_limits<u64>::max();
         bool m_InScene = false;

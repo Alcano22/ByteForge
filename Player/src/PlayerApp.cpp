@@ -91,8 +91,9 @@ namespace ByteForge
 
             m_Renderer = MakeScope<Renderer2D>(Renderer2DSpec{ .DepthFormat = ImageFormat::Depth32F });
             m_MeshRenderer = MakeScope<MeshRenderer>(MeshRendererSpec{
-                .ColorFormat = TonemapRenderer::SceneColorFormat,
-                .DepthFormat = TonemapRenderer::SceneDepthFormat
+                .ColorFormat    = TonemapRenderer::SceneColorFormat,
+                .VelocityFormat = TonemapRenderer::SceneVelocityFormat,
+                .DepthFormat    = TonemapRenderer::SceneDepthFormat
             });
             m_Tonemap = MakeScope<TonemapRenderer>(TonemapRendererSpec{
                 .ColorFormat = ImageFormat::Swapchain,
@@ -158,6 +159,8 @@ namespace ByteForge
             const SceneCamera camera = MakeSceneCamera(settings, transform, view.Aspect);
 
             m_Tonemap->Resize({ view.Rect.Width, view.Rect.Height });
+            m_MeshRenderer->SetTemporalJitter(settings.Tonemap.AntiAliasing == AntiAliasingMode::TAA,
+                                              { view.Rect.Width, view.Rect.Height });
             m_Scene.PrepareRendering(*m_MeshRenderer, camera);
 
             Renderer::BeginRenderTarget(m_Tonemap->GetSceneTarget());

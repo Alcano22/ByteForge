@@ -6,6 +6,7 @@
 #include <glm/glm.hpp>
 
 #include <array>
+#include <optional>
 #include <span>
 
 namespace ByteForge
@@ -70,6 +71,12 @@ namespace ByteForge
         glm::vec4 Map{ 0.0f };
     };
 
+    struct SceneMotion
+    {
+        glm::vec2 Jitter{ 0.0f };
+        std::optional<glm::mat4> PreviousViewProjection;
+    };
+
     struct SceneLighting
     {
         glm::vec3 Ambient{ 0.03f };
@@ -78,5 +85,6 @@ namespace ByteForge
         std::span<const SceneLight3D> Lights3D;
         SceneEnvironment Environment;
         SceneShadows Shadows;
+        SceneMotion Motion;
     };
 }

@@ -34,6 +34,7 @@ namespace ByteForge
 
         m_MeshRenderer = MakeScope<MeshRenderer>(MeshRendererSpec{
             .ColorFormat    = TonemapRenderer::SceneColorFormat,
+            .VelocityFormat = TonemapRenderer::SceneVelocityFormat,
             .DepthFormat    = TonemapRenderer::SceneDepthFormat,
             .EntityIdFormat = m_Tonemap->GetSceneEntityIdFormat()
         });

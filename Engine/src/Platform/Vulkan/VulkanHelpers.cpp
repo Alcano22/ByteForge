@@ -85,6 +85,7 @@ namespace ByteForge
             case ImageFormat::RGBA8_SRGB:  return VK_FORMAT_R8G8B8A8_SRGB;
             case ImageFormat::RGBA8_UNORM: return VK_FORMAT_R8G8B8A8_UNORM;
             case ImageFormat::RGBA16F:     return VK_FORMAT_R16G16B16A16_SFLOAT;
+            case ImageFormat::RG16F:       return VK_FORMAT_R16G16_SFLOAT;
             case ImageFormat::R32_UINT:    return VK_FORMAT_R32_UINT;
             case ImageFormat::Depth32F:    return VK_FORMAT_D32_SFLOAT;
             case ImageFormat::Swapchain:   break;

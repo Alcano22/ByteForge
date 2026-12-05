@@ -29,7 +29,16 @@ namespace ByteForge
         }
 
         SceneUniforms uniforms;
-        uniforms.ViewProjection = camera.GetViewProjection();
+
+        const glm::mat4& viewProjection = camera.GetViewProjection();
+        glm::mat4 jitter(1.0f);
+        jitter[3][0] = lighting.Motion.Jitter.x;
+        jitter[3][1] = lighting.Motion.Jitter.y;
+
+        uniforms.ViewProjection           = jitter * viewProjection;
+        uniforms.UnjitteredViewProjection = viewProjection;
+        uniforms.PreviousViewProjection   = lighting.Motion.PreviousViewProjection.value_or(viewProjection);
+
         uniforms.CameraPosition = glm::vec4(camera.GetPosition(), 1.0f);
         uniforms.AmbientColor   = glm::vec4(lighting.Ambient, 0.0f);
 

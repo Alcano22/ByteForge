@@ -54,9 +54,15 @@ namespace ByteForge
             { .Value = true,  .Label = "Cascades: On"  }
         }};
 
-        const std::array<EditorUI::ToggleOption<AntiAliasingMode>, 2> AntiAliasingOptions{{
+        const std::array<EditorUI::ToggleOption<AntiAliasingMode>, 3> AntiAliasingOptions{{
+            { .Value = AntiAliasingMode::TAA,  .Label = "AA: TAA"  },
             { .Value = AntiAliasingMode::FXAA, .Label = "AA: FXAA" },
             { .Value = AntiAliasingMode::None, .Label = "AA: Off"  }
+        }};
+
+        const std::array<EditorUI::ToggleOption<bool>, 2> MotionOptions{{
+            { .Value = false, .Label = "Motion: Off" },
+            { .Value = true,  .Label = "Motion: On"  }
         }};
 
         const std::array<EditorUI::ToggleOption<ColliderVisibility>, 3> ColliderOptions{{
@@ -226,6 +232,7 @@ namespace ByteForge
         tonemap.AntiAliasing = m_AntiAliasing;
 
         m_Canvas.GetMeshRenderer().SetShadowCascadeDebug(view3D && m_ShowCascades);
+        m_Canvas.SetMotionVectorDebug(view3D && m_ShowMotion);
 
         m_Canvas.Render(tonemap,
             [&](MeshRenderer& meshes)
@@ -713,6 +720,9 @@ namespace ByteForge
 
             ImGui::SameLine();
             EditorUI::ToggleButton("aa", m_AntiAliasing, AntiAliasingOptions);
+
+            ImGui::SameLine();
+            EditorUI::ToggleButton("motion", m_ShowMotion, MotionOptions);
         }
 
         ImGui::NewLine();

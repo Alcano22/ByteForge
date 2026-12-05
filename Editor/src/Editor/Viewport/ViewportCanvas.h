@@ -39,7 +39,11 @@ namespace ByteForge
         {
             EnsureTargetSize();
 
-            Renderer::BeginRenderTarget(m_Tonemap->GetSceneTarget());
+            const Ref<RenderTarget>& scene = m_Tonemap->GetSceneTarget();
+            m_MeshRenderer->SetTemporalJitter(tonemap.AntiAliasing == AntiAliasingMode::TAA,
+                                              { scene->GetWidth(), scene->GetHeight() });
+
+            Renderer::BeginRenderTarget(scene);
             std::forward<MeshFn>(drawMeshes)(*m_MeshRenderer);
             Renderer::EndRenderTarget();
 
@@ -50,6 +54,8 @@ namespace ByteForge
             std::forward<OverlayFn>(drawOverlay)(*m_Renderer2D, *m_LineRenderer);
             Renderer::EndRenderTarget();
         }
+
+        void SetMotionVectorDebug(const bool enabled) { m_Tonemap->SetMotionVectorDebug(enabled); }
 
         template<typename PrepareFn, typename MeshFn, typename OverlayFn>
         void Render(const TonemapSettings& tonemap, PrepareFn&& prepare, MeshFn&& drawMeshes, OverlayFn&& drawOverlay)

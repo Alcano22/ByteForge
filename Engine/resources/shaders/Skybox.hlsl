@@ -53,27 +53,44 @@ float3 SkyRadiance(float3 direction)
     return color;
 }
 
+float2 SkyMotion(float3 direction)
+{
+    const float4 current = mul(u_UnjitteredViewProjection, float4(direction, 0.0));
+    const float4 previous = mul(u_PreviousViewProjection, float4(direction, 0.0));
+    if (abs(current.w) < 1e-5 || abs(previous.w) < 1e-5)
+        return float2(0.0, 0.0);
+    
+    return (current.xy / current.w - previous.xy / previous.w) * 0.5;
+}
+
 #ifdef ENTITY_ID
 
 struct PSOutput
 {
     float4 Color    : SV_Target0;
-    uint   EntityId : SV_Target1;
+    float2 Velocity : SV_Target1;
+    uint   EntityId : SV_Target2;
 };
-
-PSOutput PSMain(VSOutput input)
-{
-    PSOutput output;
-    output.Color    = float4(SkyRadiance(ViewDirection(input.Clip)), 1.0);
-    output.EntityId = 0;
-    return output;
-}
 
 #else
 
-float4 PSMain(VSOutput input) : SV_Target
+struct PSOutput
 {
-    return float4(SkyRadiance(ViewDirection(input.Clip)), 1.0);
-}
+    float4 Color    : SV_Target0;
+    float2 Velocity : SV_Target1;
+};
 
 #endif
+
+PSOutput PSMain(VSOutput input)
+{
+    const float3 direction = ViewDirection(input.Clip);
+
+    PSOutput output;
+    output.Color = float4(SkyRadiance(direction), 1.0);
+    output.Velocity = SkyMotion(direction);
+#ifdef ENTITY_ID
+    output.EntityId = 0;
+#endif
+    return output;
+}

@@ -12,7 +12,8 @@
 
 struct MeshDrawData
 {
-    float4x4 Model;
+    float4 ModelRows[3];
+    float4 PreviousModelRows[3];
     float4 Tint;
     uint EntityId;
     uint Flags;
@@ -20,6 +21,13 @@ struct MeshDrawData
 };
 
 [[vk::push_constant]] MeshDrawData u_Draw;
+
+float4x4 RowsToMatrix(float4 rows[3])
+{
+    return float4x4(rows[0], rows[1], rows[2], float4(0.0, 0.0, 0.0, 1.0));
+}
+
+float4x4 DrawModel() { return RowsToMatrix(u_Draw.ModelRows); }
 
 struct MeshVertexInput
 {
@@ -38,6 +46,8 @@ struct MeshVertexOutput
     float2 TexCoord               : TEXCOORD0;
     float2 ObjectScale            : OBJECTSCALE;
     float4 Tint                   : COLOR;
+    float4 CurrentClip            : CURRENTCLIP;
+    float4 PreviousClip           : PREVIOUSCLIP;
     nointerpolation uint EntityId : ENTITYID;
 };
 
@@ -82,16 +92,20 @@ float2 ObjectUVScale(float4x4 model, float3 normal, float4 tangent)
 
 MeshVertexOutput MeshVertex(MeshVertexInput input)
 {
-    const float4 world = mul(u_Draw.Model, float4(input.Position, 1.0));
+    const float4x4 model = DrawModel();
+    const float4 position = float4(input.Position, 1.0);
+    const float4 world = mul(model, position);
 
     MeshVertexOutput output;
     output.Position      = mul(u_ViewProjection, world);
     output.WorldPosition = world.xyz;
-    output.Normal        = TransformNormal(u_Draw.Model, input.Normal);
-    output.Tangent       = TransformTangent(u_Draw.Model, input.Tangent);
+    output.Normal        = TransformNormal(model, input.Normal);
+    output.Tangent       = TransformTangent(model, input.Tangent);
     output.TexCoord      = input.TexCoord;
-    output.ObjectScale   = ObjectUVScale(u_Draw.Model, input.Normal, input.Tangent);
+    output.ObjectScale   = ObjectUVScale(model, input.Normal, input.Tangent);
     output.Tint          = u_Draw.Tint;
+    output.CurrentClip   = mul(u_UnjitteredViewProjection, world);
+    output.PreviousClip  = mul(u_PreviousViewProjection, mul(RowsToMatrix(u_Draw.PreviousModelRows), position));
     output.EntityId      = u_Draw.EntityId;
     return output;
 }
@@ -327,6 +341,13 @@ float3 ShadeSurface(Surface surface, float3 worldPosition)
     return color + surface.Emission;
 }
 
+float2 MotionVector(MeshVertexOutput input)
+{
+    const float2 current = input.CurrentClip.xy / input.CurrentClip.w;
+    const float2 previous = input.PreviousClip.xy / input.PreviousClip.w;
+    return (current - previous) * 0.5;
+}
+
 MeshVertexOutput ApplyFacing(MeshVertexOutput input, bool frontFace)
 {
     if (!frontFace)
@@ -343,23 +364,34 @@ MeshVertexOutput ApplyFacing(MeshVertexOutput input, bool frontFace)
     struct PSOutput                                                             \
     {                                                                           \
         float4 Color    : SV_Target0;                                           \
-        uint   EntityId : SV_Target1;                                           \
+        float2 Velocity : SV_Target1;                                           \
+        uint   EntityId : SV_Target2;                                           \
     };                                                                          \
                                                                                 \
     PSOutput PSMain(MeshVertexOutput input, bool frontFace : SV_IsFrontFace)    \
     {                                                                           \
         PSOutput output;                                                        \
         output.Color = float4(shade(ApplyFacing(input, frontFace)), 1.0);       \
+        output.Velocity = MotionVector(input);                                  \
         output.EntityId = input.EntityId;                                       \
         return output;                                                          \
     }
 
 #else
 
-#define BYTEFORGE_MESH_FRAGMENT(shade)                                                  \
-    float4 PSMain(MeshVertexOutput input, bool frontFace : SV_IsFrontFace) : SV_Target  \
-    {                                                                                   \
-        return float4(shade(ApplyFacing(input, frontFace)), 1.0);                       \
+#define BYTEFORGE_MESH_FRAGMENT(shade)                                          \
+    struct PSOutput                                                             \
+    {                                                                           \
+        float4 Color    : SV_Target0;                                           \
+        float2 Velocity : SV_Target1;                                           \
+    };                                                                          \
+                                                                                \
+    PSOutput PSMain(MeshVertexOutput input, bool frontFace : SV_IsFrontFace)    \
+    {                                                                           \
+        PSOutput output;                                                        \
+        output.Color = float4(shade(ApplyFacing(input, frontFace)), 1.0);       \
+        output.Velocity = MotionVector(input);                                  \
+        return output;                                                          \
     }
 
 #endif

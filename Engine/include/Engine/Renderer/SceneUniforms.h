@@ -58,11 +58,15 @@ namespace ByteForge
         glm::vec4 ShadowParams{ 0.0f };
         glm::vec4 ShadowCamera{ 0.0f };
         glm::vec4 ShadowMap{ 0.0f };
+
+        glm::mat4 UnjitteredViewProjection{ 1.0f };
+        glm::mat4 PreviousViewProjection{ 1.0f };
     };
     static_assert(sizeof(SceneUniforms) == 112 + MaxLights2D * sizeof(GpuLight2D) + 16
                                                + MaxDirectionalLights * sizeof(GpuDirectionalLight)
                                                + MaxLights3D * sizeof(GpuLight3D)
                                                + 15 * sizeof(glm::vec4)
                                                + ShadowSettings::MaxCascades * (sizeof(glm::mat4) + sizeof(glm::vec4))
-                                               + 3 * sizeof(glm::vec4));
+                                               + 3 * sizeof(glm::vec4)
+                                               + 2 * sizeof(glm::mat4));
 }

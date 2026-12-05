@@ -5,6 +5,8 @@
 #include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <optional>
 #include <string>
 
@@ -29,6 +31,7 @@ namespace ByteForge
         json["tonemapper"]       = std::string(magic_enum::enum_name(component.Tonemap.Mode));
         json["exposure"]         = component.Tonemap.Exposure;
         json["antiAliasing"]     = std::string(magic_enum::enum_name(component.Tonemap.AntiAliasing));
+        json["sharpness"]        = component.Tonemap.Sharpness;
     }
 
     void CameraComponent::Read(CameraComponent& component, const nlohmann::json& json)
@@ -94,5 +97,9 @@ namespace ByteForge
                 CORE_WARN("Camera: unknown anti-aliasing '{}', using {}",
                           name, magic_enum::enum_name(defaults.Tonemap.AntiAliasing));
         }
+
+        const f32 sharpness = json.value("sharpness", defaults.Tonemap.Sharpness);
+        component.Tonemap.Sharpness = std::isfinite(sharpness) ? std::clamp(sharpness, 0.0f, 1.0f)
+                                                               : defaults.Tonemap.Sharpness;
     }
 }

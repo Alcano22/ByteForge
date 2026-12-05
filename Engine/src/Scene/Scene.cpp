@@ -15,6 +15,7 @@
 #include "Engine/Assets/Prefab.h"
 #include "Engine/Audio/AudioSystem.h"
 #include "Engine/Animation/AnimationSystem.h"
+#include "Engine/Renderer/Renderer.h"
 #include "Engine/Scripting/ScriptField.h"
 #include "Scripting/ScriptRuntime.h"
 
@@ -604,6 +605,25 @@ namespace ByteForge
                                                     : std::span<const Light3D>(lights), casters);
     }
 
+    const glm::mat4& Scene::TrackMeshMotion(const entt::entity handle, const glm::mat4& current, const u64 frame)
+    {
+        const auto [it, added] = m_MeshMotion.try_emplace(handle, MeshMotion{
+            .Current  = current,
+            .Previous = current,
+            .Frame    = frame
+        });
+
+        MeshMotion& motion = it->second;
+        if (!added && motion.Frame != frame)
+        {
+            motion.Previous = motion.Current;
+            motion.Current = current;
+            motion.Frame = frame;
+        }
+
+        return motion.Previous;
+    }
+
     void Scene::RenderMeshes(MeshRenderer& meshes, const Camera& camera, const bool drawSkybox)
     {
         const auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent>();
@@ -617,6 +637,13 @@ namespace ByteForge
         if (drawSkybox)
             meshes.DrawSkybox();
 
+        const u64 frame = Renderer::GetFrameNumber();
+        if (frame != m_MeshMotionFrame)
+        {
+            std::erase_if(m_MeshMotion, [frame](const auto& entry) { return entry.second.Frame + 1 < frame; });
+            m_MeshMotionFrame = frame;
+        }
+
         const Frustum frustum = Frustum::FromViewProjection(camera.GetViewProjection());
 
         for (const auto handle : meshView)
@@ -627,6 +654,8 @@ namespace ByteForge
             if (!mesh) continue;
 
             const glm::mat4 model = GetCachedWorldTransform(handle, worlds).GetMatrix();
+
+            const glm::mat4& previous = TrackMeshMotion(handle, model, frame);
 
             const AABB bounds{ .Min = mesh->GetBoundsMin(), .Max = mesh->GetBoundsMax() };
             if (!frustum.Intersects(TransformBounds(bounds, model))) continue;
@@ -640,7 +669,7 @@ namespace ByteForge
             for (usize slot = 0; slot < mesh->GetSubmeshes().size(); ++slot)
             {
                 meshes.DrawSubmesh(mesh, slot, model, ResolveSubmeshMaterial(meshRenderer, modelMaterials, slot),
-                                   meshRenderer.Color, pickingId, meshRenderer.ReceiveShadows);
+                                   meshRenderer.Color, pickingId, meshRenderer.ReceiveShadows, previous);
             }
         }
         meshes.EndScene();
@@ -847,6 +876,7 @@ namespace ByteForge
         m_EntityByUUID.clear();
         m_RootOrder.clear();
         m_Environment = {};
+        m_MeshMotion.clear();
         ResetPhysicsWorld();
     }
 

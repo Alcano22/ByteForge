@@ -13,7 +13,8 @@ namespace ByteForge
     enum class AntiAliasingMode : u8
     {
         None,
-        FXAA
+        FXAA,
+        TAA
     };
 
     struct TonemapSettings
@@ -22,5 +23,6 @@ namespace ByteForge
         f32 Exposure = 0.0f;
 
         AntiAliasingMode AntiAliasing = AntiAliasingMode::FXAA;
+        f32 Sharpness = 0.5f;
     };
 }
