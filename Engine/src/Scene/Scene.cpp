@@ -7,6 +7,7 @@
 #include "Engine/Scene/SceneSerializer.h"
 #include "Engine/Scene/SceneCamera.h"
 #include "Engine/Core/Log.h"
+#include "Engine/Math/Frustum.h"
 #include "Engine/Input/Input.h"
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/AssetManager.h"
@@ -558,6 +559,9 @@ namespace ByteForge
                                                  : std::span<const Light3D>(lights), m_Environment);
         if (drawSkybox)
             meshes.DrawSkybox();
+
+        const Frustum frustum = Frustum::FromViewProjection(camera.GetViewProjection());
+
         for (const auto handle : meshView)
         {
             const auto& meshRenderer = meshView.get<MeshRendererComponent>(handle);
@@ -566,6 +570,10 @@ namespace ByteForge
             if (!mesh) continue;
 
             const glm::mat4 model = GetCachedWorldTransform(handle, worlds).GetMatrix();
+
+            const AABB bounds{ .Min = mesh->GetBoundsMin(), .Max = mesh->GetBoundsMax() };
+            if (!frustum.Intersects(TransformBounds(bounds, model))) continue;
+
             const u32 pickingId = ToPickingId(handle);
 
             const std::span<const UUID> modelMaterials = meshRenderer.Mesh.IsSet()

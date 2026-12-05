@@ -98,6 +98,8 @@ add_library(Engine SHARED
         src/Core/LayerStack.cpp
         src/Core/JobSystem.cpp
         src/Core/Random.cpp
+        src/Math/AABB.cpp
+        src/Math/Frustum.cpp
         src/Input/Input.cpp
         src/Input/InputControl.cpp
         src/Input/InputControlSource.cpp
