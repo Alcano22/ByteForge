@@ -11,8 +11,6 @@ struct SkyboxData
 
 [[vk::push_constant]] SkyboxData u_Skybox;
 
-static const float SkyboxPI = 3.14159265359;
-
 struct VSInput
 {
     float3 Position : POSITION;
@@ -37,17 +35,6 @@ float3 ViewDirection(float2 clip)
     const float4 nearPoint = mul(u_Skybox.InverseViewProjection, float4(clip, 0.0, 1.0));
     const float4 farPoint = mul(u_Skybox.InverseViewProjection, float4(clip, 1.0, 1.0));
     return normalize(farPoint.xyz / farPoint.w - nearPoint.xyz / nearPoint.w);
-}
-
-float2 EquirectUV(float3 direction)
-{
-    return float2(atan2(direction.x, -direction.z) / (2.0 * SkyboxPI) + 0.5,
-                  acos(clamp(direction.y, -1.0, 1.0)) / SkyboxPI);
-}
-
-float3 IntoMap(float3 direction, float s, float c)
-{
-    return float3(c * direction.x - s * direction.z, direction.y, s * direction.x + c * direction.z);
 }
 
 float3 SkyRadiance(float3 direction)

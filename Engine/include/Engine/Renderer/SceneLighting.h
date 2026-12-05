@@ -53,6 +53,7 @@ namespace ByteForge
         glm::vec3 SunColor{ 0.0f };
         f32 SunCosOuter = 2.0f;
         f32 SunCosInner = 2.0f;
+        glm::vec4 Specular{ 0.0f, 1.0f, 0.0f, 0.0f };
     };
 
     struct SceneLighting

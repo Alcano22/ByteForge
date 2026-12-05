@@ -116,6 +116,11 @@ namespace ByteForge
         return m_FrameData->GetFrameNumber();
     }
 
+    bool VulkanContext::IsFrameSkipped() const
+    {
+        return m_Renderer->IsFrameSkipped();
+    }
+
     bool VulkanContext::IsSwapchainSrgb() const
     {
         return IsSrgbFormat(m_Swapchain->GetImageFormat());

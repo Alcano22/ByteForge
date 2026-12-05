@@ -143,3 +143,37 @@ TEST_CASE("Radiance HDR files decode to linear floats", "[renderer][environment]
     const std::string png = "\x89PNG not really";
     CHECK_FALSE(DecodeHdrImage(std::as_bytes(std::span(png.data(), png.size())), "png").has_value());
 }
+
+TEST_CASE("The BRDF lookup table reflects everything for smooth surfaces seen head on", "[renderer][environment]")
+{
+    constexpr u32 size = 16;
+    const std::vector<glm::vec2> lut = ComputeBrdfLut(size, 256);
+    REQUIRE(lut.size() == size * size);
+
+    const glm::vec2 headOn = lut[size - 1];
+    CHECK_THAT(headOn.x, WithinAbs(1.0, 0.05));
+    CHECK_THAT(headOn.y, WithinAbs(0.0, 0.02));
+}
+
+TEST_CASE("The BRDF lookup table stays energy conserving", "[renderer][environment]")
+{
+    constexpr u32 size = 16;
+    const std::vector<glm::vec2> lut = ComputeBrdfLut(size, 256);
+
+    for (const glm::vec2& value : lut)
+    {
+        CHECK(value.x >= 0.0f);
+        CHECK(value.y >= 0.0f);
+        CHECK(value.x + value.y <= 1.05f);
+    }
+
+    const glm::vec2 roughGrazing = lut[(size - 1) * size];
+    const glm::vec2 smoothHeadOn = lut[size - 1];
+    CHECK(roughGrazing.x + roughGrazing.y < smoothHeadOn.x + smoothHeadOn.y);
+}
+
+TEST_CASE("An empty BRDF lookup table is empty", "[renderer][environment]")
+{
+    CHECK(ComputeBrdfLut(0, 64).empty());
+    CHECK(ComputeBrdfLut(4, 0) == std::vector<glm::vec2>(16, glm::vec2(0.0f)));
+}

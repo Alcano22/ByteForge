@@ -51,9 +51,10 @@ namespace ByteForge
         glm::vec4 GroundColor{ 0.0f };
         glm::vec4 SunDirection{ 0.0f };
         glm::vec4 SunColor{ 0.0f };
+        glm::vec4 EnvironmentSpecular{ 0.0f };
     };
     static_assert(sizeof(SceneUniforms) == 112 + MaxLights2D * sizeof(GpuLight2D) + 16
                                                + MaxDirectionalLights * sizeof(GpuDirectionalLight)
                                                + MaxLights3D * sizeof(GpuLight3D)
-                                               + 14 * sizeof(glm::vec4));
+                                               + 15 * sizeof(glm::vec4));
 }

@@ -214,7 +214,7 @@ namespace ByteForge
         const TonemapSettings tonemap = gameCamera.IsValid() ? gameCamera.GetComponent<CameraComponent>().Tonemap
                                                              : TonemapSettings{};
 
-        m_Canvas.Render(tonemap,
+        m_Canvas.Render(tonemap, scene->GetEnvironment(),
             [&](MeshRenderer& meshes)
             {
                 scene->RenderMeshes(meshes, camera, view3D);

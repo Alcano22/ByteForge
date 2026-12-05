@@ -66,6 +66,7 @@ namespace ByteForge
         virtual void OnFramebufferResized() = 0;
         virtual void WaitIdle() = 0;
         [[nodiscard]] virtual u64 GetFrameNumber() const = 0;
+        [[nodiscard]] virtual bool IsFrameSkipped() const = 0;
         [[nodiscard]] virtual bool IsSwapchainSrgb() const = 0;
 
         [[nodiscard]] static RenderBackend& Get();

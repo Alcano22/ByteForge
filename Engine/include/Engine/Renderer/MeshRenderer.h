@@ -13,6 +13,7 @@
 #include "Engine/Renderer/SceneLighting.h"
 #include "Engine/Renderer/Shader.h"
 #include "Engine/Renderer/Texture2D.h"
+#include "Engine/Renderer/TextureCube.h"
 #include "Engine/Renderer/Environment.h"
 
 #include <glm/glm.hpp>
@@ -47,6 +48,8 @@ namespace ByteForge
 
         void DrawSkybox();
 
+        void PrepareEnvironment(const EnvironmentSettings& environment);
+
         void DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material = nullptr,
                       const glm::vec4& tint = glm::vec4(1.0f), u32 entityId = 0);
 
@@ -59,6 +62,9 @@ namespace ByteForge
     private:
         [[nodiscard]] Ref<Pipeline> CreatePipeline(const Ref<Shader>& program, BlendMode blend, bool doubleSided) const;
         [[nodiscard]] Ref<Material> GetMaterial(const Ref<MaterialAsset>& asset);
+
+        void FilterEnvironment(const EnvironmentSettings& environment, const Ref<Texture2D>& map);
+
         void EvictUnusedMaterials();
 
     private:
@@ -99,6 +105,14 @@ namespace ByteForge
         Ref<Texture2D> m_SkyboxMap;
         glm::vec4 m_SkyboxMapParams{ 0.0f };
         u64 m_EnvironmentMapRevision = 0;
+
+        Ref<TextureCube> m_EnvironmentSpecular;
+        Ref<Texture2D> m_BrdfLut;
+        Ref<Material> m_Prefilter;
+        Ref<Texture2D> m_PrefilterSource;
+        EnvironmentSettings m_FilteredEnvironment;
+        u64 m_FilteredMapRevision = 0;
+        bool m_SpecularReady = false;
 
         u64 m_Frame = std::numeric_limits<u64>::max();
         bool m_InScene = false;

@@ -1,6 +1,8 @@
 #ifndef BYTEFORGE_SCENE_HLSL
 #define BYTEFORGE_SCENE_HLSL
 
+#include "ByteForge/Environment.hlsl"
+
 #define MAX_LIGHTS_2D 64
 #define MAX_DIRECTIONAL_LIGHTS 4
 #define MAX_LIGHTS_3D 64
@@ -44,13 +46,12 @@ cbuffer SceneUBO : register(b0)
     float4 u_GroundColor;
     float4 u_SunDirection;
     float4 u_SunColor;
+    float4 u_EnvironmentSpecular;
 };
 
 float3 SkyGradient(float3 direction)
 {
-    if (direction.y >= 0.0)
-        return lerp(u_HorizonColor.rgb, u_SkyColor.rgb, pow(saturate(direction.y), 0.5));
-    return lerp(u_HorizonColor.rgb, u_GroundColor.rgb, pow(saturate(-direction.y), 0.3));
+    return EvaluateGradient(direction, u_SkyColor.rgb, u_HorizonColor.rgb, u_GroundColor.rgb);
 }
 
 float3 EvaluateAmbient(float3 n)

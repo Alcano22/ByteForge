@@ -3,6 +3,11 @@
 
 #include "ByteForge/Scene.hlsl"
 
+[[vk::binding(30, 1)]] TextureCube _EnvironmentSpecular;
+[[vk::binding(31, 1)]] SamplerState _EnvironmentSpecularSampler;
+[[vk::binding(32, 1)]] Texture2D _BrdfLut;
+[[vk::binding(33, 1)]] SamplerState _BrdfLutSampler;
+
 struct MeshDrawData
 {
     float4x4 Model;
@@ -189,8 +194,19 @@ float3 ShadeSurface(Surface surface, float3 worldPosition)
     const float3 f0 = lerp(float3(0.04, 0.04, 0.04), surface.BaseColor, metallic);
 
     const float3 R = reflect(-V, N);
-    float3 color = (EvaluateAmbient(N) * diffuseColor + EvaluateAmbient(R) * EnvironmentBRDF(f0, roughness, NoV))
-                 * surface.Occlusion;
+
+    float3 specular;
+    if (u_EnvironmentSpecular.w > 0.5)
+    {
+        const float3 lookup = IntoMap(R, u_EnvironmentSpecular.x, u_EnvironmentSpecular.y);
+        const float3 radiance = _EnvironmentSpecular.SampleLevel(_EnvironmentSpecularSampler, lookup,
+                                                                 roughness * u_EnvironmentSpecular.z).rgb;
+        const float2 dfg = _BrdfLut.SampleLevel(_BrdfLutSampler, float2(NoV, roughness), 0.0).rg;
+        specular = radiance * (f0 * dfg.x + dfg.y);
+    } else
+        specular = EvaluateAmbient(R) * EnvironmentBRDF(f0, roughness, NoV);
+
+    float3 color = (EvaluateAmbient(N) * diffuseColor + specular) * surface.Occlusion;
 
     for (uint i = 0; i < u_Light3DCount.x; ++i)
     {

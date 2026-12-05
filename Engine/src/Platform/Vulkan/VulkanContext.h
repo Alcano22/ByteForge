@@ -71,6 +71,7 @@ namespace ByteForge
         void OnFramebufferResized() override { m_FramebufferResized = true; }
         void WaitIdle() override;
         [[nodiscard]] u64 GetFrameNumber() const override;
+        [[nodiscard]] bool IsFrameSkipped() const override;
         [[nodiscard]] bool IsSwapchainSrgb() const override;
 
         [[nodiscard]] VkInstance GetInstanceHandle() const { return m_Instance->GetHandle(); }

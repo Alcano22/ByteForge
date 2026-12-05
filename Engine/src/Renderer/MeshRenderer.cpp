@@ -7,6 +7,9 @@
 #include "Renderer/ColorSpace.h"
 #include "Renderer/MaterialShaderCache.h"
 
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/packing.hpp>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -24,6 +27,49 @@ namespace ByteForge
             glm::mat4 InverseViewProjection;
             glm::vec4 Map;
         };
+
+        constexpr u32 EnvironmentSpecularSize = 256;
+        constexpr u32 EnvironmentSpecularMips = 7;
+        constexpr u32 PrefilterSamples        = 128;
+        constexpr u32 BrdfLutSize             = 64;
+        constexpr u32 BrdfLutSamples          = 512;
+
+        struct PrefilterDraw
+        {
+            glm::vec4 Params;
+            glm::vec4 Source;
+            glm::vec4 SkyColor;
+            glm::vec4 HorizonColor;
+            glm::vec4 GroundColor;
+        };
+
+        const std::vector<glm::vec2>& BrdfLutData()
+        {
+            static const std::vector<glm::vec2> lut = ComputeBrdfLut(BrdfLutSize, BrdfLutSamples);
+            return lut;
+        }
+
+        Ref<Texture2D> CreateBrdfLutTexture()
+        {
+            const std::vector<glm::vec2>& lut = BrdfLutData();
+
+            std::vector<std::byte> bytes(lut.size() * 4 * sizeof(u16));
+            auto* halves = reinterpret_cast<u16*>(bytes.data());
+            for (usize i = 0; i < lut.size(); ++i)
+            {
+                halves[i * 4 + 0] = glm::packHalf1x16(lut[i].x);
+                halves[i * 4 + 1] = glm::packHalf1x16(lut[i].y);
+                halves[i * 4 + 2] = glm::packHalf1x16(0.0f);
+                halves[i * 4 + 3] = glm::packHalf1x16(1.0f);
+            }
+
+            return Texture2D::Create(BrdfLutSize, BrdfLutSize, bytes, {
+                .Format       = ImageFormat::RGBA16F,
+                .Filter       = TextureFilter::Linear,
+                .Wrap         = TextureWrap::ClampToEdge,
+                .GenerateMips = false
+            });
+        }
     }
 
     MeshRenderer::MeshRenderer(const MeshRendererSpec& spec)
@@ -71,6 +117,26 @@ namespace ByteForge
         });
         m_Skybox->SetTexture("u_EnvironmentMap", m_BlackTexture);
         m_SkyboxTexture = m_BlackTexture;
+
+        m_EnvironmentSpecular = TextureCube::Create({
+            .Size      = EnvironmentSpecularSize,
+            .Format    = ImageFormat::RGBA16F,
+            .MipLevels = EnvironmentSpecularMips,
+            .Filter    = TextureFilter::Linear
+        });
+        m_BrdfLut = CreateBrdfLutTexture();
+
+        m_Prefilter = Material::Create(Pipeline::Create({
+            .Shader           = Shader::Load(GetBuiltInShaderPath("EnvironmentPrefilter.hlsl"), {}),
+            .VertexLayout     = MeshVertex::GetLayout(),
+            .Cull             = CullMode::None,
+            .ColorAttachments = { { .Format = ImageFormat::RGBA16F } },
+            .DepthFormat      = ImageFormat::None,
+            .DepthTest        = false,
+            .DepthWrite       = false
+        }));
+        m_Prefilter->SetTexture("u_Source", m_BlackTexture);
+        m_PrefilterSource = m_BlackTexture;
     }
 
     MeshRenderer::~MeshRenderer() = default;
@@ -161,6 +227,11 @@ namespace ByteForge
             sceneEnvironment.SunCosInner  = std::cos(radius * 0.7f);
         }
 
+        sceneEnvironment.Specular = glm::vec4(useMap ? std::sin(rotation) : 0.0f,
+                                              useMap ? std::cos(rotation) : 1.0f,
+                                              static_cast<f32>(m_EnvironmentSpecular->GetMipLevels() - 1),
+                                              m_SpecularReady ? 1.0f : 0.0f);
+
         m_InverseViewProjection = glm::inverse(camera.GetViewProjection());
 
         Renderer::BeginScene(camera, SceneLighting{
@@ -196,6 +267,35 @@ namespace ByteForge
             .InverseViewProjection = m_InverseViewProjection,
             .Map                   = m_SkyboxMapParams
         });
+    }
+
+    void MeshRenderer::PrepareEnvironment(const EnvironmentSettings& environment)
+    {
+        if (m_InScene)
+            throw LogicError("MeshRenderer::PrepareEnvironment: call it before BeginScene, outside any render target");
+
+        const Ref<EnvironmentMapAsset> map = environment.Mode == EnvironmentMode::Hdri && environment.Map.IsSet()
+                                           ? AssetManager::LoadEnvironmentMap(environment.Map) : nullptr;
+
+        if (map && map->GetState() != AssetLoadState::Loaded)
+        {
+            m_SpecularReady = false;
+            return;
+        }
+
+        EnvironmentSettings key = environment;
+        key.Rotation = 0.0f;
+        key.Sky.SunSize = 0.0f;
+        const u64 revision = map ? map->GetRevision() : 0;
+
+        if (m_SpecularReady && key == m_FilteredEnvironment && revision == m_FilteredMapRevision) return;
+        if (Renderer::IsFrameSkipped()) return;
+
+        FilterEnvironment(key, map ? map->GetTexture() : nullptr);
+
+        m_FilteredEnvironment = key;
+        m_FilteredMapRevision = revision;
+        m_SpecularReady = true;
     }
 
     void MeshRenderer::DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material,
@@ -261,7 +361,50 @@ namespace ByteForge
         if (!shader.IsError)
             m_Shaders->ApplyParameters(*material, *asset, *shader.Program);
 
+        const std::vector<std::string>& textures = shader.Program->GetMaterialLayout().Textures;
+        if (std::ranges::contains(textures, "_EnvironmentSpecular"))
+            material->SetTexture("_EnvironmentSpecular", m_EnvironmentSpecular);
+        if (std::ranges::contains(textures, "_BrdfLut"))
+            material->SetTexture("_BrdfLut", m_BrdfLut);
+
         return material;
+    }
+
+    void MeshRenderer::FilterEnvironment(const EnvironmentSettings& environment, const Ref<Texture2D>& map)
+    {
+        const Ref<Texture2D>& source = map ? map : m_BlackTexture;
+        if (source != m_PrefilterSource)
+        {
+            m_Prefilter->SetTexture("u_Source", source);
+            m_PrefilterSource = source;
+        }
+
+        const SkyGradient sky = PrepareSkyGradient(environment, m_LinearizeColors);
+        const f32 intensity = std::isfinite(environment.Intensity) ? std::max(environment.Intensity, 0.0f) : 0.0f;
+        const f32 texelSolidAngle = map ? 4.0f * glm::pi<f32>() / (static_cast<f32>(map->GetWidth()) *
+                                                                   static_cast<f32>(map->GetHeight()))
+                                        : 1.0f;
+
+        const u32 mips = m_EnvironmentSpecular->GetMipLevels();
+        for (u32 mip = 0; mip < mips; ++mip)
+        {
+            const f32 roughness = mips > 1 ? static_cast<f32>(mip) / static_cast<f32>(mips - 1) : 0.0f;
+            const u32 faceSize = std::max(1u, m_EnvironmentSpecular->GetSize() >> mip);
+
+            for (u32 face = 0; face < CubeFaceCount; ++face)
+            {
+                Renderer::BeginRenderTarget(m_EnvironmentSpecular->GetFaceTarget(face, mip));
+                Renderer::Submit(m_Prefilter, m_FullscreenTriangle, PrefilterDraw{
+                    .Params       = glm::vec4(roughness, map ? 1.0f : 0.0f, intensity, static_cast<f32>(face)),
+                    .Source       = glm::vec4(static_cast<f32>(source->GetMipLevels()), texelSolidAngle,
+                                              static_cast<f32>(faceSize), static_cast<f32>(PrefilterSamples)),
+                    .SkyColor     = glm::vec4(sky.Sky, 0.0f),
+                    .HorizonColor = glm::vec4(sky.Horizon, 0.0f),
+                    .GroundColor  = glm::vec4(sky.Ground,  0.0f)
+                });
+                Renderer::EndRenderTarget();
+            }
+        }
     }
 
     void MeshRenderer::EvictUnusedMaterials()

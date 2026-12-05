@@ -62,6 +62,33 @@ namespace ByteForge
             for (usize i = 0; i < ambient.size(); ++i)
                 ambient[i] *= band[i];
         }
+
+        f32 RadicalInverse(u32 bits)
+        {
+            bits = (bits << 16u) | (bits >> 16u);
+            bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
+            bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
+            bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
+            bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
+            return static_cast<f32>(bits) * 2.3283064365386963e-10f;
+        }
+
+        glm::vec3 ImportanceSampleGgx(const glm::vec2& xi, const f32 alpha)
+        {
+            const f32 phi = glm::two_pi<f32>() * xi.x;
+            const f32 a2 = alpha * alpha;
+            const f32 cosTheta = std::sqrt((1.0f - xi.y) / (1.0f + (a2 - 1.0f) * xi.y));
+            const f32 sinTheta = std::sqrt(std::max(0.0f, 1.0f - cosTheta * cosTheta));
+            return { sinTheta * std::cos(phi), sinTheta * std::sin(phi), cosTheta };
+        }
+
+        f32 SmithGgxCorrelated(const f32 NoV, const f32 NoL, const f32 alpha)
+        {
+            const f32 a2 = alpha * alpha;
+            const f32 lambdaV = NoL * std::sqrt(NoV * NoV * (1.0f - a2) + a2);
+            const f32 lambdaL = NoV * std::sqrt(NoL * NoL * (1.0f - a2) + a2);
+            return 0.5f / (lambdaV + lambdaL);
+        }
     }
 
     SkyGradient PrepareSkyGradient(const EnvironmentSettings& settings, const bool linearColors)
@@ -225,5 +252,45 @@ namespace ByteForge
         }
 
         return result;
+    }
+
+    std::vector<glm::vec2> ComputeBrdfLut(const u32 size, const u32 sampleCount)
+    {
+        std::vector<glm::vec2> lut(static_cast<usize>(size) * size, glm::vec2(0.0f));
+        if (size == 0 || sampleCount == 0)
+            return lut;
+
+        for (u32 y = 0; y < size; ++y)
+        {
+            const f32 roughness = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(size);
+            const f32 alpha = roughness * roughness;
+
+            for (u32 x = 0; x < size; ++x)
+            {
+                const f32 NoV = std::max((static_cast<f32>(x) + 0.5f) / static_cast<f32>(size), 1e-4f);
+                const glm::vec3 V(std::sqrt(1.0f - NoV * NoV), 0.0f, NoV);
+
+                glm::vec2 sum(0.0f);
+                for (u32 i = 0; i < sampleCount; ++i)
+                {
+                    const glm::vec2 xi(static_cast<f32>(i) / static_cast<f32>(sampleCount), RadicalInverse(i));
+                    const glm::vec3 H = ImportanceSampleGgx(xi, alpha);
+                    const f32 VoH = glm::dot(V, H);
+                    const glm::vec3 L = 2.0f * VoH * H - V;
+
+                    const f32 NoL = L.z;
+                    const f32 NoH = H.z;
+                    if (NoL <= 0.0f || VoH <= 0.0f || NoH <= 0.0f) continue;
+
+                    const f32 weight = SmithGgxCorrelated(NoV, NoL, alpha) * 4.0f * NoL * VoH / NoH;
+                    const f32 fresnel = std::pow(1.0f - VoH, 5.0f);
+                    sum += glm::vec2((1.0f - fresnel) * weight, fresnel * weight);
+                }
+
+                lut[static_cast<usize>(y) * size + x] = sum / static_cast<f32>(sampleCount);
+            }
+        }
+
+        return lut;
     }
 }

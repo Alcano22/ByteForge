@@ -51,6 +51,8 @@ namespace ByteForge
         static void WaitIdle();
 
         [[nodiscard]] static u64 GetFrameNumber();
+        [[nodiscard]] static bool IsFrameSkipped();
+
         [[nodiscard]] static bool IsSrgb(ImageFormat format);
         [[nodiscard]] static bool StoresLinearColor(ImageFormat format);
     };

@@ -62,7 +62,7 @@ namespace ByteForge
 
         GetContext().GameViewSize = size;
 
-        m_Canvas.Render(settings.Tonemap,
+        m_Canvas.Render(settings.Tonemap, scene->GetEnvironment(),
             [&](MeshRenderer& meshes)
             {
                 scene->RenderMeshes(meshes, camera, settings.Background == CameraBackground::Skybox);

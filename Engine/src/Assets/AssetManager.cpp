@@ -1581,7 +1581,7 @@ namespace ByteForge
                     .Format       = ImageFormat::RGBA16F,
                     .Filter       = TextureFilter::Linear,
                     .Wrap         = TextureWrap::Repeat,
-                    .GenerateMips = false
+                    .GenerateMips = true
                 });
                 asset.m_Probe = std::move(decoded.Probe);
                 asset.m_SourceSize = decoded.SourceSize;

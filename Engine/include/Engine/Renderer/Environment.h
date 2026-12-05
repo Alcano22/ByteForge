@@ -71,4 +71,6 @@ namespace ByteForge
     [[nodiscard]] BYTEFORGE_API glm::vec3 RotateAroundY(const glm::vec3& direction, f32 degrees);
 
     [[nodiscard]] BYTEFORGE_API EnvironmentImage DownsampleEnvironment(const EnvironmentImage& image, u32 maxWidth);
+
+    [[nodiscard]] BYTEFORGE_API std::vector<glm::vec2> ComputeBrdfLut(u32 size, u32 sampleCount);
 }
