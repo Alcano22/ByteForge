@@ -283,8 +283,12 @@ namespace ByteForge
             case AssetType::EnvironmentMap:
             {
                 EnvironmentMapSettings settings;
-                if (const auto width = data.find("maxWidth"); width != data.end() && width->is_number_unsigned())
-                    settings.MaxWidth = std::clamp(width->get<u32>(), MinEnvironmentMapWidth, MaxEnvironmentMapWidth);
+                if (const auto width = data.find("maxWidth"); width != data.end() && width->is_number_integer())
+                {
+                    settings.MaxWidth = static_cast<u32>(std::clamp(width->get<i64>(),
+                                                                    static_cast<i64>(MinEnvironmentMapWidth),
+                                                                    static_cast<i64>(MaxEnvironmentMapWidth)));
+                }
                 return settings;
             }
             case AssetType::None:               break;
