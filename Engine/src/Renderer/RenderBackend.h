@@ -13,6 +13,7 @@
 #include "Engine/Renderer/Shader.h"
 #include "Engine/Renderer/Texture2D.h"
 #include "Engine/Renderer/TextureCube.h"
+#include "Engine/Renderer/TextureArray.h"
 #include "Engine/Renderer/UniformBuffer.h"
 #include "Engine/Renderer/ViewportRect.h"
 #include "Renderer/ShaderSource.h"
@@ -50,6 +51,8 @@ namespace ByteForge
                                                              const TextureSettings& settings) = 0;
 
         [[nodiscard]] virtual Ref<TextureCube> CreateTextureCube(const TextureCubeSpec& spec) = 0;
+
+        [[nodiscard]] virtual Ref<TextureArray> CreateTextureArray(const TextureArraySpec& spec) = 0;
 
         [[nodiscard]] virtual Ref<RenderTarget> CreateRenderTarget(const RenderTargetSpec& spec) = 0;
 

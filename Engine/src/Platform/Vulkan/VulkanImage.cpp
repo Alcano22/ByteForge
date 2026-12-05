@@ -75,9 +75,9 @@ namespace ByteForge
         VK_CHECK(vmaCreateImage(m_Allocator.GetHandle(), &imageInfo, &allocInfo,
                                 &m_Image, &m_Allocation, nullptr));
 
-        const VkImageViewType viewType = spec.CubeCompatible ? VK_IMAGE_VIEW_TYPE_CUBE
-                                       : spec.ArrayLayers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
-                                                              : VK_IMAGE_VIEW_TYPE_2D;
+        const VkImageViewType viewType = spec.CubeCompatible                    ? VK_IMAGE_VIEW_TYPE_CUBE
+                                       : spec.ArrayView || spec.ArrayLayers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
+                                                                                : VK_IMAGE_VIEW_TYPE_2D;
 
         const auto createView = [&](const VkFormat format)
         {

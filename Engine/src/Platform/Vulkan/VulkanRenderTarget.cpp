@@ -65,13 +65,17 @@ namespace ByteForge
 
         if (spec.DepthFormat != ImageFormat::None)
         {
-            m_Depth = MakeScope<VulkanImage>(device, context.GetAllocator(), VulkanImageSpec{
+            VulkanDepthAttachment& depth = m_Depth.emplace();
+            depth.Image = MakeScope<VulkanImage>(device, context.GetAllocator(), VulkanImageSpec{
                 .Width  = spec.Width,
                 .Height = spec.Height,
                 .Format = ImageFormatToVk(spec.DepthFormat),
                 .Usage  = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                 .Aspect = VK_IMAGE_ASPECT_DEPTH_BIT
             });
+            depth.Handle = depth.Image->GetHandle();
+            depth.View = depth.Image->GetView();
+            depth.Format = depth.Image->GetFormat();
         }
 
         if (std::ranges::any_of(m_Colors, &ColorAttachment::IsInteger))
@@ -96,13 +100,30 @@ namespace ByteForge
 
         const VkFormat format = ImageFormatToVk(borrowed.Format);
         if (format == VK_FORMAT_UNDEFINED || IsIntegerFormat(format))
-            throw LogicError("VulkanRenderTarget: a borrowed target needs a float or normalized color format");
+            throw LogicError("VulkanRenderTarget: a borrowed target needs a float, normalized or depth format");
 
         m_Spec.Width = borrowed.Width;
         m_Spec.Height = borrowed.Height;
+        m_Spec.ClearColor = borrowed.ClearColor;
+
+        if (borrowed.Format == ImageFormat::Depth32F)
+        {
+            if (borrowed.MipLevel != 0)
+                throw LogicError("VulkanRenderTarget: depth targets render into mip level 0");
+
+            m_Spec.ColorFormats.clear();
+            m_Spec.DepthFormat = borrowed.Format;
+            m_Depth = VulkanDepthAttachment{
+                .Handle = borrowed.Image,
+                .View   = borrowed.View,
+                .Format = format,
+                .Layer  = borrowed.Layer
+            };
+            return;
+        }
+
         m_Spec.ColorFormats = { borrowed.Format };
         m_Spec.DepthFormat = ImageFormat::None;
-        m_Spec.ClearColor = borrowed.ClearColor;
 
         m_Colors.push_back(ColorAttachment{
             .Handle   = borrowed.Image,
@@ -190,13 +211,16 @@ namespace ByteForge
         if (!m_Depth)
             throw LogicError("RenderTarget::GetDepthTexture: the render target has no depth attachment");
 
-        return MakeRef<VulkanTexture2D>(m_Depth->GetView(), m_Spec.Width, m_Spec.Height,
+        return MakeRef<VulkanTexture2D>(m_Depth->View, m_Spec.Width, m_Spec.Height,
                                         VulkanContext::Get().GetSamplerCache().Get(TextureFilter::Nearest,
                                                                                    TextureWrap::ClampToEdge));
     }
 
     VkImageView VulkanRenderTarget::GetColorDisplayView() const
     {
+        if (m_Colors.empty())
+            throw LogicError("RenderTarget: a depth-only target has no color to display");
+
         const ColorAttachment& attachment = m_Colors.front();
         if (!attachment.Image)
             return attachment.View;
@@ -249,13 +273,13 @@ namespace ByteForge
 
         if (m_Depth)
         {
-            CmdImageBarrier(commandBuffer, m_Depth->GetHandle(),
+            CmdImageBarrier(commandBuffer, m_Depth->Handle,
                             VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
                             DepthStages | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                             VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                             DepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT
                                        | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-                            VK_IMAGE_ASPECT_DEPTH_BIT);
+                            VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, m_Depth->Layer, 1);
         }
     }
 
@@ -272,11 +296,11 @@ namespace ByteForge
 
         if (m_Depth)
         {
-            CmdImageBarrier(commandBuffer, m_Depth->GetHandle(),
+            CmdImageBarrier(commandBuffer, m_Depth->Handle,
                             VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                             VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                             VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
-                            VK_IMAGE_ASPECT_DEPTH_BIT);
+                            VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, m_Depth->Layer, 1);
         }
     }
 
@@ -321,7 +345,7 @@ namespace ByteForge
 
             if (m_Depth)
             {
-                CmdImageBarrier(commandBuffer, m_Depth->GetHandle(),
+                CmdImageBarrier(commandBuffer, m_Depth->Handle,
                                 VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                                 VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE,
                                 VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,

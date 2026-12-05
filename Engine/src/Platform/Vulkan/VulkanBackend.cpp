@@ -11,6 +11,7 @@
 #include "Platform/Vulkan/VulkanMaterial.h"
 #include "Platform/Vulkan/VulkanTexture2D.h"
 #include "Platform/Vulkan/VulkanTextureCube.h"
+#include "Platform/Vulkan/VulkanTextureArray.h"
 #include "Platform/Vulkan/VulkanRenderTarget.h"
 #include "Platform/Vulkan/VulkanImGuiRenderer.h"
 #include "Platform/Vulkan/VulkanSwapchain.h"
@@ -73,6 +74,11 @@ namespace ByteForge
     Ref<TextureCube> VulkanContext::CreateTextureCube(const TextureCubeSpec& spec)
     {
         return MakeVulkanObject<TextureCube, VulkanTextureCube>(spec);
+    }
+
+    Ref<TextureArray> VulkanContext::CreateTextureArray(const TextureArraySpec& spec)
+    {
+        return MakeVulkanObject<TextureArray, VulkanTextureArray>(spec);
     }
 
     Ref<RenderTarget> VulkanContext::CreateRenderTarget(const RenderTargetSpec& spec)

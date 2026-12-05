@@ -4,6 +4,7 @@
 #include "Engine/Renderer/Pipeline.h"
 #include "Engine/Renderer/Texture2D.h"
 #include "Engine/Renderer/TextureCube.h"
+#include "Engine/Renderer/TextureArray.h"
 
 #include <cstddef>
 #include <span>
@@ -25,6 +26,7 @@ namespace ByteForge
 
         void Set(const std::string_view name, const Ref<Texture2D>& texture) { SetTexture(name, texture); }
         void Set(const std::string_view name, const Ref<TextureCube>& texture) { SetTexture(name, texture); }
+        void Set(const std::string_view name, const Ref<TextureArray>& texture) { SetTexture(name, texture); }
 
         template<typename T>
         void Set(const std::string_view name, const T& value)

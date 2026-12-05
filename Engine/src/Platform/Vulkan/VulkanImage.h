@@ -23,6 +23,7 @@ namespace ByteForge
         u32 MipLevels = 1;
         u32 ArrayLayers = 1;
         bool CubeCompatible = false;
+        bool ArrayView = false;
         bool DedicatedMemory = true;
     };
 

@@ -19,6 +19,7 @@ namespace ByteForge
         ~VulkanSamplerCache();
 
         [[nodiscard]] VkSampler Get(TextureFilter filter, TextureWrap wrap);
+        [[nodiscard]] VkSampler GetComparison(TextureFilter filter);
 
     private:
         static constexpr usize FilterCount = 2;
@@ -26,5 +27,6 @@ namespace ByteForge
 
         const VulkanDevice& m_Device;
         std::array<VkSampler, FilterCount * WrapCount> m_Samplers{};
+        std::array<VkSampler, FilterCount> m_ComparisonSamplers{};
     };
 }

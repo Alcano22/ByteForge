@@ -311,11 +311,8 @@ namespace ByteForge
 
     void VulkanPipeline::CreatePipeline(const PipelineSpec& spec, const VulkanShaderProgram& shader)
     {
-        if (spec.ColorAttachments.empty())
-        {
-            throw LogicError("PipelineSpec::ColorAttachments must not be empty "
-                             "(depth-only pipelines are not supported yet)");
-        }
+        if (spec.ColorAttachments.empty() && spec.DepthFormat == ImageFormat::None)
+            throw LogicError("PipelineSpec: a pipeline needs color attachments, a DepthFormat, or both");
 
         m_ColorFormats.clear();
         std::vector<VkPipelineColorBlendAttachmentState> blendAttachments;

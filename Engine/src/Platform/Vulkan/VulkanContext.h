@@ -56,6 +56,8 @@ namespace ByteForge
 
         [[nodiscard]] Ref<TextureCube> CreateTextureCube(const TextureCubeSpec& spec) override;
 
+        [[nodiscard]] Ref<TextureArray> CreateTextureArray(const TextureArraySpec& spec) override;
+
         [[nodiscard]] Ref<RenderTarget> CreateRenderTarget(const RenderTargetSpec& spec) override;
 
         [[nodiscard]] Scope<ImGuiRenderer> CreateImGuiRenderer() override;

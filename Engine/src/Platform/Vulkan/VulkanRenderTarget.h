@@ -7,6 +7,7 @@
 #include <glm/glm.hpp>
 #include <vulkan/vulkan.h>
 
+#include <optional>
 #include <vector>
 
 namespace ByteForge
@@ -22,6 +23,15 @@ namespace ByteForge
         u32 Layer = 0;
         glm::vec4 ClearColor{ 0.0f };
         Ref<const void> Owner;
+    };
+
+    struct VulkanDepthAttachment
+    {
+        Scope<VulkanImage> Image;
+        VkImage Handle = nullptr;
+        VkImageView View = nullptr;
+        VkFormat Format = VK_FORMAT_UNDEFINED;
+        u32 Layer = 0;
     };
 
     class VulkanRenderTarget : public RenderTarget
@@ -40,8 +50,8 @@ namespace ByteForge
         [[nodiscard]] Ref<Texture2D> GetDepthTexture() const override;
 
         [[nodiscard]] const std::vector<VkFormat>& GetColorFormats() const { return m_ColorFormats; }
-        [[nodiscard]] VkImageView GetDepthView() const { return m_Depth ? m_Depth->GetView() : nullptr; }
-        [[nodiscard]] VkFormat GetDepthFormat() const { return m_Depth ? m_Depth->GetFormat() : VK_FORMAT_UNDEFINED; }
+        [[nodiscard]] VkImageView GetDepthView() const { return m_Depth ? m_Depth->View : nullptr; }
+        [[nodiscard]] VkFormat GetDepthFormat() const { return m_Depth ? m_Depth->Format : VK_FORMAT_UNDEFINED; }
 
         [[nodiscard]] VkImageView GetColorDisplayView() const;
 
@@ -67,7 +77,7 @@ namespace ByteForge
         RenderTargetSpec m_Spec;
         std::vector<ColorAttachment> m_Colors;
         std::vector<VkFormat> m_ColorFormats;
-        Scope<VulkanImage> m_Depth;
+        std::optional<VulkanDepthAttachment> m_Depth;
         Scope<VulkanBuffer> m_ReadbackBuffer;
         Ref<const void> m_Owner;
     };

@@ -168,6 +168,7 @@ add_library(Engine SHARED
         src/Renderer/Texture2D.cpp
         src/Renderer/SubTexture2D.cpp
         src/Renderer/TextureCube.cpp
+        src/Renderer/TextureArray.cpp
         src/Renderer/Renderer2D.cpp
         src/Renderer/OrthographicCamera.cpp
         src/Renderer/ImageDecoder.cpp
@@ -253,6 +254,7 @@ add_library(Engine SHARED
         src/Platform/Vulkan/VulkanRenderTarget.cpp
         src/Platform/Vulkan/VulkanTexture2D.cpp
         src/Platform/Vulkan/VulkanTextureCube.cpp
+        src/Platform/Vulkan/VulkanTextureArray.cpp
         src/Platform/Vulkan/VulkanSamplerCache.cpp
         src/Platform/Vulkan/VulkanBackend.cpp
         src/Platform/SDL/SdlGamepads.cpp
