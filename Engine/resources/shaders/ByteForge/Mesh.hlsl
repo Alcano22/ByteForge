@@ -242,6 +242,30 @@ float EvaluateShadow(float3 worldPosition, float3 normal)
     return lerp(1.0, lit, u_ShadowParams.y);
 }
 
+int ShadowCascadeAt(float3 worldPosition)
+{
+    const uint count = uint(u_ShadowParams.x);
+    const float viewDepth = dot(worldPosition - u_CameraPosition.xyz, u_ShadowCamera.xyz);
+    if (count == 0 || viewDepth >= u_ShadowCamera.w)
+        return -1;
+
+    uint cascade = 0;
+    while (cascade + 1 < count && viewDepth > u_ShadowCascades[cascade].x)
+        ++cascade;
+    return int(cascade);
+}
+
+float3 CascadeDebugTint(int cascade)
+{
+    static const float3 tints[4] = {
+        float3(1.00, 0.35, 0.35),
+        float3(0.35, 1.00, 0.35),
+        float3(0.35, 0.50, 1.00),
+        float3(1.00, 1.00, 0.30)
+    };
+    return cascade < 0 ? float3(1.0, 1.0, 1.0) : tints[cascade];
+}
+
 float3 ShadeSurface(Surface surface, float3 worldPosition)
 {
     const float3 N = normalize(surface.Normal);
@@ -296,6 +320,9 @@ float3 ShadeSurface(Surface surface, float3 worldPosition)
 
         color += EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, L, light.ColorInner.rgb * attenuation * cone);
     }
+
+    if (u_ShadowMap.w > 0.5)
+        color *= CascadeDebugTint(ShadowCascadeAt(worldPosition));
 
     return color + surface.Emission;
 }

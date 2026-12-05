@@ -79,6 +79,13 @@ namespace ByteForge
         {
             glm::mat4 LightModelViewProjection;
         };
+
+        struct ShadowCutoutDraw
+        {
+            glm::mat4 LightModelViewProjection;
+            glm::vec4 UVTransform;
+            glm::vec4 Cutout;
+        };
     }
 
     MeshRenderer::MeshRenderer(const MeshRendererSpec& spec)
@@ -147,16 +154,21 @@ namespace ByteForge
         m_Prefilter->SetTexture("u_Source", m_BlackTexture);
         m_PrefilterSource = m_BlackTexture;
 
-        m_ShadowCaster = Material::Create(Pipeline::Create({
-            .Shader           = Shader::Load(GetBuiltInShaderPath("ShadowCaster.hlsl"), {}),
-            .VertexLayout     = MeshVertex::GetLayout(),
-            .Cull             = CullMode::None,
-            .ColorAttachments = {},
-            .DepthFormat      = ImageFormat::Depth32F,
-            .DepthTest        = true,
-            .DepthWrite       = true,
-            .DepthCompare     = CompareOp::LessOrEqual
-        }));
+        const auto createCaster = [](std::vector<std::string> defines)
+        {
+            return Pipeline::Create({
+                .Shader           = Shader::Load(GetBuiltInShaderPath("ShadowCaster.hlsl"), std::move(defines)),
+                .VertexLayout     = MeshVertex::GetLayout(),
+                .Cull             = CullMode::None,
+                .ColorAttachments = {},
+                .DepthFormat      = ImageFormat::Depth32F,
+                .DepthTest        = true,
+                .DepthWrite       = true,
+                .DepthCompare     = CompareOp::LessOrEqual
+            });
+        };
+        m_ShadowCaster = Material::Create(createCaster({}));
+        m_CutoutCasterPipeline = createCaster({ "ALPHA_CUTOUT" });
         EnsureShadowMap(1, 1);
     }
 
@@ -255,12 +267,15 @@ namespace ByteForge
 
         m_InverseViewProjection = glm::inverse(camera.GetViewProjection());
 
+        SceneShadows shadows = m_Shadows;
+        shadows.Map.w = m_ShadowCascadeDebug ? 1.0f : 0.0f;
+
         Renderer::BeginScene(camera, SceneLighting{
             .Ambient           = glm::vec3(0.0f),
             .DirectionalLights = prepared.Directional,
             .Lights3D          = prepared.Lights,
             .Environment       = sceneEnvironment,
-            .Shadows           = m_Shadows
+            .Shadows           = shadows
         });
         m_InScene = true;
     }
@@ -357,11 +372,14 @@ namespace ByteForge
             .CasterMinDepth       = casterMinDepth,
             .Settings             = settings
         });
-        if (cascades.Cascades.empty())
-            return;
+        if (cascades.Cascades.empty()) return;
 
         const auto count = static_cast<u32>(cascades.Cascades.size());
         EnsureShadowMap(settings.Resolution, count);
+
+        std::vector<std::optional<ShadowCutout>> cutouts(casters.size());
+        for (usize i = 0; i < casters.size(); ++i)
+            cutouts[i] = FindShadowCutout(casters[i].Material.get());
 
         for (u32 i = 0; i < count; ++i)
         {
@@ -369,12 +387,33 @@ namespace ByteForge
             const Frustum frustum = Frustum::FromViewProjection(cascade.ViewProjection);
 
             Renderer::BeginRenderTarget(m_ShadowMap->GetLayerTarget(i));
-            for (const ShadowCaster& caster : casters)
+            for (usize c = 0; c < casters.size(); ++c)
             {
-                if (!caster.Geometry || !frustum.Intersects(caster.Bounds)) continue;
+                const ShadowCaster& caster = casters[c];
+                if (!caster.Geometry || caster.Submesh >= caster.Geometry->GetSubmeshes().size() ||
+                    !frustum.Intersects(caster.Bounds)) continue;
 
-                Renderer::Submit(m_ShadowCaster, caster.Geometry,
-                                 ShadowDraw{ .LightModelViewProjection = cascade.ViewProjection * caster.Transform });
+                const Submesh& part = caster.Geometry->GetSubmeshes()[caster.Submesh];
+                const DrawRange range{ .Count = part.Count, .First = part.First };
+                const glm::mat4 transform = cascade.ViewProjection * caster.Transform;
+
+                if (const std::optional<ShadowCutout>& cutout = cutouts[c])
+                {
+                    if (cutout->Texture)
+                    {
+                        Renderer::Submit(GetCutoutCaster(cutout->Texture), caster.Geometry, ShadowCutoutDraw{
+                            .LightModelViewProjection = transform,
+                            .UVTransform              = cutout->UVTransform,
+                            .Cutout                   = glm::vec4(cutout->Cutoff, cutout->Alpha, 0.0f, 0.0f)
+                        }, range);
+                        continue;
+                    }
+
+                    if (cutout->Alpha < cutout->Cutoff) continue;
+                }
+
+                Renderer::Submit(m_ShadowCaster, caster.Geometry, ShadowDraw{ .LightModelViewProjection = transform },
+                                 range);
             }
             Renderer::EndRenderTarget();
 
@@ -387,6 +426,61 @@ namespace ByteForge
         m_Shadows.Camera = glm::vec4(cascades.CameraForward, cascades.Distance);
         m_Shadows.Map = glm::vec4(1.0f / static_cast<f32>(settings.Resolution), ShadowBlendFraction,
                                   ShadowFadeStart, 0.0f);
+    }
+
+    std::optional<MeshRenderer::ShadowCutout> MeshRenderer::FindShadowCutout(const MaterialAsset* material)
+    {
+        if (material == nullptr)
+            return std::nullopt;
+
+        const Ref<ShaderAsset>& shader = material->GetShader();
+        if (!shader || !shader->GetProgram() || shader->GetDomain() != ShaderDomain::Mesh)
+            return std::nullopt;
+
+        ShadowCutout cutout;
+        const MaterialData& data = material->GetData();
+
+        for (const ShaderProperty& property : shader->GetProperties())
+        {
+            const MaterialValue value = ResolveMaterialValue(data, property);
+
+            if (property.Name == "u_AlphaCutoff" && property.Type == ShaderPropertyType::Float)
+                cutout.Cutoff = std::get<f32>(value);
+            else if (property.Name == "u_BaseColor" && property.Type == ShaderPropertyType::Color)
+                cutout.Alpha = std::get<glm::vec4>(value).a;
+            else if (property.Name == "u_UVScale" && property.Type == ShaderPropertyType::Vector2)
+            {
+                const glm::vec2 scale = std::get<glm::vec2>(value);
+                cutout.UVTransform.x = scale.x;
+                cutout.UVTransform.y = scale.y;
+            } else if (property.Name == "u_UVOffset" && property.Type == ShaderPropertyType::Vector2)
+            {
+                const glm::vec2 offset = std::get<glm::vec2>(value);
+                cutout.UVTransform.z = offset.x;
+                cutout.UVTransform.w = offset.y;
+            } else if (property.Name == "u_BaseColorMap" && property.Type == ShaderPropertyType::Texture)
+            {
+                const UUID handle = std::get<MaterialTexture>(value).Handle;
+                if (const TextureAsset* texture = handle.IsSet() ? material->FindTexture(handle) : nullptr)
+                    cutout.Texture = texture->GetTexture();
+            }
+        }
+
+        if (!(cutout.Cutoff > 0.0f))
+            return std::nullopt;
+        return cutout;
+    }
+
+    Ref<Material> MeshRenderer::GetCutoutCaster(const Ref<Texture2D>& texture)
+    {
+        if (const auto it = m_CutoutCasters.find(texture.get());
+            it != m_CutoutCasters.end() && it->second.Texture.lock() == texture)
+            return it->second.Instance;
+
+        Ref<Material> material = Material::Create(m_CutoutCasterPipeline);
+        material->SetTexture("u_BaseColorMap", texture);
+        m_CutoutCasters.insert_or_assign(texture.get(), CutoutCasterEntry{ .Texture = texture, .Instance = material });
+        return material;
     }
 
     void MeshRenderer::DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material,
@@ -522,6 +616,7 @@ namespace ByteForge
         {
             return entry.second.Asset.expired() || entry.second.Program.expired();
         });
+        std::erase_if(m_CutoutCasters, [](const auto& entry) { return entry.second.Texture.expired(); });
         m_Shaders->Evict();
     }
 

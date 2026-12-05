@@ -49,6 +49,11 @@ namespace ByteForge
             { .Value = false, .Label = "UI: Off" }
         }};
 
+        const std::array<EditorUI::ToggleOption<bool>, 2> CascadeOptions{{
+            { .Value = false, .Label = "Cascades: Off" },
+            { .Value = true,  .Label = "Cascades: On"  }
+        }};
+
         const std::array<EditorUI::ToggleOption<ColliderVisibility>, 3> ColliderOptions{{
             { .Value = ColliderVisibility::All,      .Label = "Colliders: All"      },
             { .Value = ColliderVisibility::Selected, .Label = "Colliders: Selected" },
@@ -213,6 +218,8 @@ namespace ByteForge
         const Entity gameCamera = scene->GetPrimaryCamera();
         const TonemapSettings tonemap = gameCamera.IsValid() ? gameCamera.GetComponent<CameraComponent>().Tonemap
                                                              : TonemapSettings{};
+
+        m_Canvas.GetMeshRenderer().SetShadowCascadeDebug(view3D && m_ShowCascades);
 
         m_Canvas.Render(tonemap,
             [&](MeshRenderer& meshes)
@@ -693,6 +700,10 @@ namespace ByteForge
         {
             ImGui::SameLine();
             EditorUI::ToggleButton("ui", m_ShowUI, UIOptions);
+        } else
+        {
+            ImGui::SameLine();
+            EditorUI::ToggleButton("cascades", m_ShowCascades, CascadeOptions);
         }
 
         ImGui::NewLine();

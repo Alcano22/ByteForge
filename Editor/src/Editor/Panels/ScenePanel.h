@@ -118,6 +118,7 @@ namespace ByteForge
         std::optional<TransformDrag> m_Drag;
 
         bool m_ShowUI = true;
+        bool m_ShowCascades = false;
         UIFrame m_UIFrame;
         std::optional<RectDrag> m_RectDrag;
         std::optional<TileStroke> m_TileStroke;

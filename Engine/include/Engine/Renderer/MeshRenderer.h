@@ -25,6 +25,7 @@
 #include <array>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <unordered_map>
 
@@ -42,6 +43,8 @@ namespace ByteForge
     struct ShadowCaster
     {
         Ref<Mesh> Geometry;
+        usize Submesh = 0;
+        Ref<MaterialAsset> Material;
         glm::mat4 Transform{ 1.0f };
         AABB Bounds;
     };
@@ -66,6 +69,8 @@ namespace ByteForge
         void RenderShadows(const Camera& camera, std::span<const Light3D> lights,
                            std::span<const ShadowCaster> casters);
 
+        void SetShadowCascadeDebug(const bool enabled) { m_ShadowCascadeDebug = enabled; }
+
         void DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material = nullptr,
                       const glm::vec4& tint = glm::vec4(1.0f), u32 entityId = 0);
 
@@ -82,6 +87,17 @@ namespace ByteForge
         void FilterEnvironment(const EnvironmentSettings& environment, const Ref<Texture2D>& map);
 
         void EnsureShadowMap(u32 resolution, u32 cascades);
+
+        struct ShadowCutout
+        {
+            Ref<Texture2D> Texture;
+            glm::vec4 UVTransform{ 1.0f, 1.0f, 0.0f, 0.0f };
+            f32 Cutoff = 0.0f;
+            f32 Alpha = 1.0f;
+        };
+
+        [[nodiscard]] static std::optional<ShadowCutout> FindShadowCutout(const MaterialAsset* material);
+        [[nodiscard]] Ref<Material> GetCutoutCaster(const Ref<Texture2D>& texture);
 
         void EvictUnusedMaterials();
 
@@ -136,6 +152,16 @@ namespace ByteForge
         Ref<TextureArray> m_ShadowMap;
         Ref<Material> m_ShadowCaster;
         SceneShadows m_Shadows;
+
+        struct CutoutCasterEntry
+        {
+            std::weak_ptr<Texture2D> Texture;
+            Ref<Material> Instance;
+        };
+
+        Ref<Pipeline> m_CutoutCasterPipeline;
+        std::unordered_map<const Texture2D*, CutoutCasterEntry> m_CutoutCasters;
+        bool m_ShadowCascadeDebug = false;
 
         u64 m_Frame = std::numeric_limits<u64>::max();
         bool m_InScene = false;

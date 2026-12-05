@@ -15,8 +15,8 @@
 #include "Engine/Assets/Prefab.h"
 #include "Engine/Audio/AudioSystem.h"
 #include "Engine/Animation/AnimationSystem.h"
-#include "Scripting/ScriptRuntime.h"
 #include "Engine/Scripting/ScriptField.h"
+#include "Scripting/ScriptRuntime.h"
 
 #include <nlohmann/json.hpp>
 #include <glm/gtc/matrix_inverse.hpp>
@@ -229,6 +229,16 @@ namespace ByteForge
                                       tilemap.Color, tilemap.Material, pickingId);
                 }
             }
+        }
+
+        Ref<MaterialAsset> ResolveSubmeshMaterial(const MeshRendererComponent& meshRenderer,
+                                                  const std::span<const UUID> modelMaterials, const usize slot)
+        {
+            UUID handle = meshRenderer.GetMaterial(slot);
+            if (!handle.IsSet() && slot < modelMaterials.size())
+                handle = modelMaterials[slot];
+
+            return handle.IsSet() ? AssetManager::LoadMaterial(handle) : nullptr;
         }
     }
 
@@ -572,8 +582,22 @@ namespace ByteForge
             if (!mesh) continue;
 
             const glm::mat4 model = GetCachedWorldTransform(handle, worlds).GetMatrix();
-            const AABB bounds{ .Min = mesh->GetBoundsMin(), .Max = mesh->GetBoundsMax() };
-            casters.push_back({ .Geometry = mesh, .Transform = model, .Bounds = TransformBounds(bounds, model) });
+            const AABB bounds = TransformBounds({ .Min = mesh->GetBoundsMin(), .Max = mesh->GetBoundsMax() }, model);
+
+            const std::span<const UUID> modelMaterials = meshRenderer.Mesh.IsSet()
+                                                       ? AssetManager::GetMeshMaterials(meshRenderer.Mesh)
+                                                       : std::span<const UUID>{};
+
+            for (usize slot = 0; slot < mesh->GetSubmeshes().size(); ++slot)
+            {
+                casters.push_back({
+                    .Geometry  = mesh,
+                    .Submesh   = slot,
+                    .Material  = ResolveSubmeshMaterial(meshRenderer, modelMaterials, slot),
+                    .Transform = model,
+                    .Bounds    = bounds
+                });
+            }
         }
 
         meshes.RenderShadows(camera, lights.empty() ? std::span<const Light3D>(DefaultLights3D)
@@ -615,15 +639,8 @@ namespace ByteForge
 
             for (usize slot = 0; slot < mesh->GetSubmeshes().size(); ++slot)
             {
-                UUID handleOfMaterial = meshRenderer.GetMaterial(slot);
-                if (!handleOfMaterial.IsSet() && slot < modelMaterials.size())
-                    handleOfMaterial = modelMaterials[slot];
-
-                const Ref<MaterialAsset> material = handleOfMaterial.IsSet()
-                                                  ? AssetManager::LoadMaterial(handleOfMaterial) : nullptr;
-
-                meshes.DrawSubmesh(mesh, slot, model, material, meshRenderer.Color,
-                                   pickingId, meshRenderer.ReceiveShadows);
+                meshes.DrawSubmesh(mesh, slot, model, ResolveSubmeshMaterial(meshRenderer, modelMaterials, slot),
+                                   meshRenderer.Color, pickingId, meshRenderer.ReceiveShadows);
             }
         }
         meshes.EndScene();
