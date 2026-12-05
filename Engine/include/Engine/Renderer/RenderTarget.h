@@ -31,7 +31,8 @@ namespace ByteForge
 
         [[nodiscard]] virtual u32 ReadPixel(u32 attachment, u32 x, u32 y) const = 0;
 
-        [[nodiscard]] virtual Ref<Texture2D> GetColorTexture(u32 attachment) const = 0;
+        [[nodiscard]] virtual Ref<Texture2D> GetColorTexture(u32 attachment,
+                                                             TextureFilter filter = TextureFilter::Nearest) const = 0;
         [[nodiscard]] virtual Ref<Texture2D> GetDepthTexture() const = 0;
 
         static Ref<RenderTarget> Create(const RenderTargetSpec& spec);

@@ -54,6 +54,11 @@ namespace ByteForge
             { .Value = true,  .Label = "Cascades: On"  }
         }};
 
+        const std::array<EditorUI::ToggleOption<AntiAliasingMode>, 2> AntiAliasingOptions{{
+            { .Value = AntiAliasingMode::FXAA, .Label = "AA: FXAA" },
+            { .Value = AntiAliasingMode::None, .Label = "AA: Off"  }
+        }};
+
         const std::array<EditorUI::ToggleOption<ColliderVisibility>, 3> ColliderOptions{{
             { .Value = ColliderVisibility::All,      .Label = "Colliders: All"      },
             { .Value = ColliderVisibility::Selected, .Label = "Colliders: Selected" },
@@ -216,8 +221,9 @@ namespace ByteForge
         const bool outlined = CollectOutline(*scene, selected, camera);
 
         const Entity gameCamera = scene->GetPrimaryCamera();
-        const TonemapSettings tonemap = gameCamera.IsValid() ? gameCamera.GetComponent<CameraComponent>().Tonemap
-                                                             : TonemapSettings{};
+        TonemapSettings tonemap = gameCamera.IsValid() ? gameCamera.GetComponent<CameraComponent>().Tonemap
+                                                       : TonemapSettings{};
+        tonemap.AntiAliasing = m_AntiAliasing;
 
         m_Canvas.GetMeshRenderer().SetShadowCascadeDebug(view3D && m_ShowCascades);
 
@@ -704,6 +710,9 @@ namespace ByteForge
         {
             ImGui::SameLine();
             EditorUI::ToggleButton("cascades", m_ShowCascades, CascadeOptions);
+
+            ImGui::SameLine();
+            EditorUI::ToggleButton("aa", m_AntiAliasing, AntiAliasingOptions);
         }
 
         ImGui::NewLine();

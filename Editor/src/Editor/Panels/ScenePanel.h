@@ -119,6 +119,7 @@ namespace ByteForge
 
         bool m_ShowUI = true;
         bool m_ShowCascades = false;
+        AntiAliasingMode m_AntiAliasing = AntiAliasingMode::FXAA;
         UIFrame m_UIFrame;
         std::optional<RectDrag> m_RectDrag;
         std::optional<TileStroke> m_TileStroke;

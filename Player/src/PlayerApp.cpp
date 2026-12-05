@@ -159,9 +159,12 @@ namespace ByteForge
 
             m_Tonemap->Resize({ view.Rect.Width, view.Rect.Height });
             m_Scene.PrepareRendering(*m_MeshRenderer, camera);
+
             Renderer::BeginRenderTarget(m_Tonemap->GetSceneTarget());
             m_Scene.RenderMeshes(*m_MeshRenderer, camera, settings.Background == CameraBackground::Skybox);
             Renderer::EndRenderTarget();
+
+            m_Tonemap->Prepare(settings.Tonemap);
 
             Renderer::SetViewport(view.Rect);
             m_Tonemap->Draw(settings.Tonemap);

@@ -32,6 +32,8 @@ namespace ByteForge
         void Resize(glm::uvec2 size);
         void Draw(const TonemapSettings& settings) const;
 
+        void Prepare(const TonemapSettings& settings) const;
+
         [[nodiscard]] const Ref<RenderTarget>& GetSceneTarget() const;
 
         [[nodiscard]] ImageFormat GetSceneEntityIdFormat() const
@@ -44,5 +46,8 @@ namespace ByteForge
         Ref<Material> m_Material;
         Ref<Mesh> m_FullscreenTriangle;
         Ref<RenderTarget> m_SceneTarget;
+        Ref<Material> m_LdrMaterial;
+        Ref<Material> m_FxaaMaterial;
+        Ref<RenderTarget> m_LdrTarget;
     };
 }

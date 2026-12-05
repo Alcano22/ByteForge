@@ -171,6 +171,10 @@ namespace ByteForge
             ImGui::SetItemTooltip("Maps HDR mesh lighting to the screen; sprites and UI are not affected");
             ImGui::DragFloat("Exposure", &camera.Tonemap.Exposure, 0.01f, -10.0f, 10.0f, "%.2f EV", clamp);
             ImGui::SetItemTooltip("Brightness in stops before tonemapping, +1 doubles it");
+
+            EditorUI::EnumCombo<AntiAliasingMode>("Anti-Aliasing", camera.Tonemap.AntiAliasing,
+                                                  magic_enum::enum_values<AntiAliasingMode>());
+            ImGui::SetItemTooltip("FXAA smooths jagged edges of meshes after tonemapping; sprites and UI stay sharp");
         }
 
         void DrawMaterialSlot(const char* label, MeshRendererComponent& meshRenderer,

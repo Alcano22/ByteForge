@@ -196,14 +196,13 @@ namespace ByteForge
         return value;
     }
 
-    Ref<Texture2D> VulkanRenderTarget::GetColorTexture(const u32 attachment) const
+    Ref<Texture2D> VulkanRenderTarget::GetColorTexture(const u32 attachment, const TextureFilter filter) const
     {
         if (attachment >= m_Colors.size())
             throw LogicError("RenderTarget::GetColorTexture: attachment {} is missing", attachment);
 
         return MakeRef<VulkanTexture2D>(m_Colors[attachment].View, m_Spec.Width, m_Spec.Height,
-                                        VulkanContext::Get().GetSamplerCache().Get(TextureFilter::Nearest,
-                                                                                   TextureWrap::ClampToEdge));
+                                        VulkanContext::Get().GetSamplerCache().Get(filter, TextureWrap::ClampToEdge));
     }
 
     Ref<Texture2D> VulkanRenderTarget::GetDepthTexture() const

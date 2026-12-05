@@ -28,6 +28,7 @@ namespace ByteForge
         json["fixedAspect"]      = component.FixedAspect;
         json["tonemapper"]       = std::string(magic_enum::enum_name(component.Tonemap.Mode));
         json["exposure"]         = component.Tonemap.Exposure;
+        json["antiAliasing"]     = std::string(magic_enum::enum_name(component.Tonemap.AntiAliasing));
     }
 
     void CameraComponent::Read(CameraComponent& component, const nlohmann::json& json)
@@ -82,5 +83,16 @@ namespace ByteForge
             }
         }
         component.Tonemap.Exposure = json.value("exposure", defaults.Tonemap.Exposure);
+
+        component.Tonemap.AntiAliasing = defaults.Tonemap.AntiAliasing;
+        if (const auto mode = json.find("antiAliasing"); mode != json.end() && mode->is_string())
+        {
+            const std::string name = mode->get<std::string>();
+            if (const std::optional<AntiAliasingMode> parsed = magic_enum::enum_cast<AntiAliasingMode>(name))
+                component.Tonemap.AntiAliasing = *parsed;
+            else
+                CORE_WARN("Camera: unknown anti-aliasing '{}', using {}",
+                          name, magic_enum::enum_name(defaults.Tonemap.AntiAliasing));
+        }
     }
 }

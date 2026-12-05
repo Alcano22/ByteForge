@@ -43,6 +43,8 @@ namespace ByteForge
             std::forward<MeshFn>(drawMeshes)(*m_MeshRenderer);
             Renderer::EndRenderTarget();
 
+            m_Tonemap->Prepare(tonemap);
+
             Renderer::BeginRenderTarget(m_Target);
             m_Tonemap->Draw(tonemap);
             std::forward<OverlayFn>(drawOverlay)(*m_Renderer2D, *m_LineRenderer);

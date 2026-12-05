@@ -46,7 +46,7 @@ namespace ByteForge
 
         [[nodiscard]] u32 ReadPixel(u32 attachment, u32 x, u32 y) const override;
 
-        [[nodiscard]] Ref<Texture2D> GetColorTexture(u32 attachment) const override;
+        [[nodiscard]] Ref<Texture2D> GetColorTexture(u32 attachment, TextureFilter filter) const override;
         [[nodiscard]] Ref<Texture2D> GetDepthTexture() const override;
 
         [[nodiscard]] const std::vector<VkFormat>& GetColorFormats() const { return m_ColorFormats; }

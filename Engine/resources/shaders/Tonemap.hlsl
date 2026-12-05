@@ -1,8 +1,10 @@
 [[vk::binding(0, 1)]] Texture2D<float4> u_Scene;
-[[vk::binding(1, 1)]] Texture2D<float> u_Depth;
 
+#ifndef LDR_OUTPUT
+[[vk::binding(1, 1)]] Texture2D<float> u_Depth;
 #ifdef ENTITY_IDS
 [[vk::binding(2, 1)]] Texture2D<uint> u_EntityIds;
+#endif
 #endif
 
 struct TonemapData
@@ -65,6 +67,37 @@ float3 TonemapACES(float3 color)
     return saturate(color);
 }
 
+float3 ApplyTonemap(float3 hdr)
+{
+    const float3 color = hdr * u_Tonemap.Exposure;
+    return u_Tonemap.Mode == TonemapperACES ? TonemapACES(color) : saturate(color);
+}
+
+int2 ScenePixel(float2 uv)
+{
+    uint width, height;
+    u_Scene.GetDimensions(width, height);
+    return min(int2(uv * float2(width, height)), int2(width, height) - 1);
+}
+
+#ifdef LDR_OUTPUT
+
+float3 EncodeSrgb(float3 linearColor)
+{
+    return select(linearColor <= 0.0031308, linearColor * 12.92, 1.055 * pow(linearColor, 1.0 / 2.4) - 0.055);
+}
+
+float4 PSMain(VSOutput input) : SV_Target
+{
+    const float4 hdr = u_Scene.Load(int3(ScenePixel(input.UV), 0));
+    if (hdr.a <= 0.0)
+        return float4(0.0, 0.0, 0.0, 0.0);
+
+    return float4(EncodeSrgb(ApplyTonemap(hdr.rgb)) * hdr.a, hdr.a);
+}
+
+#else
+
 struct PSOutput
 {
     float4 Color    : SV_Target0;
@@ -95,3 +128,5 @@ PSOutput PSMain(VSOutput input)
     output.Depth = u_Depth.Load(int3(pixel, 0));
     return output;
 }
+
+#endif

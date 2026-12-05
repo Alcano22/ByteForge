@@ -184,3 +184,15 @@ TEST_CASE("The camera background survives the round trip through JSON", "[scene]
     CHECK(loaded.FindEntityByUUID(entity.GetUUID()).GetComponent<CameraComponent>().Background ==
           CameraBackground::Skybox);
 }
+
+TEST_CASE("The camera anti-aliasing mode survives the round trip", "[scene][camera][serializer]")
+{
+    Scene scene;
+    const Entity entity = scene.CreateEntity("Camera");
+    entity.AddComponent<CameraComponent>().Tonemap.AntiAliasing = AntiAliasingMode::None;
+
+    Scene loaded;
+    SceneSerializer::Deserialize(loaded, SceneSerializer::Serialize(scene));
+    CHECK(loaded.FindEntityByUUID(entity.GetUUID()).GetComponent<CameraComponent>().Tonemap.AntiAliasing ==
+          AntiAliasingMode::None);
+}
