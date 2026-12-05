@@ -183,6 +183,20 @@ namespace ByteForge
                                    ImGuiSliderFlags_AlwaysClamp);
                 ImGui::SetItemTooltip("TAA softens the image a little, this sharpens it again; 0 turns it off");
             }
+
+            ImGui::SeparatorText("Bloom");
+            BloomSettings& bloom = camera.Tonemap.Bloom;
+            ImGui::Checkbox("Enabled##Bloom", &bloom.Enabled);
+
+            ImGui::BeginDisabled(!bloom.Enabled);
+            ImGui::SliderFloat("Intensity##Bloom", &bloom.Intensity, 0.0f, 1.0f, "%.3f",
+                               ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+            ImGui::SetItemTooltip("Share of the blurred image mixed in. Small values look natural, "
+                                  "only bright light glows visibly");
+            ImGui::SliderFloat("Radius##Bloom", &bloom.Radius, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("How far the glow spreads");
+            ImGui::ColorEdit3("Tint##Bloom", glm::value_ptr(bloom.Tint));
+            ImGui::EndDisabled();
         }
 
         void DrawMaterialSlot(const char* label, MeshRendererComponent& meshRenderer,

@@ -2,6 +2,8 @@
 
 #include "Engine/Core/Core.h"
 
+#include <glm/glm.hpp>
+
 namespace ByteForge
 {
     enum class Tonemapper : u8
@@ -17,6 +19,14 @@ namespace ByteForge
         TAA
     };
 
+    struct BloomSettings
+    {
+        bool Enabled = true;
+        f32 Intensity = 0.05f;
+        f32 Radius = 0.7f;
+        glm::vec3 Tint{ 1.0f };
+    };
+
     struct TonemapSettings
     {
         Tonemapper Mode = Tonemapper::ACES;
@@ -24,5 +34,7 @@ namespace ByteForge
 
         AntiAliasingMode AntiAliasing = AntiAliasingMode::FXAA;
         f32 Sharpness = 0.5f;
+
+        BloomSettings Bloom;
     };
 }

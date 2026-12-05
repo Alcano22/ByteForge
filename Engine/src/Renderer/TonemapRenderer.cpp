@@ -6,6 +6,8 @@
 #include "Engine/Renderer/Shader.h"
 #include "Renderer/BuiltInShaders.h"
 
+#include <glm/common.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -20,7 +22,9 @@ namespace ByteForge
         {
             f32 Exposure;
             i32 Mode;
-            f32 _Pad[2];
+            f32 BloomIntensity;
+            f32 _Pad;
+            glm::vec4 BloomTint;
         };
 
         struct ParamsDraw
@@ -35,12 +39,31 @@ namespace ByteForge
 
         constexpr f32 TemporalBlend = 0.1f;
 
+        constexpr u32 MaxBloomLevels = 7;
+
+        bool IsBloomActive(const BloomSettings& bloom)
+        {
+            return bloom.Enabled && bloom.Intensity > 0.0f;
+        }
+
+        u32 BloomLevelCount(const glm::uvec2 size)
+        {
+            const u32 shortest = std::min(size.x, size.y);
+            u32 count = 0;
+            while (count < MaxBloomLevels && (shortest >> (count + 1)) >= 2)
+                ++count;
+            return std::max(count, 2u);
+        }
+
         TonemapDraw MakeTonemapDraw(const TonemapSettings& settings)
         {
+            const bool bloom = IsBloomActive(settings.Bloom);
             return {
-                .Exposure = std::exp2(settings.Exposure),
-                .Mode     = static_cast<i32>(settings.Mode),
-                ._Pad     = {}
+                .Exposure       = std::exp2(settings.Exposure),
+                .Mode           = static_cast<i32>(settings.Mode),
+                .BloomIntensity = bloom ? std::clamp(settings.Bloom.Intensity, 0.0f, 1.0f) : 0.0f,
+                ._Pad           = 0.0f,
+                .BloomTint      = glm::vec4(glm::max(settings.Bloom.Tint, glm::vec3(0.0f)), 0.0f)
             };
         }
 
@@ -105,6 +128,12 @@ namespace ByteForge
         for (Ref<Material>& material : m_ResolveMaterials)
             material = Material::Create(resolvePipeline);
 
+        m_BloomFirstPipeline = CreateOffscreenPipeline("BloomDownsample.hlsl", { "KARIS_AVERAGE" }, SceneColorFormat);
+        m_BloomDownPipeline = CreateOffscreenPipeline("BloomDownsample.hlsl", {}, SceneColorFormat);
+        m_BloomUpPipeline = CreateOffscreenPipeline("BloomUpsample.hlsl", {}, SceneColorFormat);
+        for (Ref<Material>& material : m_BloomFirstMaterials)
+            material = Material::Create(m_BloomFirstPipeline);
+
         m_FullscreenTriangle = MeshPrimitives::CreateFullscreenTriangle();
     }
 
@@ -124,31 +153,48 @@ namespace ByteForge
             .ClearColor   = glm::vec4(0.0f)
         });
 
-        const auto createOffscreen = [&](const ImageFormat format)
+        const auto createOffscreen = [](const ImageFormat format, const glm::uvec2 targetSize)
         {
             return RenderTarget::Create({
-                .Width        = size.x,
-                .Height       = size.y,
+                .Width        = targetSize.x,
+                .Height       = targetSize.y,
                 .ColorFormats = { format },
                 .DepthFormat  = ImageFormat::None,
                 .ClearColor   = glm::vec4(0.0f)
             });
         };
 
-        m_LdrTarget = createOffscreen(LdrFormat);
+        m_LdrTarget = createOffscreen(LdrFormat, size);
         for (Ref<RenderTarget>& history : m_History)
-            history = createOffscreen(SceneColorFormat);
+            history = createOffscreen(SceneColorFormat, size);
         m_HistoryValid = false;
+
+        const u32 levels = BloomLevelCount(size);
+        m_BloomDown.clear();
+        m_BloomUp.clear();
+        m_BloomDownMaterials.clear();
+        m_BloomUpMaterials.clear();
+        for (u32 i = 0; i < levels; ++i)
+        {
+            const glm::uvec2 levelSize = glm::max(size >> (i + 1), glm::uvec2(1));
+            m_BloomDown.push_back(createOffscreen(SceneColorFormat, levelSize));
+            if (i + 1 < levels)
+                m_BloomUp.push_back(createOffscreen(SceneColorFormat, levelSize));
+        }
+        m_BloomCleared = false;
 
         const Ref<Texture2D> color = m_SceneTarget->GetColorTexture(0);
         const Ref<Texture2D> velocity = m_SceneTarget->GetColorTexture(VelocityAttachment);
         const Ref<Texture2D> depth = m_SceneTarget->GetDepthTexture();
         const Ref<Texture2D> ldr = m_LdrTarget->GetColorTexture(0, TextureFilter::Linear);
+        const Ref<Texture2D> bloom = m_BloomUp.front()->GetColorTexture(0, TextureFilter::Linear);
 
         m_Material->SetTexture("u_Scene", color);
         m_Material->SetTexture("u_Depth", depth);
+        m_Material->SetTexture("u_Bloom", bloom);
 
         m_LdrMaterial->SetTexture("u_Scene", color);
+        m_LdrMaterial->SetTexture("u_Bloom", bloom);
         m_FxaaMaterial->SetTexture("u_Ldr", ldr);
         m_FxaaMaterial->SetTexture("u_Depth", depth);
 
@@ -159,6 +205,28 @@ namespace ByteForge
             m_ResolveMaterials[i]->SetTexture("u_Depth", depth);
             m_ResolveMaterials[i]->SetTexture("u_History", m_History[i]->GetColorTexture(0, TextureFilter::Linear));
             m_ResolvedLdrMaterials[i]->SetTexture("u_Scene", m_History[i]->GetColorTexture(0));
+            m_ResolvedLdrMaterials[i]->SetTexture("u_Bloom", bloom);
+        }
+
+        m_BloomFirstMaterials[0]->SetTexture("u_Source", m_SceneTarget->GetColorTexture(0, TextureFilter::Linear));
+        for (u32 i = 0; i < 2; ++i)
+            m_BloomFirstMaterials[1 + i]->SetTexture("u_Source", m_History[i]->GetColorTexture(0, TextureFilter::Linear));
+
+        for (u32 i = 1; i < levels; ++i)
+        {
+            Ref<Material> material = Material::Create(m_BloomDownPipeline);
+            material->SetTexture("u_Source", m_BloomDown[i - 1]->GetColorTexture(0, TextureFilter::Linear));
+            m_BloomDownMaterials.push_back(std::move(material));
+        }
+
+        for (u32 i = 0; i + 1 < levels; ++i)
+        {
+            const Ref<RenderTarget>& lower = i + 2 == levels ? m_BloomDown[i + 1] : m_BloomUp[i + 1];
+
+            Ref<Material> material = Material::Create(m_BloomUpPipeline);
+            material->SetTexture("u_Current", m_BloomDown[i]->GetColorTexture(0));
+            material->SetTexture("u_Lower", lower->GetColorTexture(0, TextureFilter::Linear));
+            m_BloomUpMaterials.push_back(std::move(material));
         }
 
         m_SharpenMaterial->SetTexture("u_Ldr", ldr);
@@ -183,7 +251,11 @@ namespace ByteForge
         if (!m_SceneTarget)
             throw LogicError("TonemapRenderer::Prepare: call Resize first");
 
-        if (settings.AntiAliasing == AntiAliasingMode::TAA)
+        const bool temporal = settings.AntiAliasing == AntiAliasingMode::TAA;
+
+        usize bloomSource = 0;
+
+        if (temporal)
         {
             const u32 read = m_HistoryIndex;
             const u32 write = 1 - read;
@@ -194,22 +266,62 @@ namespace ByteForge
             });
             Renderer::EndRenderTarget();
 
-            Renderer::BeginRenderTarget(m_LdrTarget);
-            Renderer::Submit(m_ResolvedLdrMaterials[write], m_FullscreenTriangle, MakeTonemapDraw(settings));
-            Renderer::EndRenderTarget();
-
             m_HistoryIndex = write;
             m_HistoryValid = true;
+            bloomSource = 1 + write;
+        }
+        else
+            m_HistoryValid = false;
+
+        RenderBloom(settings.Bloom, bloomSource);
+
+        if (temporal)
+        {
+            Renderer::BeginRenderTarget(m_LdrTarget);
+            Renderer::Submit(m_ResolvedLdrMaterials[m_HistoryIndex], m_FullscreenTriangle, MakeTonemapDraw(settings));
+            Renderer::EndRenderTarget();
+        }
+        else if (settings.AntiAliasing == AntiAliasingMode::FXAA)
+        {
+            Renderer::BeginRenderTarget(m_LdrTarget);
+            Renderer::Submit(m_LdrMaterial, m_FullscreenTriangle, MakeTonemapDraw(settings));
+            Renderer::EndRenderTarget();
+        }
+    }
+
+    void TonemapRenderer::RenderBloom(const BloomSettings& bloom, const usize source)
+    {
+        if (!IsBloomActive(bloom))
+        {
+            if (!m_BloomCleared)
+            {
+                Renderer::BeginRenderTarget(m_BloomUp.front());
+                Renderer::EndRenderTarget();
+                m_BloomCleared = true;
+            }
             return;
         }
 
-        m_HistoryValid = false;
+        m_BloomCleared = false;
 
-        if (settings.AntiAliasing != AntiAliasingMode::FXAA) return;
-
-        Renderer::BeginRenderTarget(m_LdrTarget);
-        Renderer::Submit(m_LdrMaterial, m_FullscreenTriangle, MakeTonemapDraw(settings));
+        Renderer::BeginRenderTarget(m_BloomDown.front());
+        Renderer::Submit(m_BloomFirstMaterials[source], m_FullscreenTriangle);
         Renderer::EndRenderTarget();
+
+        for (usize i = 1; i < m_BloomDown.size(); ++i)
+        {
+            Renderer::BeginRenderTarget(m_BloomDown[i]);
+            Renderer::Submit(m_BloomDownMaterials[i - 1], m_FullscreenTriangle);
+            Renderer::EndRenderTarget();
+        }
+
+        const ParamsDraw params{ .Params = glm::vec4(std::clamp(bloom.Radius, 0.0f, 1.0f), 0.0f, 0.0f, 0.0f) };
+        for (usize i = m_BloomUp.size(); i-- > 0;)
+        {
+            Renderer::BeginRenderTarget(m_BloomUp[i]);
+            Renderer::Submit(m_BloomUpMaterials[i], m_FullscreenTriangle, params);
+            Renderer::EndRenderTarget();
+        }
     }
 
     void TonemapRenderer::Draw(const TonemapSettings& settings) const

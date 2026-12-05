@@ -65,6 +65,11 @@ namespace ByteForge
             { .Value = true,  .Label = "Motion: On"  }
         }};
 
+        const std::array<EditorUI::ToggleOption<bool>, 2> BloomOptions{{
+            { .Value = true,  .Label = "Bloom: On"  },
+            { .Value = false, .Label = "Bloom: Off" }
+        }};
+
         const std::array<EditorUI::ToggleOption<ColliderVisibility>, 3> ColliderOptions{{
             { .Value = ColliderVisibility::All,      .Label = "Colliders: All"      },
             { .Value = ColliderVisibility::Selected, .Label = "Colliders: Selected" },
@@ -230,6 +235,7 @@ namespace ByteForge
         TonemapSettings tonemap = gameCamera.IsValid() ? gameCamera.GetComponent<CameraComponent>().Tonemap
                                                        : TonemapSettings{};
         tonemap.AntiAliasing = m_AntiAliasing;
+        tonemap.Bloom.Enabled = tonemap.Bloom.Enabled && m_ShowBloom;
 
         m_Canvas.GetMeshRenderer().SetShadowCascadeDebug(view3D && m_ShowCascades);
         m_Canvas.SetMotionVectorDebug(view3D && m_ShowMotion);
@@ -723,6 +729,9 @@ namespace ByteForge
 
             ImGui::SameLine();
             EditorUI::ToggleButton("motion", m_ShowMotion, MotionOptions);
+
+            ImGui::SameLine();
+            EditorUI::ToggleButton("bloom", m_ShowBloom, BloomOptions);
         }
 
         ImGui::NewLine();

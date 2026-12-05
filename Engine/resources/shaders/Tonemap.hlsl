@@ -7,11 +7,16 @@
 #endif
 #endif
 
+[[vk::binding(8, 1)]] Texture2D<float4> u_Bloom;
+[[vk::binding(9, 1)]] SamplerState u_BloomSampler;
+
 struct TonemapData
 {
     float Exposure;
     int Mode;
-    float2 Padding;
+    float BloomIntensity;
+    float _Pad;
+    float4 BloomTint;
 };
 
 [[vk::push_constant]] TonemapData u_Tonemap;
@@ -73,6 +78,12 @@ float3 ApplyTonemap(float3 hdr)
     return u_Tonemap.Mode == TonemapperACES ? TonemapACES(color) : saturate(color);
 }
 
+float3 ApplyBloom(float3 hdr, float2 uv)
+{
+    const float3 bloom = u_Bloom.SampleLevel(u_BloomSampler, uv, 0.0).rgb * u_Tonemap.BloomTint.rgb;
+    return lerp(hdr, bloom, u_Tonemap.BloomIntensity);
+}
+
 int2 ScenePixel(float2 uv)
 {
     uint width, height;
@@ -93,7 +104,8 @@ float4 PSMain(VSOutput input) : SV_Target
     if (hdr.a <= 0.0)
         return float4(0.0, 0.0, 0.0, 0.0);
 
-    return float4(EncodeSrgb(ApplyTonemap(hdr.rgb)) * hdr.a, hdr.a);
+    const float3 color = ApplyBloom(hdr.rgb, input.UV);
+    return float4(EncodeSrgb(ApplyTonemap(color)) * hdr.a, hdr.a);
 }
 
 #else
@@ -109,16 +121,12 @@ struct PSOutput
 
 PSOutput PSMain(VSOutput input)
 {
-    uint width, height;
-    u_Scene.GetDimensions(width, height);
-
-    const int2 pixel = min(int2(input.UV * float2(width, height)), int2(width, height) - 1);
+    const int2 pixel = ScenePixel(input.UV);
 
     const float4 hdr = u_Scene.Load(int3(pixel, 0));
     if (hdr.a <= 0.0) discard;
 
-    float3 color = hdr.rgb * u_Tonemap.Exposure;
-    color = u_Tonemap.Mode == TonemapperACES ? TonemapACES(color) : saturate(color);
+    const float3 color = ApplyTonemap(ApplyBloom(hdr.rgb, input.UV));
 
     PSOutput output;
     output.Color = float4(color, hdr.a);

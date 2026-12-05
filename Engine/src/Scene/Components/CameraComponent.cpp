@@ -14,6 +14,42 @@ namespace ByteForge
 {
     using namespace JsonValue;
 
+    namespace
+    {
+        f32 ReadUnit(const nlohmann::json& json, const char* key, const f32 fallback)
+        {
+            const f32 value = json.value(key, fallback);
+            return std::isfinite(value) ? std::clamp(value, 0.0f, 1.0f) : fallback;
+        }
+
+        BloomSettings ReadBloom(const nlohmann::json& json, const BloomSettings& defaults)
+        {
+            BloomSettings bloom = defaults;
+
+            const auto it = json.find("bloom");
+            if (it == json.end() || !it->is_object()) return bloom;
+
+            bloom.Enabled = it->value("enabled", defaults.Enabled);
+            bloom.Intensity = ReadUnit(*it, "intensity", defaults.Intensity);
+            bloom.Radius = ReadUnit(*it, "radius", defaults.Radius);
+
+            if (const auto tint = it->find("tint"); tint != it->end() && tint->is_array() && tint->size() == 3)
+            {
+                for (glm::length_t i = 0; i < 3; ++i)
+                {
+                    const auto& channel = (*tint)[static_cast<usize>(i)];
+                    if (!channel.is_number()) continue;
+
+                    const f32 value = channel.get<f32>();
+                    if (std::isfinite(value))
+                        bloom.Tint[i] = std::clamp(value, 0.0f, 1.0f);
+                }
+            }
+
+            return bloom;
+        }
+    }
+
     void CameraComponent::Write(const CameraComponent& component, nlohmann::json& json)
     {
         json["primary"]          = component.Primary;
@@ -32,6 +68,14 @@ namespace ByteForge
         json["exposure"]         = component.Tonemap.Exposure;
         json["antiAliasing"]     = std::string(magic_enum::enum_name(component.Tonemap.AntiAliasing));
         json["sharpness"]        = component.Tonemap.Sharpness;
+
+        const BloomSettings& bloom = component.Tonemap.Bloom;
+        json["bloom"] = {
+            { "enabled",   bloom.Enabled },
+            { "intensity", bloom.Intensity },
+            { "radius",    bloom.Radius },
+            { "tint",      { bloom.Tint.r, bloom.Tint.g, bloom.Tint.b } }
+        };
     }
 
     void CameraComponent::Read(CameraComponent& component, const nlohmann::json& json)
@@ -101,5 +145,7 @@ namespace ByteForge
         const f32 sharpness = json.value("sharpness", defaults.Tonemap.Sharpness);
         component.Tonemap.Sharpness = std::isfinite(sharpness) ? std::clamp(sharpness, 0.0f, 1.0f)
                                                                : defaults.Tonemap.Sharpness;
+
+        component.Tonemap.Bloom = ReadBloom(json, defaults.Tonemap.Bloom);
     }
 }

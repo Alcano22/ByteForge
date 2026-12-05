@@ -47,6 +47,9 @@ namespace ByteForge
         }
 
     private:
+        void RenderBloom(const BloomSettings& bloom, usize source);
+
+    private:
         TonemapRendererSpec m_Spec;
         Ref<Material> m_Material;
         Ref<Mesh> m_FullscreenTriangle;
@@ -63,5 +66,15 @@ namespace ByteForge
         u32 m_HistoryIndex = 0;
         bool m_HistoryValid = false;
         bool m_ShowMotion = false;
+
+        Ref<Pipeline> m_BloomFirstPipeline;
+        Ref<Pipeline> m_BloomDownPipeline;
+        Ref<Pipeline> m_BloomUpPipeline;
+        std::array<Ref<Material>, 3> m_BloomFirstMaterials;
+        std::vector<Ref<RenderTarget>> m_BloomDown;
+        std::vector<Ref<RenderTarget>> m_BloomUp;
+        std::vector<Ref<Material>> m_BloomDownMaterials;
+        std::vector<Ref<Material>> m_BloomUpMaterials;
+        bool m_BloomCleared = false;
     };
 }
