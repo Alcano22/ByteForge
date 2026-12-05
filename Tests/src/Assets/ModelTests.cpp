@@ -2,6 +2,7 @@
 
 #include <Engine/Assets/Model.h>
 #include <Engine/Assets/AssetSettings.h>
+#include <Engine/Assets/AssetType.h>
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
@@ -425,4 +426,18 @@ TEST_CASE("Texture ids are distinct from mesh and material ids", "[assets][model
     CHECK(GetModelTextureId(model, 0) != GetModelTextureId(model, 1));
     CHECK(GetModelTextureId(model, 0) != GetModelMeshId(model, 0));
     CHECK(GetModelTextureId(model, 0) != GetModelMaterialId(model, 0));
+}
+
+TEST_CASE("Environment map settings survive the round trip and are clamped", "[assets][environment]")
+{
+    CHECK(AssetTypeFromExtension(".HDR") == AssetType::EnvironmentMap);
+
+    const AssetSettings read = DeserializeAssetSettings(AssetType::EnvironmentMap,
+                                                        SerializeAssetSettings(EnvironmentMapSettings{ .MaxWidth = 4096 }));
+    const auto* settings = std::get_if<EnvironmentMapSettings>(&read);
+    REQUIRE(settings != nullptr);
+    CHECK(settings->MaxWidth == 4096);
+
+    const AssetSettings huge = DeserializeAssetSettings(AssetType::EnvironmentMap, nlohmann::json{ { "maxWidth", 100000 } });
+    CHECK(std::get<EnvironmentMapSettings>(huge).MaxWidth == MaxEnvironmentMapWidth);
 }

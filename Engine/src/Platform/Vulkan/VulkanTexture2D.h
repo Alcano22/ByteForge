@@ -2,12 +2,13 @@
 
 #include "Engine/Renderer/Texture2D.h"
 #include "Platform/Vulkan/VulkanImage.h"
+#include "Platform/Vulkan/VulkanSampledTexture.h"
 
 #include <vulkan/vulkan.h>
 
 namespace ByteForge
 {
-    class VulkanTexture2D : public Texture2D
+    class VulkanTexture2D : public Texture2D, public VulkanSampledTexture
     {
     public:
         VulkanTexture2D(u32 width, u32 height, std::span<const std::byte> pixels,
@@ -20,7 +21,8 @@ namespace ByteForge
         [[nodiscard]] u32 GetMipLevels() const override { return m_MipLevels; }
         [[nodiscard]] TextureFilter GetFilter() const override { return m_Filter; }
         [[nodiscard]] VkImageView GetView() const { return m_Image ? m_Image->GetView() : m_View; }
-        [[nodiscard]] VkSampler GetSampler() const { return m_Sampler; }
+        [[nodiscard]] VkSampler GetSampler() const override { return m_Sampler; }
+        [[nodiscard]] VkImageView GetSampledView() const override { return GetView(); }
 
         [[nodiscard]] VkImageView GetDisplayView() const
         {

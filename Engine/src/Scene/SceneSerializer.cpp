@@ -54,6 +54,8 @@ namespace ByteForge
                 { "horizonColor", JsonValue::ToJson(environment.Sky.HorizonColor)      },
                 { "groundColor",  JsonValue::ToJson(environment.Sky.GroundColor)       },
                 { "sunSize",      environment.Sky.SunSize                              },
+                { "map",          static_cast<u64>(environment.Map)                    },
+                { "rotation",     environment.Rotation                                 },
                 { "intensity",    environment.Intensity                                }
             };
         }
@@ -69,10 +71,8 @@ namespace ByteForge
                 if (const std::optional<EnvironmentMode> parsed = magic_enum::enum_cast<EnvironmentMode>(name))
                     environment.Mode = *parsed;
                 else
-                {
-                    CORE_WARN("Scene: unknown environment mode '{}', using {}",
-                              name, magic_enum::enum_name(environment.Mode));
-                }
+                    CORE_WARN("Scene: unknown environment mode '{}', using {}", name,
+                              magic_enum::enum_name(environment.Mode));
             }
 
             const auto color = [&json](const char* key, const glm::vec3& fallback)
@@ -87,6 +87,12 @@ namespace ByteForge
             const f32 sunSize = json.value("sunSize", environment.Sky.SunSize);
             environment.Sky.SunSize = std::isfinite(sunSize) ? std::clamp(sunSize, 0.0f, MaxSunSize)
                                                              : environment.Sky.SunSize;
+
+            if (const auto map = json.find("map"); map != json.end() && map->is_number_unsigned())
+                environment.Map = UUID(map->get<u64>());
+
+            const f32 rotation = json.value("rotation", environment.Rotation);
+            environment.Rotation = std::isfinite(rotation) ? std::remainder(rotation, 360.0f) : 0.0f;
 
             const f32 intensity = json.value("intensity", environment.Intensity);
             environment.Intensity = std::isfinite(intensity) ? std::max(intensity, 0.0f) : environment.Intensity;

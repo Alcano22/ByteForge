@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <stdexcept>
+#include <utility>
 
 namespace ByteForge
 {
@@ -45,7 +46,7 @@ namespace ByteForge
                                           | (integer ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT
                                                      : 0);
 
-            m_Colors.push_back(ColorAttachment{
+            ColorAttachment& attachment = m_Colors.emplace_back(ColorAttachment{
                 .Image = MakeScope<VulkanImage>(device, context.GetAllocator(), VulkanImageSpec{
                     .Width               = spec.Width,
                     .Height              = spec.Height,
@@ -56,6 +57,9 @@ namespace ByteForge
                 }),
                 .IsInteger = integer
             });
+            attachment.Handle = attachment.Image->GetHandle();
+            attachment.View = attachment.Image->GetView();
+
             m_ColorFormats.push_back(format);
         }
 
@@ -81,6 +85,34 @@ namespace ByteForge
         CORE_TRACE("Render target created ({}x{}, {} color attachment(s))", spec.Width, spec.Height, m_Colors.size());
     }
 
+    VulkanRenderTarget::VulkanRenderTarget(VulkanBorrowedTarget borrowed)
+        : m_Owner(std::move(borrowed.Owner))
+    {
+        if (borrowed.Image == nullptr || borrowed.View == nullptr)
+            throw LogicError("VulkanRenderTarget: a borrowed target needs an image and a view");
+
+        if (borrowed.Width == 0 || borrowed.Height == 0)
+            throw LogicError("VulkanRenderTarget: width and height must be greater than zero");
+
+        const VkFormat format = ImageFormatToVk(borrowed.Format);
+        if (format == VK_FORMAT_UNDEFINED || IsIntegerFormat(format))
+            throw LogicError("VulkanRenderTarget: a borrowed target needs a float or normalized color format");
+
+        m_Spec.Width = borrowed.Width;
+        m_Spec.Height = borrowed.Height;
+        m_Spec.ColorFormats = { borrowed.Format };
+        m_Spec.DepthFormat = ImageFormat::None;
+        m_Spec.ClearColor = borrowed.ClearColor;
+
+        m_Colors.push_back(ColorAttachment{
+            .Handle   = borrowed.Image,
+            .View     = borrowed.View,
+            .MipLevel = borrowed.MipLevel,
+            .Layer    = borrowed.Layer
+        });
+        m_ColorFormats.push_back(format);
+    }
+
     u32 VulkanRenderTarget::ReadPixel(const u32 attachment, const u32 x, const u32 y) const
     {
         if (attachment >= m_Colors.size() || !m_Colors[attachment].IsInteger)
@@ -89,7 +121,7 @@ namespace ByteForge
         if (x >= m_Spec.Width || y >= m_Spec.Height)
             throw LogicError("RenderTarget::ReadPixel: the pixel is outside the render target");
 
-        const VkImage image = m_Colors[attachment].Image->GetHandle();
+        const VkImage image = m_Colors[attachment].Handle;
         const VkBuffer buffer = m_ReadbackBuffer->GetHandle();
 
         VulkanContext::Get().GetUploader().SubmitAndWait([&](const VkCommandBuffer commandBuffer)
@@ -148,7 +180,7 @@ namespace ByteForge
         if (attachment >= m_Colors.size())
             throw LogicError("RenderTarget::GetColorTexture: attachment {} is missing", attachment);
 
-        return MakeRef<VulkanTexture2D>(m_Colors[attachment].Image->GetView(), m_Spec.Width, m_Spec.Height,
+        return MakeRef<VulkanTexture2D>(m_Colors[attachment].View, m_Spec.Width, m_Spec.Height,
                                         VulkanContext::Get().GetSamplerCache().Get(TextureFilter::Nearest,
                                                                                    TextureWrap::ClampToEdge));
     }
@@ -165,7 +197,11 @@ namespace ByteForge
 
     VkImageView VulkanRenderTarget::GetColorDisplayView() const
     {
-        const VulkanImage& image = *m_Colors.front().Image;
+        const ColorAttachment& attachment = m_Colors.front();
+        if (!attachment.Image)
+            return attachment.View;
+
+        const VulkanImage& image = *attachment.Image;
         return image.GetAlternateView() != nullptr ? image.GetAlternateView() : image.GetView();
     }
 
@@ -184,7 +220,7 @@ namespace ByteForge
 
             infos.push_back({
                 .sType       = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-                .imageView   = attachment.Image->GetView(),
+                .imageView   = attachment.View,
                 .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 .loadOp      = VK_ATTACHMENT_LOAD_OP_CLEAR,
                 .storeOp     = VK_ATTACHMENT_STORE_OP_STORE,
@@ -202,12 +238,13 @@ namespace ByteForge
             const VkPipelineStageFlags2 previousReads = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT
                 | (attachment.IsInteger ? VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT : VK_PIPELINE_STAGE_2_NONE);
 
-            CmdImageBarrier(commandBuffer, attachment.Image->GetHandle(),
+            CmdImageBarrier(commandBuffer, attachment.Handle,
                             VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                             previousReads | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                             VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                             VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                            VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+                            VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                            VK_IMAGE_ASPECT_COLOR_BIT, attachment.MipLevel, 1, attachment.Layer, 1);
         }
 
         if (m_Depth)
@@ -226,10 +263,11 @@ namespace ByteForge
     {
         for (const ColorAttachment& attachment : m_Colors)
         {
-            CmdImageBarrier(commandBuffer, attachment.Image->GetHandle(),
+            CmdImageBarrier(commandBuffer, attachment.Handle,
                             VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                             VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-                            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+                            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
+                            VK_IMAGE_ASPECT_COLOR_BIT, attachment.MipLevel, 1, attachment.Layer, 1);
         }
 
         if (m_Depth)
@@ -248,7 +286,7 @@ namespace ByteForge
         {
             for (const ColorAttachment& attachment : m_Colors)
             {
-                const VkImage image = attachment.Image->GetHandle();
+                const VkImage image = attachment.Handle;
 
                 if (!attachment.IsInteger)
                 {

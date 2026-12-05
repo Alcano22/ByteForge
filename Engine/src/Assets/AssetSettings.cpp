@@ -152,6 +152,7 @@ namespace ByteForge
             case AssetType::Mesh:               return std::monostate{};
             case AssetType::Model:              return ModelAssetSettings{};
             case AssetType::Shader:             return std::monostate{};
+            case AssetType::EnvironmentMap:     return EnvironmentMapSettings{};
             case AssetType::None:               break;
         }
         return std::monostate{};
@@ -199,7 +200,9 @@ namespace ByteForge
                     { "extractedTextures",  WriteIndexMap(value.ExtractedTextures, "image")    },
                     { "texturesConfigured", value.TexturesConfigured                           }
                 };
-            } else
+            } else if constexpr (std::is_same_v<T, EnvironmentMapSettings>)
+                return nlohmann::json{ { "maxWidth", value.MaxWidth } };
+            else
                 return nlohmann::json::object();
         }, settings);
     }
@@ -277,6 +280,13 @@ namespace ByteForge
                 return settings;
             }
             case AssetType::Shader:             return std::monostate{};
+            case AssetType::EnvironmentMap:
+            {
+                EnvironmentMapSettings settings;
+                if (const auto width = data.find("maxWidth"); width != data.end() && width->is_number_unsigned())
+                    settings.MaxWidth = std::clamp(width->get<u32>(), MinEnvironmentMapWidth, MaxEnvironmentMapWidth);
+                return settings;
+            }
             case AssetType::None:               break;
         }
 

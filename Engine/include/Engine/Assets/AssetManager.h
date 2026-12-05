@@ -12,6 +12,7 @@
 #include "Engine/Assets/Tileset.h"
 #include "Engine/Assets/Model.h"
 #include "Engine/Assets/ShaderAsset.h"
+#include "Engine/Assets/EnvironmentMapAsset.h"
 #include "Engine/Scene/UUID.h"
 #include "Engine/Renderer/Mesh.h"
 
@@ -96,6 +97,8 @@ namespace ByteForge
         [[nodiscard]] static std::span<const UUID> GetMeshMaterials(UUID mesh);
         [[nodiscard]] static Result<usize> ExtractModelMaterials(UUID model);
         [[nodiscard]] static Result<usize> ExtractModelTextures(UUID model);
+
+        [[nodiscard]] static Ref<EnvironmentMapAsset> LoadEnvironmentMap(UUID handle);
 
         static void Reload(UUID handle);
         static void ReloadChanged(std::span<const UUID> assets, std::span<const fs::path> files);

@@ -26,7 +26,8 @@ namespace ByteForge
         Tileset,
         Model,
         Mesh,
-        Shader
+        Shader,
+        EnvironmentMap
     };
 
     BYTEFORGE_API const char* AssetTypeToString(AssetType type);

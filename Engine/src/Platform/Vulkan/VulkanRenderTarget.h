@@ -4,16 +4,31 @@
 #include "Platform/Vulkan/VulkanBuffer.h"
 #include "Platform/Vulkan/VulkanImage.h"
 
+#include <glm/glm.hpp>
 #include <vulkan/vulkan.h>
 
 #include <vector>
 
 namespace ByteForge
 {
+    struct VulkanBorrowedTarget
+    {
+        VkImage Image = nullptr;
+        VkImageView View = nullptr;
+        ImageFormat Format = ImageFormat::None;
+        u32 Width = 0;
+        u32 Height = 0;
+        u32 MipLevel = 0;
+        u32 Layer = 0;
+        glm::vec4 ClearColor{ 0.0f };
+        Ref<const void> Owner;
+    };
+
     class VulkanRenderTarget : public RenderTarget
     {
     public:
         explicit VulkanRenderTarget(const RenderTargetSpec& spec);
+        explicit VulkanRenderTarget(VulkanBorrowedTarget borrowed);
 
         [[nodiscard]] u32 GetWidth() const override { return m_Spec.Width; }
         [[nodiscard]] u32 GetHeight() const override { return m_Spec.Height; }
@@ -42,6 +57,10 @@ namespace ByteForge
         struct ColorAttachment
         {
             Scope<VulkanImage> Image;
+            VkImage Handle = nullptr;
+            VkImageView View = nullptr;
+            u32 MipLevel = 0;
+            u32 Layer = 0;
             bool IsInteger = false;
         };
 
@@ -50,5 +69,6 @@ namespace ByteForge
         std::vector<VkFormat> m_ColorFormats;
         Scope<VulkanImage> m_Depth;
         Scope<VulkanBuffer> m_ReadbackBuffer;
+        Ref<const void> m_Owner;
     };
 }

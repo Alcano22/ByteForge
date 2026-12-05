@@ -19,7 +19,7 @@ namespace ByteForge
         void OnImGuiRender() override;
 
     private:
-        [[nodiscard]] static bool DrawEnvironment(EnvironmentSettings& environment);
+        [[nodiscard]] bool DrawEnvironment(EnvironmentSettings& environment) const;
 
     private:
         const Scene* m_Scene = nullptr;

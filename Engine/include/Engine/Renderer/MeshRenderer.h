@@ -94,6 +94,12 @@ namespace ByteForge
         AmbientSH m_AmbientSH{};
         bool m_EnvironmentReady = false;
 
+        Ref<Texture2D> m_BlackTexture;
+        Ref<Texture2D> m_SkyboxTexture;
+        Ref<Texture2D> m_SkyboxMap;
+        glm::vec4 m_SkyboxMapParams{ 0.0f };
+        u64 m_EnvironmentMapRevision = 0;
+
         u64 m_Frame = std::numeric_limits<u64>::max();
         bool m_InScene = false;
         bool m_LinearizeColors = false;

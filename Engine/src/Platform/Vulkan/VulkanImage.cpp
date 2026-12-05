@@ -31,6 +31,11 @@ namespace ByteForge
 
         const bool hasAlternateView = spec.AlternateViewFormat != VK_FORMAT_UNDEFINED;
 
+        if (spec.CubeCompatible && (spec.ArrayLayers != 6 || spec.Width != spec.Height))
+            throw LogicError("VulkanImage: a cube map needs 6 square layers");
+        if (spec.ArrayLayers == 0)
+            throw LogicError("VulkanImage: an image needs at least one layer");
+
         const std::array<VkFormat, 2> viewFormats{ spec.Format, spec.AlternateViewFormat };
         const VkImageFormatListCreateInfo formatList{
             .sType           = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO,
@@ -38,15 +43,21 @@ namespace ByteForge
             .pViewFormats    = viewFormats.data()
         };
 
+        VkImageCreateFlags flags = 0;
+        if (hasAlternateView)
+            flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
+        if (spec.CubeCompatible)
+            flags |= VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT;
+
         const VkImageCreateInfo imageInfo{
             .sType         = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
             .pNext         = hasAlternateView ? &formatList : nullptr,
-            .flags         = hasAlternateView ? static_cast<VkImageCreateFlags>(VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT) : VkImageCreateFlags{ 0 },
+            .flags         = flags,
             .imageType     = VK_IMAGE_TYPE_2D,
             .format        = spec.Format,
             .extent        = { spec.Width, spec.Height, 1 },
             .mipLevels     = spec.MipLevels,
-            .arrayLayers   = 1,
+            .arrayLayers   = spec.ArrayLayers,
             .samples       = VK_SAMPLE_COUNT_1_BIT,
             .tiling        = VK_IMAGE_TILING_OPTIMAL,
             .usage         = spec.Usage,
@@ -55,24 +66,30 @@ namespace ByteForge
         };
 
         const VmaAllocationCreateInfo allocInfo{
-            .flags = spec.DedicatedMemory ? static_cast<VmaAllocationCreateFlags>(VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT) : VmaAllocationCreateFlags{ 0 },
+            .flags = spec.DedicatedMemory
+                   ? static_cast<VmaAllocationCreateFlags>(VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT)
+                   : VmaAllocationCreateFlags{ 0 },
             .usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE
         };
 
         VK_CHECK(vmaCreateImage(m_Allocator.GetHandle(), &imageInfo, &allocInfo,
                                 &m_Image, &m_Allocation, nullptr));
 
+        const VkImageViewType viewType = spec.CubeCompatible ? VK_IMAGE_VIEW_TYPE_CUBE
+                                       : spec.ArrayLayers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
+                                                              : VK_IMAGE_VIEW_TYPE_2D;
+
         const auto createView = [&](const VkFormat format)
         {
             const VkImageViewCreateInfo viewInfo{
                 .sType            = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
                 .image            = m_Image,
-                .viewType         = VK_IMAGE_VIEW_TYPE_2D,
+                .viewType         = viewType,
                 .format           = format,
                 .subresourceRange = {
                     .aspectMask = spec.Aspect,
                     .levelCount = spec.MipLevels,
-                    .layerCount = 1
+                    .layerCount = spec.ArrayLayers
                 }
             };
 

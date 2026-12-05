@@ -11,6 +11,7 @@
 #include "Engine/Text/FontAtlasFile.h"
 #include "Engine/Scripting/Visual/ScriptGraphSerializer.h"
 
+#include <glm/gtc/packing.hpp>
 #include <nlohmann/json.hpp>
 
 #include <array>
@@ -36,6 +37,14 @@ namespace ByteForge
             std::string Error;
         };
 
+        struct DecodedEnvironment
+        {
+            EnvironmentImage Image;
+            EnvironmentImage Probe;
+            glm::uvec2 SourceSize{ 0 };
+            std::string Error;
+        };
+
         std::unordered_map<UUID, Ref<TextureAsset>> s_Assets;
         std::unordered_map<UUID, Ref<Sprite>> s_Sprites;
         std::unordered_map<UUID, std::future<DecodedTexture>> s_Pending;
@@ -53,6 +62,9 @@ namespace ByteForge
         std::unordered_map<UUID, Ref<Mesh>> s_Meshes;
         std::unordered_map<UUID, std::vector<UUID>> s_MeshMaterials;
         u64 s_MeshMaterialsRevision = 0;
+        std::unordered_map<UUID, Ref<EnvironmentMapAsset>> s_EnvironmentMaps;
+        std::unordered_map<UUID, std::future<DecodedEnvironment>> s_PendingEnvironments;
+        Ref<Texture2D> s_BlackTexture;
         std::unordered_map<UUID, std::future<Result<FontAtlasData>>> s_PendingFonts;
         fs::path s_FontCacheDirectory;
         Ref<Texture2D> s_Fallback;
@@ -74,6 +86,71 @@ namespace ByteForge
                                                { .Filter = TextureFilter::Nearest, .GenerateMips = false });
             }
             return s_Fallback;
+        }
+
+        const Ref<Texture2D>& BlackTexture()
+        {
+            if (!s_BlackTexture)
+            {
+                constexpr std::array<std::byte, 4> black{ std::byte{ 0 }, std::byte{ 0 },
+                                                          std::byte{ 0 }, std::byte{ 255 } };
+                s_BlackTexture = Texture2D::Create(1, 1, black, {
+                    .Format       = ImageFormat::RGBA8_UNORM,
+                    .Filter       = TextureFilter::Nearest,
+                    .GenerateMips = false
+                });
+            }
+            return s_BlackTexture;
+        }
+
+        void RequestEnvironmentLoad(const UUID handle, const AssetMetadata& metadata)
+        {
+            const auto* settings = metadata.GetSettings<EnvironmentMapSettings>();
+            const u32 maxWidth = settings != nullptr ? settings->MaxWidth : EnvironmentMapSettings{}.MaxWidth;
+
+            s_PendingEnvironments.insert_or_assign(handle, JobSystem::Submit(
+                [path = metadata.Path, maxWidth, source = AssetRegistry::GetSource()]
+            {
+                DecodedEnvironment result;
+
+                const Result<std::vector<std::byte>> file = source.Read(path);
+                if (!file)
+                {
+                    result.Error = file.error();
+                    return result;
+                }
+
+                Result<EnvironmentImage> image = DecodeHdrImage(*file, ToGenericUtf8(path));
+                if (!image)
+                {
+                    result.Error = std::move(image.error());
+                    return result;
+                }
+
+                result.SourceSize = { image->Width, image->Height };
+                result.Image = DownsampleEnvironment(*image, maxWidth);
+                result.Probe = DownsampleEnvironment(result.Image, EnvironmentProbeWidth);
+                return result;
+            }));
+        }
+
+        std::vector<std::byte> ToHalfPixels(const EnvironmentImage& image)
+        {
+            constexpr f32 maxHalf = 65504.0f;
+
+            std::vector<std::byte> bytes(image.Pixels.size() * 4 * sizeof(u16));
+            auto* halves = reinterpret_cast<u16*>(bytes.data());
+
+            for (usize i = 0; i < image.Pixels.size(); ++i)
+            {
+                const glm::vec3 color = glm::min(image.Pixels[i], glm::vec3(maxHalf));
+                halves[i * 4 + 0] = glm::packHalf1x16(color.r);
+                halves[i * 4 + 1] = glm::packHalf1x16(color.g);
+                halves[i * 4 + 2] = glm::packHalf1x16(color.b);
+                halves[i * 4 + 3] = glm::packHalf1x16(1.0f);
+            }
+
+            return bytes;
         }
 
         void RequestLoad(const UUID handle, const AssetMetadata& metadata)
@@ -820,6 +897,25 @@ namespace ByteForge
         return extracted;
     }
 
+    Ref<EnvironmentMapAsset> AssetManager::LoadEnvironmentMap(const UUID handle)
+    {
+        if (const auto it = s_EnvironmentMaps.find(handle); it != s_EnvironmentMaps.end())
+            return it->second;
+
+        auto asset = MakeRef<EnvironmentMapAsset>(handle, BlackTexture());
+        s_EnvironmentMaps.emplace(handle, asset);
+
+        AssetMetadata metadata;
+        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::EnvironmentMap)
+        {
+            CORE_ERROR("AssetManager: {} is not a known environment map", static_cast<u64>(handle));
+            asset->m_State = AssetLoadState::Failed;
+        } else
+            RequestEnvironmentLoad(handle, metadata);
+
+        return asset;
+    }
+
     Ref<PhysicsMaterialAsset> AssetManager::LoadPhysicsMaterial(const UUID handle)
     {
         if (const auto it = s_PhysicsMaterials.find(handle); it != s_PhysicsMaterials.end())
@@ -1335,6 +1431,9 @@ namespace ByteForge
         if (s_Fonts.contains(handle))
             RequestFontLoad(handle);
 
+        if (s_EnvironmentMaps.contains(handle))
+            RequestEnvironmentLoad(handle, metadata);
+
         if (const auto it = s_PhysicsMaterials.find(handle); it != s_PhysicsMaterials.end())
         {
             if (auto material = ReadPhysicsMaterial(handle))
@@ -1400,7 +1499,8 @@ namespace ByteForge
 
         for (const UUID handle : assets)
         {
-            if (s_Assets.contains(handle) || s_Materials.contains(handle) || s_Shaders.contains(handle))
+            if (s_Assets.contains(handle) || s_Materials.contains(handle) ||
+                s_Shaders.contains(handle) || s_EnvironmentMaps.contains(handle))
                 add(handle);
         }
 
@@ -1458,6 +1558,45 @@ namespace ByteForge
                     asset.m_State = AssetLoadState::Failed;
             }
         }
+
+        for (auto it = s_PendingEnvironments.begin(); it != s_PendingEnvironments.end();)
+        {
+            if (it->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            {
+                ++it;
+                continue;
+            }
+
+            EnvironmentMapAsset& asset = *s_EnvironmentMaps.at(it->first);
+            DecodedEnvironment decoded = it->second.get();
+            it = s_PendingEnvironments.erase(it);
+
+            try
+            {
+                if (!decoded.Error.empty())
+                    throw Error(decoded.Error);
+
+                const EnvironmentImage& image = decoded.Image;
+                asset.m_Texture = Texture2D::Create(image.Width, image.Height, ToHalfPixels(image), {
+                    .Format       = ImageFormat::RGBA16F,
+                    .Filter       = TextureFilter::Linear,
+                    .Wrap         = TextureWrap::Repeat,
+                    .GenerateMips = false
+                });
+                asset.m_Probe = std::move(decoded.Probe);
+                asset.m_SourceSize = decoded.SourceSize;
+                asset.m_State = AssetLoadState::Loaded;
+            } catch (const std::exception& e)
+            {
+                CORE_ERROR("AssetManager: failed to load environment map {}: {}",
+                           static_cast<u64>(asset.GetHandle()), e.what());
+
+                if (asset.m_State != AssetLoadState::Loaded)
+                    asset.m_State = AssetLoadState::Failed;
+            }
+
+            ++asset.m_Revision;
+        }
     }
 
     void AssetManager::Clear()
@@ -1479,6 +1618,9 @@ namespace ByteForge
         s_Meshes.clear();
         s_MeshMaterials.clear();
         s_Models.clear();
+        s_PendingEnvironments.clear();
+        s_EnvironmentMaps.clear();
+        s_BlackTexture.reset();
         s_Fallback.reset();
         Prefab::Clear();
     }

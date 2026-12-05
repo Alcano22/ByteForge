@@ -112,7 +112,7 @@ namespace ByteForge
                          const VkPipelineStageFlags2 srcStage, const VkAccessFlags2 srcAccess,
                          const VkPipelineStageFlags2 dstStage, const VkAccessFlags2 dstAccess,
                          const VkImageAspectFlags aspect, const u32 baseMipLevel,
-                         const u32 levelCount)
+                         const u32 levelCount, const u32 baseArrayLayer, const u32 layerCount)
     {
         const VkImageMemoryBarrier2 barrier{
             .sType               = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
@@ -126,10 +126,11 @@ namespace ByteForge
             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .image               = image,
             .subresourceRange    = {
-                .aspectMask   = aspect,
-                .baseMipLevel = baseMipLevel,
-                .levelCount   = levelCount,
-                .layerCount   = 1
+                .aspectMask     = aspect,
+                .baseMipLevel   = baseMipLevel,
+                .levelCount     = levelCount,
+                .baseArrayLayer = baseArrayLayer,
+                .layerCount     = layerCount
             }
         };
 

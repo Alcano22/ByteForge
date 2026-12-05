@@ -27,6 +27,11 @@ namespace ByteForge
             return { SrgbToLinear(clean.r), SrgbToLinear(clean.g), SrgbToLinear(clean.b) };
         }
 
+        f32 SafeIntensity(const f32 intensity)
+        {
+            return std::isfinite(intensity) ? std::max(intensity, 0.0f) : 0.0f;
+        }
+
         std::array<f32, 9> Basis(const glm::vec3& d)
         {
             return {
@@ -41,23 +46,46 @@ namespace ByteForge
                 0.546274f * (d.x * d.x - d.y * d.y)
             };
         }
+
+        void Accumulate(AmbientSH& ambient, const glm::vec3& direction,
+                        const glm::vec3& radiance, const f32 solidAngle)
+        {
+            const std::array<f32, 9> basis = Basis(direction);
+            for (usize i = 0; i < basis.size(); ++i)
+                ambient[i] += radiance * (basis[i] * solidAngle);
+        }
+
+        void ApplyCosineLobe(AmbientSH& ambient)
+        {
+            constexpr std::array<f32, 9> band{ 1.0f, 2.0f / 3.0f, 2.0f / 3.0f, 2.0f / 3.0f,
+                                               0.25f, 0.25f, 0.25f, 0.25f, 0.25f };
+            for (usize i = 0; i < ambient.size(); ++i)
+                ambient[i] *= band[i];
+        }
     }
 
     SkyGradient PrepareSkyGradient(const EnvironmentSettings& settings, const bool linearColors)
     {
-        const f32 intensity = std::isfinite(settings.Intensity) ? std::max(settings.Intensity, 0.0f) : 0.0f;
+        const f32 intensity = SafeIntensity(settings.Intensity);
 
-        if (settings.Mode == EnvironmentMode::Color)
+        switch (settings.Mode)
         {
-            const glm::vec3 color = ToTargetColorSpace(settings.Color, linearColors) * intensity;
-            return { .Sky = color, .Horizon = color, .Ground = color };
+            case EnvironmentMode::Color:
+            {
+                const glm::vec3 color = ToTargetColorSpace(settings.Color, linearColors) * intensity;
+                return { .Sky = color, .Horizon = color, .Ground = color };
+            }
+            case EnvironmentMode::Procedural:
+                return {
+                    .Sky     = ToTargetColorSpace(settings.Sky.SkyColor, linearColors) * intensity,
+                    .Horizon = ToTargetColorSpace(settings.Sky.HorizonColor, linearColors) * intensity,
+                    .Ground  = ToTargetColorSpace(settings.Sky.GroundColor, linearColors) * intensity
+                };
+            case EnvironmentMode::Hdri:
+                break;
         }
 
-        return {
-            .Sky     = ToTargetColorSpace(settings.Sky.SkyColor, linearColors) * intensity,
-            .Horizon = ToTargetColorSpace(settings.Sky.HorizonColor, linearColors) * intensity,
-            .Ground  = ToTargetColorSpace(settings.Sky.GroundColor, linearColors) * intensity
-        };
+        return {};
     }
 
     glm::vec3 EvaluateSkyGradient(const SkyGradient& sky, const glm::vec3& direction)
@@ -100,6 +128,35 @@ namespace ByteForge
         return ambient;
     }
 
+    AmbientSH ProjectAmbient(const EnvironmentImage& image, const f32 rotationDegrees, const f32 intensity)
+    {
+        AmbientSH ambient{};
+        if (image.Width == 0 || image.Height == 0 ||
+            image.Pixels.size() != static_cast<usize>(image.Width) * image.Height)
+            return ambient;
+
+        const f32 scale = SafeIntensity(intensity);
+        const f32 pixelArea = (glm::two_pi<f32>() / static_cast<f32>(image.Width)) *
+                              (glm::pi<f32>() / static_cast<f32>(image.Height));
+
+        for (u32 y = 0; y < image.Height; ++y)
+        {
+            const f32 v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(image.Height);
+            const f32 solidAngle = pixelArea * std::sin(v * glm::pi<f32>());
+
+            for (u32 x = 0; x < image.Width; ++x)
+            {
+                const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(image.Width);
+                const glm::vec3 direction = RotateAroundY(EquirectDirection({ u, v }), rotationDegrees);
+                const glm::vec3& radiance = image.Pixels[static_cast<usize>(y) * image.Width + x];
+                Accumulate(ambient, direction, radiance * scale, solidAngle);
+            }
+        }
+
+        ApplyCosineLobe(ambient);
+        return ambient;
+    }
+
     glm::vec3 EvaluateAmbient(const AmbientSH& ambient, const glm::vec3& normal)
     {
         const std::array<f32, 9> basis = Basis(normal);
@@ -108,5 +165,65 @@ namespace ByteForge
         for (usize i = 0; i < basis.size(); ++i)
             result += ambient[i] * basis[i];
         return glm::max(result, glm::vec3(0.0f));
+    }
+
+    glm::vec2 EquirectUV(const glm::vec3& direction)
+    {
+        return {
+            std::atan2(direction.x, -direction.z) / glm::two_pi<f32>() + 0.5f,
+            std::acos(std::clamp(direction.y, -1.0f, 1.0f)) / glm::pi<f32>()
+        };
+    }
+
+    glm::vec3 EquirectDirection(const glm::vec2& uv)
+    {
+        const f32 phi = (uv.x - 0.5f) * glm::two_pi<f32>();
+        const f32 theta = uv.y * glm::pi<f32>();
+        const f32 sinTheta = std::sin(theta);
+        return { sinTheta * std::sin(phi), std::cos(theta), -sinTheta * std::cos(phi) };
+    }
+
+    glm::vec3 RotateAroundY(const glm::vec3& direction, const f32 degrees)
+    {
+        const f32 angle = glm::radians(degrees);
+        const f32 s = std::sin(angle);
+        const f32 c = std::cos(angle);
+        return { c * direction.x + s * direction.z, direction.y, -s * direction.x + c * direction.z };
+    }
+
+    EnvironmentImage DownsampleEnvironment(const EnvironmentImage& image, const u32 maxWidth)
+    {
+        if (maxWidth == 0 || image.Width <= maxWidth)
+            return image;
+
+        const u32 width = maxWidth;
+        const u32 height = std::max(1u, static_cast<u32>(static_cast<u64>(image.Height) * width / image.Width));
+
+        EnvironmentImage result{
+            .Width  = width,
+            .Height = height,
+            .Pixels = std::vector<glm::vec3>(static_cast<usize>(width) * height)
+        };
+
+        for (u32 y = 0; y < height; ++y)
+        {
+            const u32 y0 = static_cast<u32>(static_cast<u64>(y) * image.Height / height);
+            const u32 y1 = std::max(y0 + 1, static_cast<u32>(static_cast<u64>(y + 1) * image.Height / height));
+
+            for (u32 x = 0; x < width; ++x)
+            {
+                const u32 x0 = static_cast<u32>(static_cast<u64>(x) * image.Width / width);
+                const u32 x1 = std::max(x0 + 1, static_cast<u32>(static_cast<u64>(x + 1) * image.Width / width));
+
+                glm::vec3 sum(0.0f);
+                for (u32 sy = y0; sy < y1; ++sy)
+                    for (u32 sx = x0; sx < x1; ++sx)
+                        sum += image.Pixels[static_cast<usize>(sy) * image.Width + sx];
+
+                result.Pixels[static_cast<usize>(y) * width + x] = sum / static_cast<f32>((y1 - y0) * (x1 - x0));
+            }
+        }
+
+        return result;
     }
 }

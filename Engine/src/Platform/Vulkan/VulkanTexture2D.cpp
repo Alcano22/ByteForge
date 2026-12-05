@@ -20,15 +20,16 @@ namespace ByteForge
         if (width == 0 || height == 0)
             throw LogicError("Texture2D: width and height must be greater than zero");
 
-        if (settings.Format != ImageFormat::RGBA8_SRGB && settings.Format != ImageFormat::RGBA8_UNORM)
-            throw LogicError("Texture2D: only RGBA8_SRGB and RGBA8_UNORM are supported for now");
+        if (settings.Format != ImageFormat::RGBA8_SRGB && settings.Format != ImageFormat::RGBA8_UNORM &&
+            settings.Format != ImageFormat::RGBA16F)
+            throw LogicError("Texture2D: only RGBA8_SRGB, RGBA8_UNORM and RGBA16F are supported");
 
-        constexpr usize bytesPerPixel = 4;
+        const usize bytesPerPixel = settings.Format == ImageFormat::RGBA16F ? 8 : 4;
         const usize expectedSize = static_cast<usize>(width) * height * bytesPerPixel;
         if (pixels.size() != expectedSize)
         {
-            throw LogicError("Texture2D: {}x{} RGBA8 needs {} bytes of pixel data, got {}",
-                             width, height, expectedSize, pixels.size());
+            throw LogicError("Texture2D: {}x{} {} needs {} bytes of pixel data, got {}",
+                             width, height, magic_enum::enum_name(settings.Format), expectedSize, pixels.size());
         }
 
         VulkanContext& context = VulkanContext::Get();

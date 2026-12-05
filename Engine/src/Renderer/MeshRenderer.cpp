@@ -22,6 +22,7 @@ namespace ByteForge
         struct SkyboxDraw
         {
             glm::mat4 InverseViewProjection;
+            glm::vec4 Map;
         };
     }
 
@@ -60,6 +61,16 @@ namespace ByteForge
             .DepthWrite       = false
         }));
         m_FullscreenTriangle = MeshPrimitives::CreateFullscreenTriangle();
+
+        constexpr std::array<std::byte, 4> black{ std::byte{ 0 }, std::byte{ 0 },
+                                                  std::byte{ 0 }, std::byte{ 255 } };
+        m_BlackTexture = Texture2D::Create(1, 1, black, {
+            .Format       = ImageFormat::RGBA8_UNORM,
+            .Filter       = TextureFilter::Nearest,
+            .GenerateMips = false
+        });
+        m_Skybox->SetTexture("u_EnvironmentMap", m_BlackTexture);
+        m_SkyboxTexture = m_BlackTexture;
     }
 
     MeshRenderer::~MeshRenderer() = default;
@@ -106,13 +117,25 @@ namespace ByteForge
             m_LightOverflowReported = true;
         }
 
-        if (!m_EnvironmentReady || environment != m_EnvironmentSettings)
+        const Ref<EnvironmentMapAsset> map = environment.Mode == EnvironmentMode::Hdri && environment.Map.IsSet()
+                                           ? AssetManager::LoadEnvironmentMap(environment.Map) : nullptr;
+        const u64 mapRevision = map ? map->GetRevision() : 0;
+
+        if (!m_EnvironmentReady || environment != m_EnvironmentSettings || mapRevision != m_EnvironmentMapRevision)
         {
             m_EnvironmentSettings = environment;
+            m_EnvironmentMapRevision = mapRevision;
             m_Sky = PrepareSkyGradient(environment, m_LinearizeColors);
-            m_AmbientSH = ProjectAmbient(m_Sky);
+            m_AmbientSH = map ? ProjectAmbient(map->GetProbe(), environment.Rotation, environment.Intensity)
+                              : ProjectAmbient(m_Sky);
             m_EnvironmentReady = true;
         }
+
+        const bool useMap = environment.Mode == EnvironmentMode::Hdri;
+        m_SkyboxMap = map && map->GetState() == AssetLoadState::Loaded ? map->GetTexture() : nullptr;
+        const f32 rotation = std::isfinite(environment.Rotation) ? glm::radians(environment.Rotation) : 0.0f;
+        const f32 intensity = std::isfinite(environment.Intensity) ? std::max(environment.Intensity, 0.0f) : 0.0f;
+        m_SkyboxMapParams = glm::vec4(useMap ? 1.0f : 0.0f, std::sin(rotation), std::cos(rotation), intensity);
 
         SceneEnvironment sceneEnvironment{
             .AmbientSH    = m_AmbientSH,
@@ -162,7 +185,17 @@ namespace ByteForge
         if (!m_InScene)
             throw LogicError("MeshRenderer::DrawSkybox: call it between BeginScene and EndScene");
 
-        Renderer::Submit(m_Skybox, m_FullscreenTriangle, SkyboxDraw{ .InverseViewProjection = m_InverseViewProjection });
+        const Ref<Texture2D>& texture = m_SkyboxMap ? m_SkyboxMap : m_BlackTexture;
+        if (texture != m_SkyboxTexture)
+        {
+            m_Skybox->SetTexture("u_EnvironmentMap", texture);
+            m_SkyboxTexture = texture;
+        }
+
+        Renderer::Submit(m_Skybox, m_FullscreenTriangle, SkyboxDraw{
+            .InverseViewProjection = m_InverseViewProjection,
+            .Map                   = m_SkyboxMapParams
+        });
     }
 
     void MeshRenderer::DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material,

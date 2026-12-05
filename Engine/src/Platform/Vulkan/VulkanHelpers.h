@@ -42,7 +42,8 @@ namespace ByteForge
                          VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess,
                          VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess,
                          VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT,
-                         u32 baseMipLevel = 0, u32 levelCount = 1);
+                         u32 baseMipLevel = 0, u32 levelCount = 1,
+                         u32 baseArrayLayer = 0, u32 layerCount = 1);
 }
 
 #define VK_CHECK(expr) \

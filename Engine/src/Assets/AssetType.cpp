@@ -59,6 +59,8 @@ namespace ByteForge
             return AssetType::Model;
         if (ext == ShaderExtension)
             return AssetType::Shader;
+        if (ext == ".hdr")
+            return AssetType::EnvironmentMap;
 
         return AssetType::None;
     }

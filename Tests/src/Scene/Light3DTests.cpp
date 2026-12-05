@@ -83,6 +83,8 @@ TEST_CASE("The scene environment survives the round trip through JSON", "[scene]
     environment.Sky.SkyColor = { 0.1f, 0.2f, 0.3f };
     environment.Sky.SunSize = 4.0f;
     environment.Intensity = 1.5f;
+    environment.Map = UUID(4242);
+    environment.Rotation = -45.0f;
 
     Scene loaded;
     SceneSerializer::Deserialize(loaded, SceneSerializer::Serialize(scene));

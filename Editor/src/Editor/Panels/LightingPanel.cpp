@@ -4,6 +4,7 @@
 #include "Editor/EditorWidgets.h"
 
 #include <Engine/Scene/Scene.h>
+#include <Engine/Assets/AssetManager.h>
 
 #include <glm/gtc/type_ptr.hpp>
 #include <imgui.h>
@@ -46,7 +47,7 @@ namespace ByteForge
         ImGui::End();
     }
 
-    bool LightingPanel::DrawEnvironment(EnvironmentSettings& environment)
+    bool LightingPanel::DrawEnvironment(EnvironmentSettings& environment) const
     {
         constexpr ImGuiColorEditFlags hdr = ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float;
         constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
@@ -57,18 +58,52 @@ namespace ByteForge
                                                             magic_enum::enum_values<EnvironmentMode>());
         ImGui::SetItemTooltip("Lights every mesh from all sides; cameras with Background = Skybox show it");
 
-        if (environment.Mode == EnvironmentMode::Color)
+        switch (environment.Mode)
         {
-            changed |= ImGui::ColorEdit3("Color", glm::value_ptr(environment.Color), hdr);
-            ImGui::SetItemTooltip("The same light from every direction");
-        } else
-        {
-            ProceduralSkySettings& sky = environment.Sky;
-            changed |= ImGui::ColorEdit3("Sky", glm::value_ptr(sky.SkyColor), hdr);
-            changed |= ImGui::ColorEdit3("Horizon", glm::value_ptr(sky.HorizonColor), hdr);
-            changed |= ImGui::ColorEdit3("Ground", glm::value_ptr(sky.GroundColor), hdr);
-            changed |= ImGui::DragFloat("Sun Size", &sky.SunSize, 0.05f, 0.0f, MaxSunSize, "%.1f deg", clamp);
-            ImGui::SetItemTooltip("Disc around the brightest Directional Light, 0 hides it; it only shows in the skybox");
+            case EnvironmentMode::Color:
+                changed |= ImGui::ColorEdit3("Color", glm::value_ptr(environment.Color), hdr);
+                ImGui::SetItemTooltip("The same light from every direction");
+                break;
+
+            case EnvironmentMode::Procedural:
+            {
+                ProceduralSkySettings& sky = environment.Sky;
+                changed |= ImGui::ColorEdit3("Sky", glm::value_ptr(sky.SkyColor), hdr);
+                changed |= ImGui::ColorEdit3("Horizon", glm::value_ptr(sky.HorizonColor), hdr);
+                changed |= ImGui::ColorEdit3("Ground", glm::value_ptr(sky.GroundColor), hdr);
+                changed |= ImGui::DragFloat("Sun Size", &sky.SunSize, 0.05f, 0.0f, MaxSunSize, "%.1f deg", clamp);
+                ImGui::SetItemTooltip("Disc around the brightest Directional Light, 0 hides it; it only shows in the skybox");
+                break;
+            }
+
+            case EnvironmentMode::Hdri:
+            {
+                changed |= EditorUI::AssetReferenceField("Map", AssetType::EnvironmentMap, environment.Map,
+                                                         GetContext().SelectionContext, "None");
+                ImGui::SetItemTooltip("An equirectangular .hdr image, e.g. from Poly Haven");
+
+                changed |= ImGui::DragFloat("Rotation", &environment.Rotation, 0.5f, -180.0f, 180.0f,
+                                            "%.1f deg", clamp);
+                ImGui::SetItemTooltip("Turns the image around the up axis, e.g. to line its sun up with your light");
+
+                if (!environment.Map.IsSet())
+                    ImGui::TextDisabled("Without a map the environment is black");
+                else
+                {
+                    switch (AssetManager::LoadEnvironmentMap(environment.Map)->GetState())
+                    {
+                        case AssetLoadState::Loading:
+                            ImGui::TextDisabled("Loading...");
+                            break;
+                        case AssetLoadState::Failed:
+                            EditorUI::ErrorTextWrapped("The map could not be loaded, see the console");
+                            break;
+                        case AssetLoadState::Loaded:
+                            break;
+                    }
+                }
+                break;
+            }
         }
 
         changed |= ImGui::DragFloat("Intensity", &environment.Intensity, 0.01f, 0.0f, 16.0f, "%.2f", clamp);

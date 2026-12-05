@@ -54,6 +54,8 @@ namespace ByteForge
                                                      std::span<const std::byte> pixels,
                                                      const TextureSettings& settings) override;
 
+        [[nodiscard]] Ref<TextureCube> CreateTextureCube(const TextureCubeSpec& spec) override;
+
         [[nodiscard]] Ref<RenderTarget> CreateRenderTarget(const RenderTargetSpec& spec) override;
 
         [[nodiscard]] Scope<ImGuiRenderer> CreateImGuiRenderer() override;

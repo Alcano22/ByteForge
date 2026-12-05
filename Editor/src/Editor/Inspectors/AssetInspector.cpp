@@ -7,6 +7,7 @@
 #include "Editor/Panels/InputActionsPanel.h"
 #include "Editor/Panels/SpriteEditorPanel.h"
 #include "Editor/Panels/TilePalettePanel.h"
+#include "Editor/Commands/EnvironmentCommand.h"
 #include "Editor/AssetPayload.h"
 
 #include <Engine/Core/Log.h>
@@ -847,6 +848,69 @@ namespace ByteForge::EditorUI
             ImGui::EndDisabled();
         }
 
+        void DrawEnvironmentMapInspector(const AssetMetadata& metadata, EditorContext& context)
+        {
+            const Ref<EnvironmentMapAsset> map = AssetManager::LoadEnvironmentMap(metadata.Handle);
+
+            const auto* stored = metadata.GetSettings<EnvironmentMapSettings>();
+            EnvironmentMapSettings settings = stored != nullptr ? *stored : EnvironmentMapSettings{};
+
+            constexpr std::array<u32, 5> widths{ 512, 1024, 2048, 4096, 8192 };
+            const std::string preview = std::to_string(settings.MaxWidth);
+            if (ImGui::BeginCombo("Max Width", preview.c_str()))
+            {
+                for (const u32 width : widths)
+                {
+                    const std::string label = std::to_string(width);
+                    if (ImGui::Selectable(label.c_str(), width == settings.MaxWidth) && width != settings.MaxWidth)
+                    {
+                        settings.MaxWidth = width;
+                        AssetRegistry::SetSettings(metadata.Handle, settings);
+                        AssetManager::Reload(metadata.Handle);
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::SetItemTooltip("Larger images are scaled down on load; 2048 needs 16 MB and is sharp enough for most skies");
+
+            switch (map->GetState())
+            {
+                case AssetLoadState::Loading:
+                    ImGui::TextDisabled("Loading...");
+                    break;
+                case AssetLoadState::Failed:
+                    ErrorTextWrapped("This image could not be loaded, see the console.");
+                    break;
+                case AssetLoadState::Loaded:
+                {
+                    const glm::uvec2 source = map->GetSourceSize();
+                    const Ref<Texture2D>& texture = map->GetTexture();
+                    ImGui::TextDisabled("%u x %u, loaded at %u x %u", source.x, source.y,
+                                        texture->GetWidth(), texture->GetHeight());
+
+                    const f32 width = ImGui::GetContentRegionAvail().x;
+                    const ImVec2 size(width, width * 0.5f);
+                    const ImVec2 min = ImGui::GetCursorScreenPos();
+                    UI::DrawImage(*ImGui::GetWindowDrawList(), texture, min, ImVec2(min.x + size.x, min.y + size.y));
+                    ImGui::Dummy(size);
+                    ImGui::TextDisabled("Values above 1 show as white here");
+                    break;
+                }
+            }
+
+            if (context.ActiveScene != nullptr && ImGui::Button("Use as Scene Environment"))
+            {
+                Scene& scene = *context.ActiveScene;
+                EnvironmentSettings after = scene.GetEnvironment();
+                after.Mode = EnvironmentMode::Hdri;
+                after.Map = metadata.Handle;
+
+                if (after != scene.GetEnvironment())
+                    context.History.Execute(MakeScope<EnvironmentCommand>(scene, scene.GetEnvironment(), after));
+            }
+            ImGui::SetItemTooltip("Lights the open scene with this image; undo brings the previous environment back");
+        }
+
         void DrawModelInspector(const AssetMetadata& metadata, EditorContext& context)
         {
             static UUID s_Handle{ 0 };
@@ -1069,14 +1133,15 @@ namespace ByteForge::EditorUI
                 else
                     DrawMaterialInspector(metadata, context);
                 break;
-            case AssetType::Sprite:       DrawSpriteInspector(metadata, context);       break;
-            case AssetType::Tileset:      DrawTilesetInspector(metadata, context);      break;
-            case AssetType::Model:        DrawModelInspector(metadata, context);        break;
+            case AssetType::Sprite:  DrawSpriteInspector(metadata, context);       break;
+            case AssetType::Tileset: DrawTilesetInspector(metadata, context);      break;
+            case AssetType::Model:   DrawModelInspector(metadata, context);        break;
             case AssetType::Mesh:
                 ImGui::TextDisabled("Drag it onto the Mesh field of a Mesh Renderer");
                 break;
-            case AssetType::Shader:       DrawShaderInspector(metadata);                break;
-            case AssetType::None:                                                       break;
+            case AssetType::Shader:         DrawShaderInspector(metadata);                  break;
+            case AssetType::EnvironmentMap: DrawEnvironmentMapInspector(metadata, context); break;
+            case AssetType::None:                                                           break;
         }
     }
 }
