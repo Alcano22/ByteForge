@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Engine/Core/Core.h>
+#include <Engine/Assets/AssetManager.h>
 #include <Engine/Renderer/LineRenderer.h>
 #include <Engine/Renderer/Renderer.h>
 #include <Engine/Renderer/Renderer2D.h>
@@ -47,6 +48,7 @@ namespace ByteForge
             std::forward<MeshFn>(drawMeshes)(*m_MeshRenderer);
             Renderer::EndRenderTarget();
 
+            m_Tonemap->SetLensDirt(AssetManager::GetLoadedTexture2D(tonemap.Bloom.LensDirt));
             m_Tonemap->Prepare(tonemap);
 
             Renderer::BeginRenderTarget(m_Target);

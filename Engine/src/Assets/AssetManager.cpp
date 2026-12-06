@@ -492,6 +492,15 @@ namespace ByteForge
         return LoadTexture2D(AssetRegistry::Import(relativePath));
     }
 
+    Ref<Texture2D> AssetManager::GetLoadedTexture2D(const UUID handle)
+    {
+        if (!handle.IsSet())
+            return nullptr;
+
+        const Ref<TextureAsset> asset = LoadTexture2D(handle);
+        return asset->GetState() == AssetLoadState::Loaded ? asset->GetTexture() : nullptr;
+    }
+
     Ref<Sprite> AssetManager::LoadSprite(const UUID handle)
     {
         if (const auto it = s_Sprites.find(handle); it != s_Sprites.end())

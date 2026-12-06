@@ -3,6 +3,7 @@
 #include "Engine/Core/Core.h"
 #include "Engine/Core/NonCopyable.h"
 #include "Engine/Renderer/ImageFormat.h"
+#include "Engine/Renderer/Texture2D.h"
 #include "Engine/Renderer/Material.h"
 #include "Engine/Renderer/Mesh.h"
 #include "Engine/Renderer/RenderTarget.h"
@@ -38,6 +39,8 @@ namespace ByteForge
         void Draw(const TonemapSettings& settings) const;
 
         void SetMotionVectorDebug(const bool enabled) { m_ShowMotion = enabled; }
+
+        void SetLensDirt(const Ref<Texture2D>& texture);
 
         [[nodiscard]] const Ref<RenderTarget>& GetSceneTarget() const;
 
@@ -76,5 +79,8 @@ namespace ByteForge
         std::vector<Ref<Material>> m_BloomDownMaterials;
         std::vector<Ref<Material>> m_BloomUpMaterials;
         bool m_BloomCleared = false;
+
+        Ref<Texture2D> m_BlackTexture;
+        Ref<Texture2D> m_LensDirt;
     };
 }

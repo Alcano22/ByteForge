@@ -9,7 +9,9 @@
 #include <glm/common.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,7 +25,7 @@ namespace ByteForge
             f32 Exposure;
             i32 Mode;
             f32 BloomIntensity;
-            f32 _Pad;
+            f32 LensDirtIntensity;
             glm::vec4 BloomTint;
         };
 
@@ -58,12 +60,13 @@ namespace ByteForge
         TonemapDraw MakeTonemapDraw(const TonemapSettings& settings)
         {
             const bool bloom = IsBloomActive(settings.Bloom);
+            const f32 dirt = settings.Bloom.LensDirtIntensity;
             return {
-                .Exposure       = std::exp2(settings.Exposure),
-                .Mode           = static_cast<i32>(settings.Mode),
-                .BloomIntensity = bloom ? std::clamp(settings.Bloom.Intensity, 0.0f, 1.0f) : 0.0f,
-                ._Pad           = 0.0f,
-                .BloomTint      = glm::vec4(glm::max(settings.Bloom.Tint, glm::vec3(0.0f)), 0.0f)
+                .Exposure          = std::exp2(settings.Exposure),
+                .Mode              = static_cast<i32>(settings.Mode),
+                .BloomIntensity    = bloom ? std::clamp(settings.Bloom.Intensity, 0.0f, 1.0f) : 0.0f,
+                .LensDirtIntensity = std::isfinite(dirt) ? std::clamp(dirt, 0.0f, MaxLensDirtIntensity) : 0.0f,
+                .BloomTint         = glm::vec4(glm::max(settings.Bloom.Tint, glm::vec3(0.0f)), 0.0f)
             };
         }
 
@@ -114,10 +117,10 @@ namespace ByteForge
             }));
         };
 
-        m_Material        = createComposite("Tonemap.hlsl");
-        m_FxaaMaterial    = createComposite("FXAA.hlsl");
+        m_Material = createComposite("Tonemap.hlsl");
+        m_FxaaMaterial = createComposite("FXAA.hlsl");
         m_SharpenMaterial = createComposite("Sharpen.hlsl");
-        m_MotionMaterial  = createComposite("MotionDebug.hlsl");
+        m_MotionMaterial = createComposite("MotionDebug.hlsl");
 
         const Ref<Pipeline> ldrPipeline = CreateOffscreenPipeline("Tonemap.hlsl", { "LDR_OUTPUT" }, LdrFormat);
         m_LdrMaterial = Material::Create(ldrPipeline);
@@ -133,6 +136,15 @@ namespace ByteForge
         m_BloomUpPipeline = CreateOffscreenPipeline("BloomUpsample.hlsl", {}, SceneColorFormat);
         for (Ref<Material>& material : m_BloomFirstMaterials)
             material = Material::Create(m_BloomFirstPipeline);
+
+        constexpr std::array<std::byte, 4> black{};
+        m_BlackTexture = Texture2D::Create(1, 1, black, {
+            .Format       = ImageFormat::RGBA8_UNORM,
+            .Filter       = TextureFilter::Linear,
+            .Wrap         = TextureWrap::ClampToEdge,
+            .GenerateMips = false
+        });
+        SetLensDirt(nullptr);
 
         m_FullscreenTriangle = MeshPrimitives::CreateFullscreenTriangle();
     }
@@ -244,6 +256,18 @@ namespace ByteForge
             m_SharpenMaterial->SetTexture("u_EntityIds", entityIds);
             m_MotionMaterial->SetTexture("u_EntityIds", entityIds);
         }
+    }
+
+    void TonemapRenderer::SetLensDirt(const Ref<Texture2D>& texture)
+    {
+        const Ref<Texture2D>& dirt = texture ? texture : m_BlackTexture;
+        if (dirt == m_LensDirt) return;
+
+        m_LensDirt = dirt;
+        m_Material->SetTexture("u_LensDirt", m_LensDirt);
+        m_LdrMaterial->SetTexture("u_LensDirt", m_LensDirt);
+        for (const Ref<Material>& material : m_ResolvedLdrMaterials)
+            material->SetTexture("u_LensDirt", m_LensDirt);
     }
 
     void TonemapRenderer::Prepare(const TonemapSettings& settings)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/Core/Core.h"
+#include "Engine/Scene/UUID.h"
 
 #include <glm/glm.hpp>
 
@@ -19,12 +20,16 @@ namespace ByteForge
         TAA
     };
 
+    inline constexpr f32 MaxLensDirtIntensity = 20.0f;
+
     struct BloomSettings
     {
         bool Enabled = true;
         f32 Intensity = 0.05f;
         f32 Radius = 0.7f;
         glm::vec3 Tint{ 1.0f };
+        UUID LensDirt{ 0 };
+        f32 LensDirtIntensity = 5.0f;
     };
 
     struct TonemapSettings

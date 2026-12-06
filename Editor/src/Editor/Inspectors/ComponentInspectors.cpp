@@ -133,7 +133,7 @@ namespace ByteForge
             ImGui::EndDisabled();
         }
 
-        void DrawCamera(CameraComponent& camera, Entity, EditorContext&)
+        void DrawCamera(CameraComponent& camera, Entity, EditorContext& context)
         {
             constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
 
@@ -196,6 +196,14 @@ namespace ByteForge
             ImGui::SliderFloat("Radius##Bloom", &bloom.Radius, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
             ImGui::SetItemTooltip("How far the glow spreads");
             ImGui::ColorEdit3("Tint##Bloom", glm::value_ptr(bloom.Tint));
+            EditorUI::AssetReferenceField("Lens Dirt", AssetType::Texture2D, bloom.LensDirt, context.SelectionContext);
+            ImGui::SetItemTooltip("Dust and smudges on the lens: a dark texture with bright spots, "
+                                  "only visible where light glows");
+
+            ImGui::BeginDisabled(!bloom.LensDirt.IsSet());
+            ImGui::SliderFloat("Dirt Intensity##Bloom", &bloom.LensDirtIntensity, 0.0f, MaxLensDirtIntensity,
+                               "%.1f", clamp);
+            ImGui::EndDisabled();
             ImGui::EndDisabled();
         }
 

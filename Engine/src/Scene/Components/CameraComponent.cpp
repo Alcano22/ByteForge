@@ -16,10 +16,15 @@ namespace ByteForge
 
     namespace
     {
-        f32 ReadUnit(const nlohmann::json& json, const char* key, const f32 fallback)
+        f32 ReadClamped(const nlohmann::json& json, const char* key, const f32 fallback, const f32 min, const f32 max)
         {
             const f32 value = json.value(key, fallback);
-            return std::isfinite(value) ? std::clamp(value, 0.0f, 1.0f) : fallback;
+            return std::isfinite(value) ? std::clamp(value, min, max) : fallback;
+        }
+
+        f32 ReadUnit(const nlohmann::json& json, const char* key, const f32 fallback)
+        {
+            return ReadClamped(json, key, fallback, 0.0f, 1.0f);
         }
 
         BloomSettings ReadBloom(const nlohmann::json& json, const BloomSettings& defaults)
@@ -46,6 +51,11 @@ namespace ByteForge
                 }
             }
 
+            if (const auto dirt = it->find("lensDirt"); dirt != it->end() && dirt->is_number_integer())
+                bloom.LensDirt = UUID(dirt->get<u64>());
+            bloom.LensDirtIntensity = ReadClamped(*it, "lensDirtIntensity", defaults.LensDirtIntensity,
+                                                  0.0f, MaxLensDirtIntensity);
+
             return bloom;
         }
     }
@@ -71,16 +81,18 @@ namespace ByteForge
 
         const BloomSettings& bloom = component.Tonemap.Bloom;
         json["bloom"] = {
-            { "enabled",   bloom.Enabled },
-            { "intensity", bloom.Intensity },
-            { "radius",    bloom.Radius },
-            { "tint",      { bloom.Tint.r, bloom.Tint.g, bloom.Tint.b } }
+            { "enabled",           bloom.Enabled                                },
+            { "intensity",         bloom.Intensity                              },
+            { "radius",            bloom.Radius                                 },
+            { "tint",              { bloom.Tint.r, bloom.Tint.g, bloom.Tint.b } },
+            { "lensDirt",          static_cast<u64>(bloom.LensDirt)             },
+            { "lensDirtIntensity", bloom.LensDirtIntensity                      }
         };
     }
 
     void CameraComponent::Read(CameraComponent& component, const nlohmann::json& json)
     {
-        constexpr CameraComponent defaults;
+        const CameraComponent defaults;
         component.Primary = json.value("primary", defaults.Primary);
 
         component.Projection = defaults.Projection;

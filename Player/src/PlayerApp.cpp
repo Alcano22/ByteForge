@@ -167,6 +167,7 @@ namespace ByteForge
             m_Scene.RenderMeshes(*m_MeshRenderer, camera, settings.Background == CameraBackground::Skybox);
             Renderer::EndRenderTarget();
 
+            m_Tonemap->SetLensDirt(AssetManager::GetLoadedTexture2D(settings.Tonemap.Bloom.LensDirt));
             m_Tonemap->Prepare(settings.Tonemap);
 
             Renderer::SetViewport(view.Rect);

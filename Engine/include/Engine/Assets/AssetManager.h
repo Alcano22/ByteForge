@@ -35,6 +35,8 @@ namespace ByteForge
         [[nodiscard]] static Ref<TextureAsset> LoadTexture2D(UUID handle);
         [[nodiscard]] static Ref<TextureAsset> LoadTexture2D(const fs::path& relativePath);
 
+        [[nodiscard]] static Ref<Texture2D> GetLoadedTexture2D(UUID handle);
+
         [[nodiscard]] static Ref<Sprite> LoadSprite(UUID handle);
         static void ReloadSprites(UUID texture);
 

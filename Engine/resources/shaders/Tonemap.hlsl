@@ -7,15 +7,17 @@
 #endif
 #endif
 
-[[vk::binding(8, 1)]] Texture2D<float4> u_Bloom;
-[[vk::binding(9, 1)]] SamplerState u_BloomSampler;
+[[vk::binding(8,  1)]] Texture2D<float4> u_Bloom;
+[[vk::binding(9,  1)]] SamplerState u_BloomSampler;
+[[vk::binding(10, 1)]] Texture2D<float4> u_LensDirt;
+[[vk::binding(11, 1)]] SamplerState u_LensDirtSampler;
 
 struct TonemapData
 {
     float Exposure;
     int Mode;
     float BloomIntensity;
-    float _Pad;
+    float LensDirtIntensity;
     float4 BloomTint;
 };
 
@@ -80,7 +82,8 @@ float3 ApplyTonemap(float3 hdr)
 
 float3 ApplyBloom(float3 hdr, float2 uv)
 {
-    const float3 bloom = u_Bloom.SampleLevel(u_BloomSampler, uv, 0.0).rgb * u_Tonemap.BloomTint.rgb;
+    float3 bloom = u_Bloom.SampleLevel(u_BloomSampler, uv, 0.0).rgb * u_Tonemap.BloomTint.rgb;
+    bloom *= 1.0 + u_LensDirt.SampleLevel(u_LensDirtSampler, uv, 0.0).rgb * u_Tonemap.LensDirtIntensity;
     return lerp(hdr, bloom, u_Tonemap.BloomIntensity);
 }
 
