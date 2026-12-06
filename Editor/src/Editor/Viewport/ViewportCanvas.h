@@ -41,8 +41,14 @@ namespace ByteForge
             EnsureTargetSize();
 
             const Ref<RenderTarget>& scene = m_Tonemap->GetSceneTarget();
-            m_MeshRenderer->SetTemporalJitter(tonemap.AntiAliasing == AntiAliasingMode::TAA,
-                                              { scene->GetWidth(), scene->GetHeight() });
+            const glm::uvec2 sceneSize{ scene->GetWidth(), scene->GetHeight() };
+            m_MeshRenderer->SetTemporalJitter(tonemap.AntiAliasing == AntiAliasingMode::TAA, sceneSize);
+
+            if (m_MeshRenderer->BeginDepthPrepass(sceneSize))
+            {
+                drawMeshes(*m_MeshRenderer);
+                m_MeshRenderer->EndDepthPrepass();
+            }
 
             Renderer::BeginRenderTarget(scene);
             std::forward<MeshFn>(drawMeshes)(*m_MeshRenderer);

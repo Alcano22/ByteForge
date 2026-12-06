@@ -37,7 +37,7 @@ namespace ByteForge
 
     std::span<const ShaderVariant> ShaderLibrary::GetBuiltInVariants()
     {
-        static const std::array<ShaderVariant, 29> variants{{
+        static const std::array<ShaderVariant, 31> variants{{
             { .File = "SpriteUnlit.hlsl",          .Defines = {}                  },
             { .File = "SpriteUnlit.hlsl",          .Defines = { "ENTITY_ID" }     },
             { .File = "SpriteLit.hlsl",            .Defines = {}                  },
@@ -66,7 +66,9 @@ namespace ByteForge
             { .File = "MotionDebug.hlsl",          .Defines = { "ENTITY_IDS" }    },
             { .File = "BloomDownsample.hlsl",      .Defines = {}                  },
             { .File = "BloomDownsample.hlsl",      .Defines = { "KARIS_AVERAGE" } },
-            { .File = "BloomUpsample.hlsl",        .Defines = {}                  }
+            { .File = "BloomUpsample.hlsl",        .Defines = {}                  },
+            { .File = "DepthPrepass.hlsl",         .Defines = {}                  },
+            { .File = "DepthPrepass.hlsl",         .Defines = { "ALPHA_CUTOUT" }  }
         }};
         return variants;
     }

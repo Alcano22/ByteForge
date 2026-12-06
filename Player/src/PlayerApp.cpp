@@ -163,6 +163,12 @@ namespace ByteForge
                                               { view.Rect.Width, view.Rect.Height });
             m_Scene.PrepareRendering(*m_MeshRenderer, camera);
 
+            if (m_MeshRenderer->BeginDepthPrepass({ view.Rect.Width, view.Rect.Height }))
+            {
+                m_Scene.RenderMeshes(*m_MeshRenderer, camera);
+                m_MeshRenderer->EndDepthPrepass();
+            }
+
             Renderer::BeginRenderTarget(m_Tonemap->GetSceneTarget());
             m_Scene.RenderMeshes(*m_MeshRenderer, camera, settings.Background == CameraBackground::Skybox);
             Renderer::EndRenderTarget();

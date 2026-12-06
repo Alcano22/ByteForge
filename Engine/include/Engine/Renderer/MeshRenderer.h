@@ -50,6 +50,10 @@ namespace ByteForge
         AABB Bounds;
     };
 
+    static constexpr ImageFormat PrepassNormalFormat   = ImageFormat::RG16F;
+    static constexpr ImageFormat PrepassVelocityFormat = ImageFormat::RG16F;
+    static constexpr ImageFormat PrepassDepthFormat    = ImageFormat::Depth32F;
+
     class BYTEFORGE_API MeshRenderer : NonCopyable
     {
     public:
@@ -75,6 +79,9 @@ namespace ByteForge
         void SetTemporalJitter(bool enabled, glm::uvec2 targetSize);
         [[nodiscard]] glm::vec2 GetJitterUV() const { return m_Jitter * 0.5f; }
 
+        [[nodiscard]] bool BeginDepthPrepass(glm::uvec2 size);
+        void EndDepthPrepass();
+
         void DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material = nullptr,
                       const glm::vec4& tint = glm::vec4(1.0f), u32 entityId = 0);
 
@@ -93,7 +100,7 @@ namespace ByteForge
 
         void EnsureShadowMap(u32 resolution, u32 cascades);
 
-        struct ShadowCutout
+        struct AlphaCutout
         {
             Ref<Texture2D> Texture;
             glm::vec4 UVTransform{ 1.0f, 1.0f, 0.0f, 0.0f };
@@ -101,8 +108,12 @@ namespace ByteForge
             f32 Alpha = 1.0f;
         };
 
-        [[nodiscard]] static std::optional<ShadowCutout> FindShadowCutout(const MaterialAsset* material);
+        [[nodiscard]] static std::optional<AlphaCutout> FindAlphaCutout(const MaterialAsset* material);
         [[nodiscard]] Ref<Material> GetCutoutCaster(const Ref<Texture2D>& texture);
+
+        void SubmitPrepass(const Ref<Mesh>& mesh, const Submesh& part, const MaterialAsset& material,
+                           const std::array<glm::vec4, 3>& modelRows, const std::array<glm::vec4, 3>& previousRows);
+        [[nodiscard]] Ref<Material> GetPrepassCutout(const Ref<Texture2D>& texture, bool doubleSided);
 
         void EvictUnusedMaterials();
 
@@ -168,6 +179,24 @@ namespace ByteForge
         Ref<Pipeline> m_CutoutCasterPipeline;
         std::unordered_map<const Texture2D*, CutoutCasterEntry> m_CutoutCasters;
         bool m_ShadowCascadeDebug = false;
+
+        enum class MeshPass : u8
+        {
+            Main,
+            DepthPrepass
+        };
+
+        struct PrepassCutoutEntry
+        {
+            std::weak_ptr<Texture2D> Texture;
+            std::array<Ref<Material>, 2> Instances;
+        };
+
+        MeshPass m_Pass = MeshPass::Main;
+        Ref<RenderTarget> m_Prepass;
+        std::array<Ref<Material>, 2> m_PrepassMaterials;
+        std::array<Ref<Pipeline>, 2> m_PrepassCutoutPipelines;
+        std::unordered_map<const Texture2D*, PrepassCutoutEntry> m_PrepassCutouts;
 
         glm::vec2 m_Jitter{ 0.0f };
         glm::mat4 m_CurrentViewProjection{ 1.0f };

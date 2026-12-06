@@ -89,6 +89,21 @@ namespace ByteForge
             glm::vec4 Cutout;
         };
 
+        struct PrepassDraw
+        {
+            std::array<glm::vec4, 3> ModelRows;
+            std::array<glm::vec4, 3> PreviousModelRows;
+        };
+
+        struct PrepassCutoutDraw
+        {
+            std::array<glm::vec4, 3> ModelRows;
+            std::array<glm::vec4, 3> PreviousModelRows;
+            glm::vec4 UVTransform;
+            glm::vec4 Cutout;
+        };
+        static_assert(sizeof(PrepassCutoutDraw) == 128, "PrepassCutoutDraw must fit the guaranteed push constant size");
+
         std::array<glm::vec4, 3> ToRows(const glm::mat4& matrix)
         {
             return {{ glm::row(matrix, 0), glm::row(matrix, 1), glm::row(matrix, 2) }};
@@ -183,6 +198,28 @@ namespace ByteForge
         m_ShadowCaster = Material::Create(createCaster({}));
         m_CutoutCasterPipeline = createCaster({ "ALPHA_CUTOUT" });
         EnsureShadowMap(1, 1);
+
+        const auto createPrepass = [](const Ref<Shader>& shader, const bool doubleSided)
+        {
+            return Pipeline::Create({
+                .Shader           = shader,
+                .VertexLayout     = MeshVertex::GetLayout(),
+                .Cull             = doubleSided ? CullMode::None : CullMode::Back,
+                .Front            = FrontFace::CounterClockwise,
+                .ColorAttachments = { { .Format = PrepassNormalFormat }, { .Format = PrepassVelocityFormat } },
+                .DepthFormat      = PrepassDepthFormat,
+                .DepthTest        = true,
+                .DepthWrite       = true
+            });
+        };
+
+        const Ref<Shader> prepass = Shader::Load(GetBuiltInShaderPath("DepthPrepass.hlsl"), {});
+        const Ref<Shader> prepassCutout = Shader::Load(GetBuiltInShaderPath("DepthPrepass.hlsl"), { "ALPHA_CUTOUT" });
+        for (usize side = 0; side < 2; ++side)
+        {
+            m_PrepassMaterials[side] = Material::Create(createPrepass(prepass, side == 1));
+            m_PrepassCutoutPipelines[side] = createPrepass(prepassCutout, side == 1);
+        }
     }
 
     MeshRenderer::~MeshRenderer() = default;
@@ -314,6 +351,8 @@ namespace ByteForge
         if (!m_InScene)
             throw LogicError("MeshRenderer::DrawSkybox: call it between BeginScene and EndScene");
 
+        if (m_Pass == MeshPass::DepthPrepass) return;
+
         const Ref<Texture2D>& texture = m_SkyboxMap ? m_SkyboxMap : m_BlackTexture;
         if (texture != m_SkyboxTexture)
         {
@@ -398,9 +437,9 @@ namespace ByteForge
         const auto count = static_cast<u32>(cascades.Cascades.size());
         EnsureShadowMap(settings.Resolution, count);
 
-        std::vector<std::optional<ShadowCutout>> cutouts(casters.size());
+        std::vector<std::optional<AlphaCutout>> cutouts(casters.size());
         for (usize i = 0; i < casters.size(); ++i)
-            cutouts[i] = FindShadowCutout(casters[i].Material.get());
+            cutouts[i] = FindAlphaCutout(casters[i].Material.get());
 
         for (u32 i = 0; i < count; ++i)
         {
@@ -418,7 +457,7 @@ namespace ByteForge
                 const DrawRange range{ .Count = part.Count, .First = part.First };
                 const glm::mat4 transform = cascade.ViewProjection * caster.Transform;
 
-                if (const std::optional<ShadowCutout>& cutout = cutouts[c])
+                if (const std::optional<AlphaCutout>& cutout = cutouts[c])
                 {
                     if (cutout->Texture)
                     {
@@ -461,7 +500,41 @@ namespace ByteForge
         m_Jitter = pixels * 2.0f / glm::vec2(targetSize);
     }
 
-    std::optional<MeshRenderer::ShadowCutout> MeshRenderer::FindShadowCutout(const MaterialAsset* material)
+    bool MeshRenderer::BeginDepthPrepass(const glm::uvec2 size)
+    {
+        if (m_InScene || m_Pass != MeshPass::Main)
+            throw LogicError("MeshRenderer::BeginDepthPrepass: call it outside any scene, prepass and render target");
+
+        if (size.x == 0 || size.y == 0) return false;
+
+        if (!m_Prepass || m_Prepass->GetWidth() != size.x || m_Prepass->GetHeight() != size.y)
+        {
+            m_Prepass = RenderTarget::Create({
+                .Width        = size.x,
+                .Height       = size.y,
+                .ColorFormats = { PrepassNormalFormat, PrepassVelocityFormat },
+                .DepthFormat  = PrepassDepthFormat,
+                .ClearColor   = glm::vec4(0.0f)
+            });
+        }
+
+        Renderer::BeginRenderTarget(m_Prepass);
+        m_Pass = MeshPass::DepthPrepass;
+        return true;
+    }
+
+    void MeshRenderer::EndDepthPrepass()
+    {
+        if (m_Pass != MeshPass::DepthPrepass)
+            throw LogicError("MeshRenderer::EndDepthPrepass: BeginDepthPrepass has not been called");
+        if (m_InScene)
+            throw LogicError("MeshRenderer::EndDepthPrepass: end the scene first");
+
+        Renderer::EndRenderTarget();
+        m_Pass = MeshPass::Main;
+    }
+
+    std::optional<MeshRenderer::AlphaCutout> MeshRenderer::FindAlphaCutout(const MaterialAsset* material)
     {
         if (material == nullptr)
             return std::nullopt;
@@ -470,7 +543,7 @@ namespace ByteForge
         if (!shader || !shader->GetProgram() || shader->GetDomain() != ShaderDomain::Mesh)
             return std::nullopt;
 
-        ShadowCutout cutout;
+        AlphaCutout cutout;
         const MaterialData& data = material->GetData();
 
         for (const ShaderProperty& property : shader->GetProperties())
@@ -516,6 +589,51 @@ namespace ByteForge
         return material;
     }
 
+    void MeshRenderer::SubmitPrepass(const Ref<Mesh>& mesh, const Submesh& part, const MaterialAsset& material,
+                                     const std::array<glm::vec4, 3>& modelRows,
+                                     const std::array<glm::vec4, 3>& previousRows)
+    {
+        const DrawRange range{ .Count = part.Count, .First = part.First };
+        const bool doubleSided = material.GetData().DoubleSided;
+
+        if (const std::optional<AlphaCutout> cutout = FindAlphaCutout(&material))
+        {
+            if (cutout->Texture)
+            {
+                Renderer::Submit(GetPrepassCutout(cutout->Texture, doubleSided), mesh, PrepassCutoutDraw{
+                    .ModelRows         = modelRows,
+                    .PreviousModelRows = previousRows,
+                    .UVTransform       = cutout->UVTransform,
+                    .Cutout            = glm::vec4(cutout->Cutoff, cutout->Alpha, 0.0f, 0.0f)
+                }, range);
+                return;
+            }
+
+            if (cutout->Alpha < cutout->Cutoff) return;
+        }
+
+        Renderer::Submit(m_PrepassMaterials[doubleSided ? 1 : 0], mesh, PrepassDraw{
+            .ModelRows         = modelRows,
+            .PreviousModelRows = previousRows
+        }, range);
+    }
+
+    Ref<Material> MeshRenderer::GetPrepassCutout(const Ref<Texture2D>& texture, const bool doubleSided)
+    {
+        PrepassCutoutEntry& entry = m_PrepassCutouts[texture.get()];
+        if (entry.Texture.lock() != texture)
+            entry = PrepassCutoutEntry{ .Texture = texture, .Instances = {} };
+
+        const usize side = doubleSided ? 1 : 0;
+        Ref<Material>& instance = entry.Instances[side];
+        if (!instance)
+        {
+            instance = Material::Create(m_PrepassCutoutPipelines[side]);
+            instance->SetTexture("u_BaseColorMap", texture);
+        }
+        return instance;
+    }
+
     void MeshRenderer::DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material,
                                 const glm::vec4& tint, const u32 entityId)
     {
@@ -545,9 +663,18 @@ namespace ByteForge
 
         const Ref<MaterialAsset>& resolved = material ? material : AssetManager::GetDefaultMaterial(ShaderDomain::Mesh);
 
+        const std::array<glm::vec4, 3> modelRows = ToRows(transform);
+        const std::array<glm::vec4, 3> previousRows = ToRows(previousTransform.value_or(transform));
+
+        if (m_Pass == MeshPass::DepthPrepass)
+        {
+            SubmitPrepass(mesh, submeshes[submesh], *resolved, modelRows, previousRows);
+            return;
+        }
+
         const DrawData data{
-            .ModelRows         = ToRows(transform),
-            .PreviousModelRows = ToRows(previousTransform.value_or(transform)),
+            .ModelRows         = modelRows,
+            .PreviousModelRows = previousRows,
             .Tint              = m_LinearizeColors ? SrgbToLinear(tint) : tint,
             .EntityId          = entityId,
             .Flags             = receiveShadows ? 1u : 0u,
@@ -651,6 +778,7 @@ namespace ByteForge
             return entry.second.Asset.expired() || entry.second.Program.expired();
         });
         std::erase_if(m_CutoutCasters, [](const auto& entry) { return entry.second.Texture.expired(); });
+        std::erase_if(m_PrepassCutouts, [](const auto& entry) { return entry.second.Texture.expired(); });
         m_Shaders->Evict();
     }
 
