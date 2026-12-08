@@ -13,7 +13,7 @@ namespace ByteForge
     enum class PrimitiveTopology { TriangleList, TriangleStrip, LineList };
     enum class CullMode { None, Front, Back };
     enum class FrontFace { Clockwise, CounterClockwise };
-    enum class BlendMode { None, Alpha, Additive, Multiply };
+    enum class BlendMode { None, Alpha, Additive, Multiply, Premultiplied };
     enum class CompareOp { Less, LessOrEqual, Always };
 
     struct ColorAttachment

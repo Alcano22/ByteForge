@@ -200,13 +200,26 @@ namespace ByteForge
                     parameters["u_AlphaCutoff"] = static_cast<f32>(source.alphaCutoff);
                     break;
                 case fastgltf::AlphaMode::Blend:
-                    parameters["u_AlphaCutoff"] = 0.5f;
-                    material.Warnings.emplace_back("transparency is not supported yet, cut out at alpha 0.5 instead");
+                    parameters["u_AlphaCutoff"] = 0.0f;
+                    material.Data.Surface = SurfaceType::Transparent;
+                    material.Data.Transparency = TransparencyMode::Alpha;
                     break;
             }
 
             if (source.transmission)
-                material.Warnings.emplace_back("transmission is not supported yet, the material is drawn opaque");
+            {
+                parameters["u_Transmission"] = static_cast<f32>(source.transmission->transmissionFactor);
+                parameters["u_IOR"] = static_cast<f32>(source.ior);
+                if (source.volume)
+                    parameters["u_Thickness"] = static_cast<f32>(source.volume->thicknessFactor);
+
+                material.Data.Surface = SurfaceType::Transparent;
+                material.Data.Transparency = TransparencyMode::Premultiplied;
+
+                if (source.transmission->transmissionTexture.has_value())
+                    material.Warnings.emplace_back("the transmission texture is not supported yet, the factor applies everywhere");
+            }
+
             if (source.clearcoat)
                 material.Warnings.emplace_back("the clearcoat layer is not supported yet and left out");
             if (source.sheen)

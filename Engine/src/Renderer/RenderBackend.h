@@ -63,7 +63,7 @@ namespace ByteForge
         virtual void BeginScene(const SceneUniforms& uniforms) = 0;
         virtual void Submit(Material& material, const Mesh& mesh, std::span<const std::byte> pushConstants,
                             const DrawRange& range) = 0;
-        virtual void BeginRenderTarget(const RenderTarget& target) = 0;
+        virtual void BeginRenderTarget(const RenderTarget& target, RenderTargetLoad load) = 0;
         virtual void EndRenderTarget() = 0;
         virtual void SetViewport(const std::optional<ViewportRect>& rect) = 0;
         virtual void OnFramebufferResized() = 0;

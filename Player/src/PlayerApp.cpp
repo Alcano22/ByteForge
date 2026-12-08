@@ -163,6 +163,7 @@ namespace ByteForge
                                               { view.Rect.Width, view.Rect.Height });
             m_Scene.PrepareRendering(*m_MeshRenderer, camera);
 
+            m_MeshRenderer->SetSceneTarget(m_Tonemap->GetSceneTarget());
             if (m_MeshRenderer->BeginDepthPrepass({ view.Rect.Width, view.Rect.Height }))
             {
                 m_Scene.RenderMeshes(*m_MeshRenderer, camera);

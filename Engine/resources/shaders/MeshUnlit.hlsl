@@ -24,7 +24,8 @@ MeshVertexOutput VSMain(MeshVertexInput input) { return MeshVertex(input); }
 float3 ShadeUnlit(MeshVertexOutput input)
 {
     const float2 uv = MaterialUV(input, u_UVScale, u_UVOffset, u_ScaleWithObject != 0);
-    return u_ColorMap.Sample(u_ColorMapSampler, uv).rgb * u_Color * input.Tint.rgb * u_Intensity;
+    const float4 texel = u_ColorMap.Sample(u_ColorMapSampler, uv);
+    return float4(texel.rgb * u_Color * input.Tint.rgb * u_Intensity, texel.a * input.Tint.a);
 }
 
 BYTEFORGE_MESH_FRAGMENT(ShadeUnlit)

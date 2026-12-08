@@ -27,6 +27,21 @@ namespace ByteForge
             static const std::vector<std::string> defines{ "ENTITY_ID" };
             return defines;
         }
+
+        BlendMode SurfaceBlend(const MaterialData& data)
+        {
+            if (data.Surface == SurfaceType::Opaque)
+                return BlendMode::None;
+
+            switch (data.Transparency)
+            {
+                case TransparencyMode::Alpha:
+                case TransparencyMode::Premultiplied: return BlendMode::Premultiplied;
+                case TransparencyMode::Additive:      return BlendMode::Additive;
+                case TransparencyMode::Multiply:      return BlendMode::Multiply;
+            }
+            return BlendMode::Premultiplied;
+        }
     }
 
     MaterialShaderCache::MaterialShaderCache(const std::string_view rendererName, const ShaderDomain domain,
@@ -85,11 +100,14 @@ namespace ByteForge
             return error;
         }
 
-        const bool doubleSided = m_Domain == ShaderDomain::Mesh && asset.GetData().DoubleSided;
-        auto& pipelines = m_Pipelines[doubleSided ? 1 : 0];
+        const bool mesh = m_Domain == ShaderDomain::Mesh;
+        const PipelineKey key{
+            .Program     = program->get(),
+            .Blend       = mesh ? SurfaceBlend(asset.GetData()) : shader->GetBlend(),
+            .DoubleSided = mesh && asset.GetData().DoubleSided
+        };
 
-        if (const auto it = pipelines.find(program->get()); it != pipelines.end() &&
-            it->second.Program.lock() == *program)
+        if (const auto it = m_Pipelines.find(key); it != m_Pipelines.end() && it->second.Program.lock() == *program)
         {
             if (!it->second.Pipeline)
                 return error;
@@ -99,13 +117,13 @@ namespace ByteForge
         Ref<Pipeline> pipeline;
         try
         {
-            pipeline = m_CreatePipeline(*program, shader->GetBlend(), doubleSided);
+            pipeline = m_CreatePipeline(*program, key.Blend, key.DoubleSided);
         } catch (const std::exception& e)
         {
             Report(asset, e.what());
         }
 
-        pipelines.insert_or_assign(program->get(), PipelineEntry{ .Program = *program, .Pipeline = pipeline });
+        m_Pipelines.insert_or_assign(key, PipelineEntry{ .Program = *program, .Pipeline = pipeline });
         if (!pipeline)
             return error;
 
@@ -161,8 +179,7 @@ namespace ByteForge
 
     void MaterialShaderCache::Evict()
     {
-        for (auto& pipelines : m_Pipelines)
-            std::erase_if(pipelines, [](const auto& entry) { return entry.second.Program.expired(); });
+        std::erase_if(m_Pipelines, [](const auto& entry) { return entry.second.Program.expired(); });
     }
 
     void MaterialShaderCache::Report(const MaterialAsset& asset, const std::string_view problem)

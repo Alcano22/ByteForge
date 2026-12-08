@@ -524,6 +524,24 @@ namespace ByteForge::EditorUI
                 changed |= ImGui::Checkbox("Double Sided", &data.DoubleSided);
                 ImGui::SetItemTooltip("Also draws the back faces, lit from their own side; "
                                       "for leaves, cloth and thin walls");
+
+                changed |= EditorUI::EnumCombo<SurfaceType>("Surface", data.Surface,
+                                                            magic_enum::enum_values<SurfaceType>());
+                ImGui::SetItemTooltip("Transparent surfaces are drawn after everything opaque, farthest first, "
+                                      "and blend with what is behind them");
+
+                if (data.Surface == SurfaceType::Transparent)
+                {
+                    changed |= EditorUI::EnumCombo<TransparencyMode>("Blend", data.Transparency,
+                                                                     magic_enum::enum_values<TransparencyMode>());
+                    ImGui::SetItemTooltip("Alpha: everything fades with alpha\n"
+                                          "Premultiplied: only the color fades, reflections stay, like glass\n"
+                                          "Additive: adds light, for fire, lasers and force fields\n"
+                                          "Multiply: tints what is behind, like colored glass");
+
+                    changed |= ImGui::Checkbox("Cast Shadows##Transparent", &data.TransparentShadows);
+                    ImGui::SetItemTooltip("Casts a shadow where the surface is at least half opaque");
+                }
             }
 
             if (usable)

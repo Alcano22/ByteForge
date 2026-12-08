@@ -44,11 +44,28 @@ namespace ByteForge
     [[nodiscard]] BYTEFORGE_API MaterialParameterType GetMaterialParameterType(const MaterialValue& value);
     [[nodiscard]] BYTEFORGE_API MaterialParameterType GetMaterialParameterType(const ShaderProperty& property);
 
+    enum class SurfaceType : u8
+    {
+        Opaque,
+        Transparent
+    };
+
+    enum class TransparencyMode : u8
+    {
+        Alpha,
+        Premultiplied,
+        Additive,
+        Multiply
+    };
+
     struct MaterialData
     {
         UUID Shader = SpriteUnlitShaderId;
         std::map<std::string, MaterialValue, std::less<>> Parameters;
         bool DoubleSided = false;
+        SurfaceType Surface = SurfaceType::Opaque;
+        TransparencyMode Transparency = TransparencyMode::Alpha;
+        bool TransparentShadows = false;
 
         bool operator==(const MaterialData&) const = default;
     };

@@ -3,6 +3,7 @@
 #include "Engine/Core/NonCopyable.h"
 #include "Engine/Renderer/DrawRange.h"
 #include "Engine/Renderer/ViewportRect.h"
+#include "Engine/Renderer/RenderTarget.h"
 
 #include <vulkan/vulkan.h>
 
@@ -15,7 +16,6 @@ namespace ByteForge
 {
     class Material;
     class Mesh;
-    class RenderTarget;
 
     class VulkanDevice;
     class VulkanSwapchain;
@@ -38,7 +38,7 @@ namespace ByteForge
                     const DrawRange& range);
         FrameResult EndFrame();
 
-        void BeginRenderTarget(const RenderTarget& renderTarget);
+        void BeginRenderTarget(const RenderTarget& renderTarget, RenderTargetLoad load);
         void EndRenderTarget();
 
         void BeginImGuiRendering();

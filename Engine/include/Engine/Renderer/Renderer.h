@@ -40,7 +40,8 @@ namespace ByteForge
 
         static void EndFrame();
 
-        static void BeginRenderTarget(const Ref<RenderTarget>& target);
+        static void BeginRenderTarget(const Ref<RenderTarget>& target,
+                                      RenderTargetLoad load = RenderTargetLoad::Clear);
         static void EndRenderTarget();
 
         static void SetViewport(const ViewportRect& rect);

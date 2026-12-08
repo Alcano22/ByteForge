@@ -11,6 +11,12 @@
 
 namespace ByteForge
 {
+    enum class RenderTargetLoad : u8
+    {
+        Clear,
+        Keep
+    };
+
     struct RenderTargetSpec
     {
         u32 Width = 1280;

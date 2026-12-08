@@ -102,9 +102,9 @@ namespace ByteForge
         m_Renderer->Submit(material, mesh, pushConstants, range);
     }
 
-    void VulkanContext::BeginRenderTarget(const RenderTarget& target)
+    void VulkanContext::BeginRenderTarget(const RenderTarget& target, const RenderTargetLoad load)
     {
-        m_Renderer->BeginRenderTarget(target);
+        m_Renderer->BeginRenderTarget(target, load);
     }
 
     void VulkanContext::EndRenderTarget()

@@ -222,7 +222,7 @@ namespace ByteForge
         return FrameResult::Ok;
     }
 
-    void VulkanRenderer::BeginRenderTarget(const RenderTarget& renderTarget)
+    void VulkanRenderer::BeginRenderTarget(const RenderTarget& renderTarget, const RenderTargetLoad load)
     {
         if (m_FrameSkipped) return;
 
@@ -230,14 +230,16 @@ namespace ByteForge
             throw LogicError("Renderer::BeginRenderTarget: render targets cannot be nested, call EndRenderTarget first");
 
         const auto& target = static_cast<const VulkanRenderTarget&>(renderTarget);
+        const bool keep = load == RenderTargetLoad::Keep;
+        const VkAttachmentLoadOp loadOp = keep ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR;
 
         EndRendering();
 
-        target.CmdTransitionForRendering(m_CurrentCommandBuffer);
+        target.CmdTransitionForRendering(m_CurrentCommandBuffer, keep);
 
-        const std::vector<VkRenderingAttachmentInfo> colorAttachments = target.GetColorAttachmentInfos();
+        const std::vector<VkRenderingAttachmentInfo> colorAttachments = target.GetColorAttachmentInfos(loadOp);
         BeginRendering(target.GetExtent(), colorAttachments, target.GetDepthView(),
-                       VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE);
+                       loadOp, VK_ATTACHMENT_STORE_OP_STORE);
 
         m_ActivePass = Pass::Target;
         m_ActiveTarget = &target;

@@ -115,6 +115,18 @@ namespace ByteForge
                         .alphaBlendOp        = VK_BLEND_OP_ADD,
                         .colorWriteMask      = writeMask
                     };
+
+                case BlendMode::Premultiplied:
+                    return {
+                        .blendEnable         = VK_TRUE,
+                        .srcColorBlendFactor = VK_BLEND_FACTOR_ONE,
+                        .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+                        .colorBlendOp        = VK_BLEND_OP_ADD,
+                        .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
+                        .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+                        .alphaBlendOp        = VK_BLEND_OP_ADD,
+                        .colorWriteMask      = writeMask
+                    };
             }
 
             throw LogicError("Unknown BlendMode");

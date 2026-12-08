@@ -80,6 +80,8 @@ namespace ByteForge
         void SetTemporalJitter(bool enabled, glm::uvec2 targetSize);
         [[nodiscard]] glm::vec2 GetJitterUV() const { return m_Jitter * 0.5f; }
 
+        void SetSceneTarget(const Ref<RenderTarget>& target);
+
         [[nodiscard]] bool BeginDepthPrepass(glm::uvec2 size);
         void EndDepthPrepass();
 
@@ -110,7 +112,10 @@ namespace ByteForge
         };
 
         [[nodiscard]] static std::optional<AlphaCutout> FindAlphaCutout(const MaterialAsset* material);
+        [[nodiscard]] static bool IsTransparentSurface(const MaterialAsset& material);
         [[nodiscard]] Ref<Material> GetCutoutCaster(const Ref<Texture2D>& texture);
+        [[nodiscard]] static bool UsesTransmission(const MaterialAsset& material);
+        void CopySceneColor();
 
         void SubmitPrepass(const Ref<Mesh>& mesh, const Submesh& part, const MaterialAsset& material,
                            const std::array<glm::vec4, 3>& modelRows, const std::array<glm::vec4, 3>& previousRows);
@@ -237,5 +242,22 @@ namespace ByteForge
         bool m_InScene = false;
         bool m_LinearizeColors = false;
         bool m_LightOverflowReported = false;
+
+        struct TransparentDraw
+        {
+            Ref<Mesh> Geometry;
+            Submesh Part;
+            Ref<MaterialAsset> Material;
+            DrawData Data;
+            f32 DistanceSquared = 0.0f;
+        };
+
+        std::vector<TransparentDraw> m_TransparentDraws;
+        Ref<RenderTarget> m_SceneTarget;
+        std::array<Ref<RenderTarget>, 3> m_SceneColor;
+        std::array<Ref<Texture2D>, 3> m_SceneColorTextures;
+        Ref<Material> m_SceneCopyMaterial;
+        std::array<Ref<Material>, 2> m_SceneDownsampleMaterials;
+        glm::vec3 m_CameraPosition{ 0.0f };
     };
 }

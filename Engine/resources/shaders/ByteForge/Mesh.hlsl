@@ -12,6 +12,12 @@
 [[vk::binding(35, 1)]] SamplerComparisonState _ShadowMapSampler;
 [[vk::binding(36, 1)]] Texture2D _AmbientOcclusion;
 [[vk::binding(37, 1)]] SamplerState _AmbientOcclusionSampler;
+[[vk::binding(38, 1)]] Texture2D _SceneColor;
+[[vk::binding(39, 1)]] SamplerState _SceneColorSampler;
+[[vk::binding(40, 1)]] Texture2D _SceneColorHalf;
+[[vk::binding(41, 1)]] SamplerState _SceneColorHalfSampler;
+[[vk::binding(42, 1)]] Texture2D _SceneColorQuarter;
+[[vk::binding(43, 1)]] SamplerState _SceneColorQuarterSampler;
 
 struct MeshDrawData
 {
@@ -93,17 +99,25 @@ struct Surface
     float Occlusion;
     float3 Emission;
     float3 Normal;
+    float Alpha;
+    float Transmission;
+    float IOR;
+    float Thickness;
 };
 
 Surface DefaultSurface(MeshVertexOutput input)
 {
     Surface surface;
-    surface.BaseColor = input.Tint.rgb;
-    surface.Metallic  = 0.0;
-    surface.Roughness = 0.5;
-    surface.Occlusion = 1.0;
-    surface.Emission  = float3(0.0, 0.0, 0.0);
-    surface.Normal    = normalize(input.Normal);
+    surface.BaseColor    = input.Tint.rgb;
+    surface.Metallic     = 0.0;
+    surface.Roughness    = 0.5;
+    surface.Occlusion    = 1.0;
+    surface.Emission     = float3(0.0, 0.0, 0.0);
+    surface.Normal       = normalize(input.Normal);
+    surface.Alpha        = input.Tint.a;
+    surface.Transmission = 0.0;
+    surface.IOR          = 1.5;
+    surface.Thickness    = 0.0;
     return surface;
 }
 
@@ -146,12 +160,11 @@ float3 EnvironmentBRDF(float3 f0, float roughness, float NoV)
     return f0 * ab.x + ab.y;
 }
 
-float3 EvaluateLight(float3 N, float3 V, float NoV, float alpha, 
-                     float3 diffuseColor, float3 f0, float3 L, float3 radiance)
+void EvaluateLight(float3 N, float3 V, float NoV, float alpha, float3 diffuseColor, float3 f0,
+                     float3 L, float3 radiance, inout float3 diffuse, inout float3 specular)
 {
     const float NoL = saturate(dot(N, L));
-    if (NoL <= 0.0)
-        return float3(0.0, 0.0, 0.0);
+    if (NoL <= 0.0) return;
 
     const float3 H = normalize(L + V);
     const float NoH = saturate(dot(N, H));
@@ -167,8 +180,9 @@ float3 EvaluateLight(float3 N, float3 V, float NoV, float alpha,
 
     const float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - VoH, 5.0);
 
-    const float3 specular = distribution * visibility * fresnel * PI;
-    return (diffuseColor + specular) * radiance * NoL;
+    const float3 lit = radiance * NoL;
+    diffuse += diffuseColor * lit;
+    specular += distribution * visibility * fresnel * PI * lit;
 }
 
 float SampleShadowCascade(uint cascade, float3 worldPosition, float3 normal)
@@ -268,7 +282,59 @@ float SpecularOcclusion(float NoV, float occlusion, float roughness)
     return saturate(pow(NoV + occlusion, exp2(-16.0 * roughness - 1.0)) - 1.0 + occlusion);
 }
 
-float3 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
+static const uint SurfaceOpaque        = 0;
+static const uint SurfaceAlpha         = 1;
+static const uint SurfacePremultiplied = 2;
+static const uint SurfaceAdditive      = 3;
+static const uint SurfaceMultiply      = 4;
+
+uint SurfaceMode() { return (u_Draw.Flags >> 1) & 7u; }
+
+float4 ComposeColor(float4 color)
+{
+    const float alpha = saturate(color.a);
+    switch (SurfaceMode())
+    {
+        case SurfaceAlpha:
+        case SurfacePremultiplied: return float4(color.rgb * alpha, alpha);
+        case SurfaceAdditive:      return float4(color.rgb, alpha);
+        case SurfaceMultiply:      return float4(lerp(float3(1.0, 1.0, 1.0), color.rgb, alpha), alpha);
+        default:                   return float4(color.rgb, 1.0);
+    }
+}
+
+float4 ComposeSurface(float3 diffuse, float3 specular, float alpha)
+{
+    if (SurfaceMode() == SurfacePremultiplied)
+    {
+        const float a = saturate(alpha);
+        return float4(diffuse * a + specular, a);
+    }
+    return ComposeColor(float4(diffuse + specular, alpha));
+}
+
+float4 StraightColor(float3 color) { return float4(color, 1.0); }
+float4 StraightColor(float4 color) { return color; }
+
+static const uint SceneColorFlag = 1u << 4;
+
+float3 SampleRefraction(float3 worldPosition, float3 N, float3 V, float ior, float thickness, float roughness)
+{
+    const float3 refracted = refract(-V, N, 1.0 / max(ior, 1.0));
+    const float3 exit = worldPosition + refracted * max(thickness, 0.0);
+
+    const float4 clip = mul(u_ViewProjection, float4(exit, 1.0));
+    const float2 uv = saturate(clip.xy / max(clip.w, 1e-5) * 0.5 + 0.5);
+
+    const float3 sharp = _SceneColor.SampleLevel(_SceneColorSampler, uv, 0.0).rgb;
+    const float3 half = _SceneColorHalf.SampleLevel(_SceneColorHalfSampler, uv, 0.0).rgb;
+    const float3 quarter = _SceneColorQuarter.SampleLevel(_SceneColorQuarterSampler, uv, 0.0).rgb;
+
+    const float level = saturate(roughness) * 2.0;
+    return level < 1.0 ? lerp(sharp, half, level) : lerp(half, quarter, level - 1.0);
+}
+
+float4 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
 {
     const float3 N = normalize(surface.Normal);
     const float3 V = normalize(u_CameraPosition.xyz - worldPosition);
@@ -282,26 +348,31 @@ float3 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
 
     const float3 R = reflect(-V, N);
 
-    float3 specular;
+    float3 environmentRadiance;
+    float3 reflectance;
     if (u_EnvironmentSpecular.w > 0.5)
     {
         const float3 lookup = IntoMap(R, u_EnvironmentSpecular.x, u_EnvironmentSpecular.y);
-        const float3 radiance = _EnvironmentSpecular.SampleLevel(_EnvironmentSpecularSampler, lookup,
-                                                                 roughness * u_EnvironmentSpecular.z).rgb;
+        environmentRadiance = _EnvironmentSpecular.SampleLevel(_EnvironmentSpecularSampler, lookup,
+                                                               roughness * u_EnvironmentSpecular.z).rgb;
         const float2 dfg = _BrdfLut.SampleLevel(_BrdfLutSampler, float2(NoV, roughness), 0.0).rg;
-        specular = radiance * (f0 * dfg.x + dfg.y);
+        reflectance = f0 * dfg.x + dfg.y;
     } else
-        specular = EvaluateAmbient(R) * EnvironmentBRDF(f0, roughness, NoV);
+    {
+        environmentRadiance = EvaluateAmbient(R);
+        reflectance = EnvironmentBRDF(f0, roughness, NoV);
+    }
 
     const float screenOcclusion = ScreenAmbientOcclusion(pixel);
     if (u_AmbientOcclusion.z > 0.5)
-        return screenOcclusion.xxx;
+        return float4(screenOcclusion.xxx, 1.0);
 
     const float occlusion = min(surface.Occlusion, screenOcclusion);
     const float specularOcclusion = u_AmbientOcclusion.y > 0.5 ? SpecularOcclusion(NoV, occlusion, roughness)
-                                                                : occlusion;
+                                                               : occlusion;
 
-    float3 color = EvaluateAmbient(N) * diffuseColor * occlusion + specular * specularOcclusion;
+    float3 diffuse = EvaluateAmbient(N) * diffuseColor * occlusion;
+    float3 specular = environmentRadiance * reflectance * specularOcclusion;
 
     const float shadow = EvaluateShadow(worldPosition, N);
 
@@ -309,7 +380,7 @@ float3 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
     {
         const DirectionalLight3D light = u_DirectionalLights[i];
         const float3 radiance = light.Direction.w > 0.5 ? light.Color.rgb * shadow : light.Color.rgb;
-        color += EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, -light.Direction.xyz, radiance);
+        EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, -light.Direction.xyz, radiance, diffuse, specular);
     }
 
     for (uint j = 0; j < u_Light3DCount.y; ++j)
@@ -328,13 +399,25 @@ float3 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
 
         const float cone = smoothstep(light.DirectionOuter.w, light.ColorInner.w, dot(-L, light.DirectionOuter.xyz));
 
-        color += EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, L, light.ColorInner.rgb * attenuation * cone);
+        EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, L, light.ColorInner.rgb * attenuation * cone,
+                      diffuse, specular);
+    }
+
+    if (surface.Transmission > 0.0 && (u_Draw.Flags & SceneColorFlag) != 0)
+    {
+        const float3 behind = SampleRefraction(worldPosition, N, V, surface.IOR, surface.Thickness, roughness);
+        const float3 transmitted = behind * surface.BaseColor * (1.0 - reflectance);
+        diffuse = lerp(diffuse, transmitted, saturate(surface.Transmission) * (1.0 - metallic));
     }
 
     if (u_ShadowMap.w > 0.5)
-        color *= CascadeDebugTint(ShadowCascadeAt(worldPosition));
+    {
+        const float3 tint = CascadeDebugTint(ShadowCascadeAt(worldPosition));
+        diffuse *= tint;
+        specular *= tint;
+    }
 
-    return color + surface.Emission;
+    return ComposeSurface(diffuse, specular + surface.Emission, surface.Alpha);
 }
 
 float2 MotionVector(MeshVertexOutput input)
@@ -353,48 +436,35 @@ MeshVertexOutput ApplyFacing(MeshVertexOutput input, bool frontFace)
 }
 
 #ifdef ENTITY_ID
-
-#define BYTEFORGE_MESH_FRAGMENT(shade)                                          \
-    struct PSOutput                                                             \
-    {                                                                           \
-        float4 Color    : SV_Target0;                                           \
-        float2 Velocity : SV_Target1;                                           \
-        uint   EntityId : SV_Target2;                                           \
-    };                                                                          \
-                                                                                \
-    PSOutput PSMain(MeshVertexOutput input, bool frontFace : SV_IsFrontFace)    \
-    {                                                                           \
-        PSOutput output;                                                        \
-        output.Color = float4(shade(ApplyFacing(input, frontFace)), 1.0);       \
-        output.Velocity = MotionVector(input);                                  \
-        output.EntityId = input.EntityId;                                       \
-        return output;                                                          \
-    }
-
+#define BYTEFORGE_MESH_ENTITY_OUTPUT uint EntityId : SV_Target2;
+#define BYTEFORGE_MESH_ENTITY_WRITE  output.EntityId = input.EntityId;
 #else
-
-#define BYTEFORGE_MESH_FRAGMENT(shade)                                          \
-    struct PSOutput                                                             \
-    {                                                                           \
-        float4 Color    : SV_Target0;                                           \
-        float2 Velocity : SV_Target1;                                           \
-    };                                                                          \
-                                                                                \
-    PSOutput PSMain(MeshVertexOutput input, bool frontFace : SV_IsFrontFace)    \
-    {                                                                           \
-        PSOutput output;                                                        \
-        output.Color = float4(shade(ApplyFacing(input, frontFace)), 1.0);       \
-        output.Velocity = MotionVector(input);                                  \
-        return output;                                                          \
-    }
-
+#define BYTEFORGE_MESH_ENTITY_OUTPUT
+#define BYTEFORGE_MESH_ENTITY_WRITE
 #endif
 
-#define BYTEFORGE_SURFACE(surface)                                                   \
-    float3 BYTEFORGE_ShadeSurface_##surface(MeshVertexOutput input)                  \
-    {                                                                                \
-        return ShadeSurface(surface(input), input.WorldPosition, input.Position.xy); \
-    }                                                                                \
-    BYTEFORGE_MESH_FRAGMENT(BYTEFORGE_ShadeSurface_##surface)
+#define BYTEFORGE_MESH_PIXEL_SHADER(color)                                      \
+    struct PSOutput                                                             \
+    {                                                                           \
+        float4 Color    : SV_Target0;                                           \
+        float2 Velocity : SV_Target1;                                           \
+        BYTEFORGE_MESH_ENTITY_OUTPUT                                            \
+    };                                                                          \
+                                                                                \
+    PSOutput PSMain(MeshVertexOutput input, bool frontFace : SV_IsFrontFace)    \
+    {                                                                           \
+        const MeshVertexOutput facing = ApplyFacing(input, frontFace);          \
+        PSOutput output;                                                        \
+        output.Color = color;                                                   \
+        output.Velocity = MotionVector(input);                                  \
+        BYTEFORGE_MESH_ENTITY_WRITE                                             \
+        return output;                                                          \
+    }
+
+#define BYTEFORGE_MESH_FRAGMENT(shade) \
+    BYTEFORGE_MESH_PIXEL_SHADER(ComposeColor(StraightColor(shade(facing))))
+
+#define BYTEFORGE_SURFACE(surface) \
+    BYTEFORGE_MESH_PIXEL_SHADER(ShadeSurface(surface(facing), facing.WorldPosition, input.Position.xy))
 
 #endif

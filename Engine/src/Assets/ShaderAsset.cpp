@@ -112,11 +112,12 @@ namespace ByteForge
 
         std::optional<BlendMode> ParseBlend(const std::string_view name)
         {
-            static constexpr std::array<std::pair<std::string_view, BlendMode>, 4> modes{{
-                { "Opaque",   BlendMode::None     },
-                { "Alpha",    BlendMode::Alpha    },
-                { "Additive", BlendMode::Additive },
-                { "Multiply", BlendMode::Multiply }
+            static constexpr std::array<std::pair<std::string_view, BlendMode>, 5> modes{{
+                { "Opaque",        BlendMode::None          },
+                { "Alpha",         BlendMode::Alpha         },
+                { "Additive",      BlendMode::Additive      },
+                { "Multiply",      BlendMode::Multiply      },
+                { "Premultiplied", BlendMode::Premultiplied }
             }};
 
             for (const auto& [modeName, mode] : modes)

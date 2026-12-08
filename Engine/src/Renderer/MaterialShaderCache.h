@@ -8,8 +8,10 @@
 #include "Engine/Renderer/Texture2D.h"
 
 #include <array>
+#include <compare>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -45,6 +47,15 @@ namespace ByteForge
         void Report(const MaterialAsset& asset, std::string_view problem);
 
     private:
+        struct PipelineKey
+        {
+            const Shader* Program = nullptr;
+            BlendMode Blend = BlendMode::None;
+            bool DoubleSided = false;
+
+            auto operator<=>(const PipelineKey&) const = default;
+        };
+
         struct PipelineEntry
         {
             std::weak_ptr<Shader> Program;
@@ -62,7 +73,7 @@ namespace ByteForge
         Ref<Texture2D> m_WhiteTexture;
         Ref<Texture2D> m_FlatNormalTexture;
 
-        std::array<std::unordered_map<const Shader*, PipelineEntry>, 2> m_Pipelines;
+        std::map<PipelineKey, PipelineEntry> m_Pipelines;
         std::unordered_map<UUID, u64> m_Reported;
     };
 }

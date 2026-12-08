@@ -55,9 +55,10 @@ namespace ByteForge
 
         [[nodiscard]] VkImageView GetColorDisplayView() const;
 
-        [[nodiscard]] std::vector<VkRenderingAttachmentInfo> GetColorAttachmentInfos() const;
+        [[nodiscard]] std::vector<VkRenderingAttachmentInfo> GetColorAttachmentInfos(
+            VkAttachmentLoadOp loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR) const;
 
-        void CmdTransitionForRendering(VkCommandBuffer commandBuffer) const;
+        void CmdTransitionForRendering(VkCommandBuffer commandBuffer, bool keepContents = false) const;
         void CmdTransitionAfterRendering(VkCommandBuffer commandBuffer) const;
 
     private:

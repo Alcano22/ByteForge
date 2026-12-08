@@ -441,3 +441,46 @@ TEST_CASE("Environment map settings survive the round trip and are clamped", "[a
     const AssetSettings huge = DeserializeAssetSettings(AssetType::EnvironmentMap, nlohmann::json{ { "maxWidth", 100000 } });
     CHECK(std::get<EnvironmentMapSettings>(huge).MaxWidth == MaxEnvironmentMapWidth);
 }
+
+TEST_CASE("glTF blending becomes a transparent surface", "[assets][model][material]")
+{
+    const std::string file(MaterialGltf);
+    const Result<ModelInfo> info = ReadModelInfo(Bytes(file));
+    RequireSuccess(info);
+
+    const ModelMaterialData& blended = info->Materials[1];
+    CHECK(blended.Name == "Material 1");
+    CHECK(blended.Data.Surface == SurfaceType::Transparent);
+    CHECK(blended.Data.Transparency == TransparencyMode::Alpha);
+    CHECK(Parameter<f32>(blended, "u_AlphaCutoff") == 0.0f);
+    CHECK(Parameter<f32>(blended, "u_Metallic") == 1.0f);
+    CHECK(blended.Warnings.empty());
+}
+
+TEST_CASE("glTF transmission becomes refracting glass", "[assets][model][material]")
+{
+    const std::string file = R"({
+        "asset": { "version": "2.0" },
+        "extensionsUsed": [ "KHR_materials_transmission", "KHR_materials_ior", "KHR_materials_volume" ],
+        "materials": [ {
+            "name": "Glass",
+            "extensions": {
+                "KHR_materials_transmission": { "transmissionFactor": 1.0 },
+                "KHR_materials_ior": { "ior": 1.33 },
+                "KHR_materials_volume": { "thicknessFactor": 0.2 }
+            }
+        } ]
+    })";
+
+    const Result<ModelInfo> info = ReadModelInfo(Bytes(file));
+    RequireSuccess(info);
+    REQUIRE(info->Materials.size() == 1);
+
+    const ModelMaterialData& glass = info->Materials[0];
+    CHECK(glass.Data.Surface == SurfaceType::Transparent);
+    CHECK(glass.Data.Transparency == TransparencyMode::Premultiplied);
+    CHECK(Parameter<f32>(glass, "u_Transmission") == 1.0f);
+    CHECK_THAT(Parameter<f32>(glass, "u_IOR"), Catch::Matchers::WithinAbs(1.33, 1e-5));
+    CHECK_THAT(Parameter<f32>(glass, "u_Thickness"), Catch::Matchers::WithinAbs(0.2, 1e-5));
+    CHECK(glass.Warnings.empty());
+}

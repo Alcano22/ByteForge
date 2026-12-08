@@ -67,7 +67,7 @@ namespace ByteForge
         void BeginScene(const SceneUniforms& uniforms) override;
         void Submit(Material& material, const Mesh& mesh, std::span<const std::byte> pushConstants,
                     const DrawRange& range) override;
-        void BeginRenderTarget(const RenderTarget& target) override;
+        void BeginRenderTarget(const RenderTarget& target, RenderTargetLoad load) override;
         void EndRenderTarget() override;
         void SetViewport(const std::optional<ViewportRect>& rect) override;
         void OnFramebufferResized() override { m_FramebufferResized = true; }

@@ -126,6 +126,11 @@ namespace ByteForge
         {
             return {{ glm::row(matrix, 0), glm::row(matrix, 1), glm::row(matrix, 2) }};
         }
+
+        constexpr f32 TransparentShadowCutoff = 0.5f;
+
+        constexpr u32 SceneColorFlag = 1u << 4;
+        constexpr ImageFormat SceneCopyFormat = ImageFormat::RGBA16F;
     }
 
     MeshRenderer::MeshRenderer(const MeshRendererSpec& spec)
@@ -261,6 +266,22 @@ namespace ByteForge
             m_AoTemporalMaterials[i] = Material::Create(temporal);
             m_AoUpsampleMaterials[i] = Material::Create(upsample);
         }
+
+        const auto createCopy = [](const char* file, std::vector<std::string> defines)
+        {
+            return Material::Create(Pipeline::Create({
+                .Shader           = Shader::Load(GetBuiltInShaderPath(file), std::move(defines)),
+                .VertexLayout     = MeshVertex::GetLayout(),
+                .Cull             = CullMode::None,
+                .ColorAttachments = { { .Format = SceneCopyFormat } },
+                .DepthFormat      = ImageFormat::None,
+                .DepthTest        = false,
+                .DepthWrite       = false
+            }));
+        };
+        m_SceneCopyMaterial = createCopy("Copy.hlsl", {});
+        for (Ref<Material>& material : m_SceneDownsampleMaterials)
+            material = createCopy("BloomDownsample.hlsl", {});
     }
 
     MeshRenderer::~MeshRenderer() = default;
@@ -269,10 +290,11 @@ namespace ByteForge
                                                const BlendMode blend, const bool doubleSided) const
     {
         const bool hasDepth = m_Spec.DepthFormat != ImageFormat::None;
+        const bool blended = blend != BlendMode::None;
 
         std::vector<ColorAttachment> attachments{
-            { .Format = m_Spec.ColorFormat, .Blend = blend },
-            { .Format = m_Spec.VelocityFormat }
+                { .Format = m_Spec.ColorFormat, .Blend = blend },
+                { .Format = m_Spec.VelocityFormat, .WriteEnabled = !blended }
         };
         if (m_Spec.EntityIdFormat != ImageFormat::None)
             attachments.push_back({ .Format = m_Spec.EntityIdFormat });
@@ -285,7 +307,7 @@ namespace ByteForge
             .ColorAttachments = std::move(attachments),
             .DepthFormat      = m_Spec.DepthFormat,
             .DepthTest        = hasDepth,
-            .DepthWrite       = hasDepth
+            .DepthWrite       = hasDepth && !blended
         });
     }
 
@@ -381,6 +403,7 @@ namespace ByteForge
                                               m_SpecularReady ? 1.0f : 0.0f);
 
         m_InverseViewProjection = glm::inverse(camera.GetViewProjection());
+        m_CameraPosition = camera.GetPosition();
 
         SceneShadows shadows = m_Shadows;
         shadows.Map.w = m_ShadowCascadeDebug ? 1.0f : 0.0f;
@@ -405,6 +428,27 @@ namespace ByteForge
     {
         if (!m_InScene)
             throw LogicError("MeshRenderer::EndScene: BeginScene has not been called");
+
+        if (!m_TransparentDraws.empty())
+        {
+            std::ranges::stable_sort(m_TransparentDraws, std::ranges::greater{}, &TransparentDraw::DistanceSquared);
+
+            const bool refraction = m_SceneTarget && std::ranges::any_of(m_TransparentDraws,
+                [](const TransparentDraw& draw) { return UsesTransmission(*draw.Material); });
+            if (refraction)
+                CopySceneColor();
+
+            for (const TransparentDraw& draw : m_TransparentDraws)
+            {
+                DrawData data = draw.Data;
+                if (refraction)
+                    data.Flags |= SceneColorFlag;
+
+                Renderer::Submit(GetMaterial(draw.Material), draw.Geometry, data,
+                                 DrawRange{ .Count = draw.Part.Count, .First = draw.Part.First });
+            }
+            m_TransparentDraws.clear();
+        }
 
         m_InScene = false;
     }
@@ -503,9 +547,23 @@ namespace ByteForge
         const auto count = static_cast<u32>(cascades.Cascades.size());
         EnsureShadowMap(settings.Resolution, count);
 
-        std::vector<std::optional<AlphaCutout>> cutouts(casters.size());
+        struct CasterInfo
+        {
+            bool Casts = true;
+            std::optional<AlphaCutout> Cutout;
+        };
+
+        std::vector<CasterInfo> infos(casters.size());
         for (usize i = 0; i < casters.size(); ++i)
-            cutouts[i] = FindAlphaCutout(casters[i].Material.get());
+        {
+            const MaterialAsset* material = casters[i].Material.get();
+            if (material != nullptr && IsTransparentSurface(*material) && !material->GetData().TransparentShadows)
+            {
+                infos[i].Casts = false;
+                continue;
+            }
+            infos[i].Cutout = FindAlphaCutout(material);
+        }
 
         for (u32 i = 0; i < count; ++i)
         {
@@ -516,14 +574,14 @@ namespace ByteForge
             for (usize c = 0; c < casters.size(); ++c)
             {
                 const ShadowCaster& caster = casters[c];
-                if (!caster.Geometry || caster.Submesh >= caster.Geometry->GetSubmeshes().size() ||
+                if (!infos[c].Casts || !caster.Geometry || caster.Submesh >= caster.Geometry->GetSubmeshes().size() ||
                     !frustum.Intersects(caster.Bounds)) continue;
 
                 const Submesh& part = caster.Geometry->GetSubmeshes()[caster.Submesh];
                 const DrawRange range{ .Count = part.Count, .First = part.First };
                 const glm::mat4 transform = cascade.ViewProjection * caster.Transform;
 
-                if (const std::optional<AlphaCutout>& cutout = cutouts[c])
+                if (const std::optional<AlphaCutout>& cutout = infos[c].Cutout)
                 {
                     if (cutout->Texture)
                     {
@@ -564,6 +622,40 @@ namespace ByteForge
 
         const glm::vec2 pixels = GetTemporalJitter(Renderer::GetFrameNumber());
         m_Jitter = pixels * 2.0f / glm::vec2(targetSize);
+    }
+
+    void MeshRenderer::SetSceneTarget(const Ref<RenderTarget>& target)
+    {
+        if (m_InScene || m_Pass != MeshPass::Main)
+            throw LogicError("MeshRenderer::SetSceneTarget: call it outside any scene and prepass");
+
+        if (target == m_SceneTarget) return;
+        m_SceneTarget = target;
+
+        if (!target)
+        {
+            m_SceneColor = {};
+            m_SceneColorTextures = {};
+            return;
+        }
+
+        const glm::uvec2 size{ target->GetWidth(), target->GetHeight() };
+        for (u32 i = 0; i < m_SceneColor.size(); ++i)
+        {
+            const glm::uvec2 levelSize = glm::max(size >> i, glm::uvec2(1));
+            m_SceneColor[i] = RenderTarget::Create({
+                .Width        = levelSize.x,
+                .Height       = levelSize.y,
+                .ColorFormats = { SceneCopyFormat },
+                .DepthFormat  = ImageFormat::None,
+                .ClearColor   = glm::vec4(0.0f)
+            });
+            m_SceneColorTextures[i] = m_SceneColor[i]->GetColorTexture(0, TextureFilter::Linear);
+        }
+
+        m_SceneCopyMaterial->SetTexture("u_Source", target->GetColorTexture(0));
+        m_SceneDownsampleMaterials[0]->SetTexture("u_Source", m_SceneColorTextures[0]);
+        m_SceneDownsampleMaterials[1]->SetTexture("u_Source", m_SceneColorTextures[1]);
     }
 
     bool MeshRenderer::BeginDepthPrepass(const glm::uvec2 size)
@@ -744,9 +836,21 @@ namespace ByteForge
             }
         }
 
+        if (data.Surface == SurfaceType::Transparent)
+            cutout.Cutoff = TransparentShadowCutoff;
+
         if (!(cutout.Cutoff > 0.0f))
             return std::nullopt;
         return cutout;
+    }
+
+    bool MeshRenderer::IsTransparentSurface(const MaterialAsset& material)
+    {
+        if (material.GetData().Surface != SurfaceType::Transparent)
+            return false;
+
+        const Ref<ShaderAsset>& shader = material.GetShader();
+        return shader && shader->GetProgram() && shader->GetDomain() == ShaderDomain::Mesh;
     }
 
     Ref<Material> MeshRenderer::GetCutoutCaster(const Ref<Texture2D>& texture)
@@ -759,6 +863,37 @@ namespace ByteForge
         material->SetTexture("u_BaseColorMap", texture);
         m_CutoutCasters.insert_or_assign(texture.get(), CutoutCasterEntry{ .Texture = texture, .Instance = material });
         return material;
+    }
+
+    bool MeshRenderer::UsesTransmission(const MaterialAsset& material)
+    {
+        const Ref<ShaderAsset>& shader = material.GetShader();
+        if (!shader) return false;
+
+        for (const ShaderProperty& property : shader->GetProperties())
+        {
+            if (property.Name == "u_Transmission" && property.Type == ShaderPropertyType::Float)
+                return std::get<f32>(ResolveMaterialValue(material.GetData(), property)) > 0.0f;
+        }
+        return false;
+    }
+
+    void MeshRenderer::CopySceneColor()
+    {
+        Renderer::EndRenderTarget();
+
+        Renderer::BeginRenderTarget(m_SceneColor[0]);
+        Renderer::Submit(m_SceneCopyMaterial, m_FullscreenTriangle);
+        Renderer::EndRenderTarget();
+
+        for (usize i = 1; i < m_SceneColor.size(); ++i)
+        {
+            Renderer::BeginRenderTarget(m_SceneColor[i]);
+            Renderer::Submit(m_SceneDownsampleMaterials[i - 1], m_FullscreenTriangle);
+            Renderer::EndRenderTarget();
+        }
+
+        Renderer::BeginRenderTarget(m_SceneTarget, RenderTargetLoad::Keep);
     }
 
     void MeshRenderer::SubmitPrepass(const Ref<Mesh>& mesh, const Submesh& part, const MaterialAsset& material,
@@ -836,24 +971,43 @@ namespace ByteForge
         }
 
         const Ref<MaterialAsset>& resolved = material ? material : AssetManager::GetDefaultMaterial(ShaderDomain::Mesh);
+        const bool transparent = IsTransparentSurface(*resolved);
 
         const std::array<glm::vec4, 3> modelRows = ToRows(transform);
         const std::array<glm::vec4, 3> previousRows = ToRows(previousTransform.value_or(transform));
 
         if (m_Pass == MeshPass::DepthPrepass)
         {
-            SubmitPrepass(mesh, submeshes[submesh], *resolved, modelRows, previousRows);
+            if (!transparent)
+                SubmitPrepass(mesh, submeshes[submesh], *resolved, modelRows, previousRows);
             return;
         }
+
+        const u32 surfaceMode = transparent ? 1u + static_cast<u32>(resolved->GetData().Transparency) : 0u;
 
         const DrawData data{
             .ModelRows         = modelRows,
             .PreviousModelRows = previousRows,
             .Tint              = m_LinearizeColors ? SrgbToLinear(tint) : tint,
             .EntityId          = entityId,
-            .Flags             = receiveShadows ? 1u : 0u,
+            .Flags             = (receiveShadows ? 1u : 0u) | (surfaceMode << 1),
             ._Pad              = {}
         };
+
+        if (transparent)
+        {
+            const glm::vec3 localCenter = (mesh->GetBoundsMin() + mesh->GetBoundsMax()) * 0.5f;
+            const glm::vec3 offset = glm::vec3(transform * glm::vec4(localCenter, 1.0f)) - m_CameraPosition;
+
+            m_TransparentDraws.push_back(TransparentDraw{
+                .Geometry        = mesh,
+                .Part            = submeshes[submesh],
+                .Material        = resolved,
+                .Data            = data,
+                .DistanceSquared = glm::dot(offset, offset)
+            });
+            return;
+        }
 
         const DrawRange range{ .Count = submeshes[submesh].Count, .First = submeshes[submesh].First };
         Renderer::Submit(GetMaterial(resolved), mesh, data, range);
@@ -892,6 +1046,13 @@ namespace ByteForge
             material->SetTexture("_ShadowMap", m_ShadowMap);
         if (std::ranges::contains(textures, "_AmbientOcclusion"))
             material->SetTexture("_AmbientOcclusion", m_AoActive ? m_AoResult : m_WhiteTexture);
+
+        constexpr std::array<const char*, 3> sceneColorNames{ "_SceneColor", "_SceneColorHalf", "_SceneColorQuarter" };
+        for (usize i = 0; i < sceneColorNames.size(); ++i)
+        {
+            if (std::ranges::contains(textures, sceneColorNames[i]))
+                material->SetTexture(sceneColorNames[i], m_SceneColorTextures[i] ? m_SceneColorTextures[i] : m_BlackTexture);
+        }
 
         return material;
     }

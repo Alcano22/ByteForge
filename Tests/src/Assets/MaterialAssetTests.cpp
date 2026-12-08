@@ -201,3 +201,33 @@ TEST_CASE("A double-sided value that is not a bool is rejected", "[assets][mater
     json["doubleSided"] = "yes";
     CHECK_FALSE(ParseMaterial(json).has_value());
 }
+
+TEST_CASE("Transparency settings survive the round trip and are optional", "[assets][material]")
+{
+    MaterialData data{ .Shader = MeshStandardShaderId };
+    const nlohmann::json opaque = SerializeMaterial(data);
+    CHECK_FALSE(opaque.contains("surface"));
+    CHECK_FALSE(opaque.contains("transparency"));
+    CHECK_FALSE(opaque.contains("transparentShadows"));
+
+    data.Surface = SurfaceType::Transparent;
+    data.Transparency = TransparencyMode::Premultiplied;
+    data.TransparentShadows = true;
+
+    const Result<MaterialData> read = ParseMaterial(SerializeMaterial(data));
+    REQUIRE(read.has_value());
+    CHECK(read->Surface == SurfaceType::Transparent);
+    CHECK(read->Transparency == TransparencyMode::Premultiplied);
+    CHECK(read->TransparentShadows);
+}
+
+TEST_CASE("Unknown transparency values are rejected", "[assets][material]")
+{
+    nlohmann::json json = SerializeMaterial(MaterialData{ .Shader = MeshStandardShaderId });
+    json["surface"] = "Glass";
+    CHECK_FALSE(ParseMaterial(json).has_value());
+
+    json.erase("surface");
+    json["transparency"] = 3;
+    CHECK_FALSE(ParseMaterial(json).has_value());
+}

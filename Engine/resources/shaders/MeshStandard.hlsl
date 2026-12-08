@@ -46,6 +46,12 @@
     float2 u_UVOffset;
     // @toggle @name Scale With Object @tooltip Tiling counts per meter instead of per mesh, so scaled objects show the maps at the same size
     int u_ScaleWithObject;
+    // @range(0, 1) @default(0) @tooltip Share of light that passes through, like glass; needs Surface Transparent, best with Blend Premultiplied
+    float u_Transmission;
+    // @range(1, 2.5) @default(1.5) @name IOR @tooltip How strongly light bends inside: 1.33 water, 1.5 glass, 2.4 diamond
+    float u_IOR;
+    // @range(0, 1) @default(0) @tooltip Distance in meters the light travels inside; 0 for thin glass that only blurs, more bends what is behind
+    float u_Thickness;
 };
 
 MeshVertexOutput VSMain(MeshVertexInput input) { return MeshVertex(input); }
@@ -62,13 +68,17 @@ Surface StandardSurface(MeshVertexOutput input)
     const float3 emission = u_EmissionMap.Sample(u_EmissionMapSampler, uv).rgb;
     const float4 normalTexel = u_NormalMap.Sample(u_NormalMapSampler, uv);
 
-    Surface surface = DefaultSurface(input);
-    surface.BaseColor *= baseColor.rgb;
-    surface.Metallic   = u_Metallic * metallicRoughness.b;
-    surface.Roughness  = u_Roughness * metallicRoughness.g;
-    surface.Occlusion  = lerp(1.0, occlusion, u_OcclusionStrength);
-    surface.Emission   = emission * u_EmissionColor * u_EmissionStrength;
-    surface.Normal     = TangentToWorld(input, UnpackNormal(normalTexel, u_NormalScale, u_FlipGreen != 0));
+    Surface surface       = DefaultSurface(input);
+    surface.BaseColor    *= baseColor.rgb;
+    surface.Metallic      = u_Metallic * metallicRoughness.b;
+    surface.Roughness     = u_Roughness * metallicRoughness.g;
+    surface.Occlusion     = lerp(1.0, occlusion, u_OcclusionStrength);
+    surface.Emission      = emission * u_EmissionColor * u_EmissionStrength;
+    surface.Normal        = TangentToWorld(input, UnpackNormal(normalTexel, u_NormalScale, u_FlipGreen != 0));
+    surface.Alpha        *= baseColor.a;
+    surface.Transmission  = u_Transmission;
+    surface.IOR           = u_IOR;
+    surface.Thickness     = u_Thickness;
     return surface;
 }
 

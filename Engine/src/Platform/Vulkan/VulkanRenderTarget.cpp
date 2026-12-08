@@ -228,7 +228,8 @@ namespace ByteForge
         return image.GetAlternateView() != nullptr ? image.GetAlternateView() : image.GetView();
     }
 
-    std::vector<VkRenderingAttachmentInfo> VulkanRenderTarget::GetColorAttachmentInfos() const
+    std::vector<VkRenderingAttachmentInfo> VulkanRenderTarget::GetColorAttachmentInfos(
+        const VkAttachmentLoadOp loadOp) const
     {
         const glm::vec4& color = m_Spec.ClearColor;
 
@@ -245,7 +246,7 @@ namespace ByteForge
                 .sType       = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
                 .imageView   = attachment.View,
                 .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                .loadOp      = VK_ATTACHMENT_LOAD_OP_CLEAR,
+                .loadOp      = loadOp,
                 .storeOp     = VK_ATTACHMENT_STORE_OP_STORE,
                 .clearValue  = { .color = clearValue }
             });
@@ -254,15 +255,18 @@ namespace ByteForge
         return infos;
     }
 
-    void VulkanRenderTarget::CmdTransitionForRendering(const VkCommandBuffer commandBuffer) const
+    void VulkanRenderTarget::CmdTransitionForRendering(const VkCommandBuffer commandBuffer,
+                                                       const bool keepContents) const
     {
+        const VkImageLayout from = keepContents ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
+
         for (const ColorAttachment& attachment : m_Colors)
         {
             const VkPipelineStageFlags2 previousReads = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT
                 | (attachment.IsInteger ? VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT : VK_PIPELINE_STAGE_2_NONE);
 
             CmdImageBarrier(commandBuffer, attachment.Handle,
-                            VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                            from, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                             previousReads | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                             VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                             VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
@@ -273,7 +277,7 @@ namespace ByteForge
         if (m_Depth)
         {
             CmdImageBarrier(commandBuffer, m_Depth->Handle,
-                            VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                            from, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
                             DepthStages | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                             VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                             DepthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT

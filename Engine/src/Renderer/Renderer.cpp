@@ -107,12 +107,12 @@ namespace ByteForge
         RenderBackend::Get().Submit(*material, *mesh, pushConstants, range);
     }
 
-    void Renderer::BeginRenderTarget(const Ref<RenderTarget>& target)
+    void Renderer::BeginRenderTarget(const Ref<RenderTarget>& target, const RenderTargetLoad load)
     {
         if (!target)
             throw LogicError("Renderer::BeginRenderTarget: the render target must not be null");
 
-        RenderBackend::Get().BeginRenderTarget(*target);
+        RenderBackend::Get().BeginRenderTarget(*target, load);
     }
 
     void Renderer::EndRenderTarget() { RenderBackend::Get().EndRenderTarget(); }

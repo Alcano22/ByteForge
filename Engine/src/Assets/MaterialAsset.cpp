@@ -278,6 +278,31 @@ namespace ByteForge
             material.DoubleSided = doubleSided->get<bool>();
         }
 
+        if (const auto surface = data.find("surface"); surface != data.end())
+        {
+            const std::optional<SurfaceType> parsed = surface->is_string()
+                ? magic_enum::enum_cast<SurfaceType>(surface->get<std::string>()) : std::nullopt;
+            if (!parsed)
+                return Unexpected("'surface' must be Opaque or Transparent");
+            material.Surface = *parsed;
+        }
+
+        if (const auto transparency = data.find("transparency"); transparency != data.end())
+        {
+            const std::optional<TransparencyMode> parsed = transparency->is_string()
+                ? magic_enum::enum_cast<TransparencyMode>(transparency->get<std::string>()) : std::nullopt;
+            if (!parsed)
+                return Unexpected("'transparency' must be Alpha, Premultiplied, Additive or Multiply");
+            material.Transparency = *parsed;
+        }
+
+        if (const auto shadows = data.find("transparentShadows"); shadows != data.end())
+        {
+            if (!shadows->is_boolean())
+                return Unexpected("'transparentShadows' must be true or false");
+            material.TransparentShadows = shadows->get<bool>();
+        }
+
         return material;
     }
 
@@ -295,6 +320,12 @@ namespace ByteForge
 
         if (data.DoubleSided)
             json["doubleSided"] = true;
+        if (data.Surface != SurfaceType::Opaque)
+            json["surface"] = std::string(magic_enum::enum_name(data.Surface));
+        if (data.Transparency != TransparencyMode::Alpha)
+            json["transparency"] = std::string(magic_enum::enum_name(data.Transparency));
+        if (data.TransparentShadows)
+            json["transparentShadows"] = true;
 
         return json;
     }
