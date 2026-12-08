@@ -214,7 +214,11 @@ namespace ByteForge
         u32 m_PrepassDraws = 0;
         Ref<Material> m_AoMaterial;
         Ref<Material> m_AoFilterMaterial;
-        Ref<Material> m_AoUpsampleMaterial;
+        std::array<Ref<Material>, 2> m_AoTemporalMaterials;
+        std::array<Ref<Material>, 2> m_AoUpsampleMaterials;
+        std::array<Ref<RenderTarget>, 2> m_AoHistory;
+        u32 m_AoHistoryIndex = 0;
+        bool m_AoHistoryValid = false;
         Ref<RenderTarget> m_AoRaw;
         Ref<RenderTarget> m_AoFiltered;
         Ref<RenderTarget> m_AoFull;

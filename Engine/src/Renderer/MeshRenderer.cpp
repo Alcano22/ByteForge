@@ -114,6 +114,14 @@ namespace ByteForge
         };
         static_assert(sizeof(AmbientOcclusionDraw) == 128, "AmbientOcclusionDraw must fit the guaranteed push constant size");
 
+        struct AmbientOcclusionTemporalDraw
+        {
+            glm::vec4 Params;
+        };
+
+        constexpr f32 AoTemporalBlend = 0.1f;
+        constexpr u64 AoNoiseFrames   = 64;
+
         std::array<glm::vec4, 3> ToRows(const glm::mat4& matrix)
         {
             return {{ glm::row(matrix, 0), glm::row(matrix, 1), glm::row(matrix, 2) }};
@@ -233,7 +241,7 @@ namespace ByteForge
 
         const auto createAmbientOcclusion = [](const char* file)
         {
-            return Material::Create(Pipeline::Create({
+            return Pipeline::Create({
                 .Shader           = Shader::Load(GetBuiltInShaderPath(file), {}),
                 .VertexLayout     = MeshVertex::GetLayout(),
                 .Cull             = CullMode::None,
@@ -241,11 +249,18 @@ namespace ByteForge
                 .DepthFormat      = ImageFormat::None,
                 .DepthTest        = false,
                 .DepthWrite       = false
-            }));
+            });
         };
-        m_AoMaterial         = createAmbientOcclusion("AmbientOcclusion.hlsl");
-        m_AoFilterMaterial   = createAmbientOcclusion("AmbientOcclusionFilter.hlsl");
-        m_AoUpsampleMaterial = createAmbientOcclusion("AmbientOcclusionUpsample.hlsl");
+        m_AoMaterial = Material::Create(createAmbientOcclusion("AmbientOcclusion.hlsl"));
+        m_AoFilterMaterial = Material::Create(createAmbientOcclusion("AmbientOcclusionFilter.hlsl"));
+
+        const Ref<Pipeline> temporal = createAmbientOcclusion("AmbientOcclusionTemporal.hlsl");
+        const Ref<Pipeline> upsample = createAmbientOcclusion("AmbientOcclusionUpsample.hlsl");
+        for (usize i = 0; i < 2; ++i)
+        {
+            m_AoTemporalMaterials[i] = Material::Create(temporal);
+            m_AoUpsampleMaterials[i] = Material::Create(upsample);
+        }
     }
 
     MeshRenderer::~MeshRenderer() = default;
@@ -617,29 +632,35 @@ namespace ByteForge
 
         m_AoRaw = create(size);
         m_AoFiltered = create(size);
+        for (Ref<RenderTarget>& history : m_AoHistory)
+            history = create(size);
+        m_AoFull = create(full);
+        m_AoHistoryValid = false;
 
         const Ref<Texture2D> depth = m_Prepass->GetDepthTexture();
         m_AoMaterial->SetTexture("u_Depth", depth);
         m_AoMaterial->SetTexture("u_Normals", m_Prepass->GetColorTexture(0));
         m_AoFilterMaterial->SetTexture("u_Source", m_AoRaw->GetColorTexture(0));
 
-        if (half)
+        const Ref<Texture2D> filtered = m_AoFiltered->GetColorTexture(0);
+        const Ref<Texture2D> velocity = m_Prepass->GetColorTexture(1);
+        for (usize i = 0; i < 2; ++i)
         {
-            m_AoFull = create(full);
-            m_AoUpsampleMaterial->SetTexture("u_Source", m_AoFiltered->GetColorTexture(0));
-            m_AoUpsampleMaterial->SetTexture("u_Depth", depth);
-            m_AoResult = m_AoFull->GetColorTexture(0, TextureFilter::Linear);
-        } else
-        {
-            m_AoFull.reset();
-            m_AoResult = m_AoFiltered->GetColorTexture(0, TextureFilter::Linear);
+            m_AoTemporalMaterials[i]->SetTexture("u_Current", filtered);
+            m_AoTemporalMaterials[i]->SetTexture("u_History", m_AoHistory[i]->GetColorTexture(0, TextureFilter::Linear));
+            m_AoTemporalMaterials[i]->SetTexture("u_Velocity", velocity);
+
+            m_AoUpsampleMaterials[i]->SetTexture("u_Source", m_AoHistory[i]->GetColorTexture(0));
+            m_AoUpsampleMaterials[i]->SetTexture("u_Depth", depth);
         }
+
+        m_AoResult = m_AoFull->GetColorTexture(0, TextureFilter::Linear);
     }
 
     void MeshRenderer::RenderAmbientOcclusion(const PrepassCamera& camera)
     {
         const AmbientOcclusionSettings& settings = m_AmbientOcclusion;
-        const AmbientOcclusionSettings defaults;
+        constexpr AmbientOcclusionSettings defaults;
 
         const f32 radius = std::isfinite(settings.Radius)
                          ? std::clamp(settings.Radius, MinAmbientOcclusionRadius, MaxAmbientOcclusionRadius)
@@ -648,10 +669,13 @@ namespace ByteForge
                             ? std::clamp(settings.Intensity, 0.0f, MaxAmbientOcclusionIntensity)
                             : defaults.Intensity;
 
+        const u64 frame = Renderer::GetFrameNumber();
+        const f32 noiseFrame = static_cast<f32>(frame % AoNoiseFrames);
+
         const AmbientOcclusionDraw draw{
             .InverseProjection = glm::inverse(camera.Projection),
             .ViewRows          = ToRows(camera.View),
-            .Params            = glm::vec4(radius, intensity, 0.0f, camera.Perspective ? 1.0f : 0.0f)
+            .Params            = glm::vec4(radius, intensity, noiseFrame, camera.Perspective ? 1.0f : 0.0f)
         };
 
         Renderer::BeginRenderTarget(m_AoRaw);
@@ -662,14 +686,24 @@ namespace ByteForge
         Renderer::Submit(m_AoFilterMaterial, m_FullscreenTriangle);
         Renderer::EndRenderTarget();
 
-        if (m_AoFull)
-        {
-            Renderer::BeginRenderTarget(m_AoFull);
-            Renderer::Submit(m_AoUpsampleMaterial, m_FullscreenTriangle, draw);
-            Renderer::EndRenderTarget();
-        }
+        const u32 read = m_AoHistoryIndex;
+        const u32 write = 1 - read;
+        const bool historyValid = m_AoHistoryValid && m_AoFrame + 1 == frame;
 
-        m_AoFrame = Renderer::GetFrameNumber();
+        Renderer::BeginRenderTarget(m_AoHistory[write]);
+        Renderer::Submit(m_AoTemporalMaterials[read], m_FullscreenTriangle, AmbientOcclusionTemporalDraw{
+            .Params = glm::vec4(historyValid ? 1.0f : 0.0f, AoTemporalBlend, 0.0f, 0.0f)
+        });
+        Renderer::EndRenderTarget();
+
+        m_AoHistoryIndex = write;
+        m_AoHistoryValid = true;
+
+        Renderer::BeginRenderTarget(m_AoFull);
+        Renderer::Submit(m_AoUpsampleMaterials[write], m_FullscreenTriangle, draw);
+        Renderer::EndRenderTarget();
+
+        m_AoFrame = frame;
     }
 
     std::optional<MeshRenderer::AlphaCutout> MeshRenderer::FindAlphaCutout(const MaterialAsset* material)
