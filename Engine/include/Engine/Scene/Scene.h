@@ -28,6 +28,7 @@ namespace ByteForge
 {
     class Entity;
     class Physics2DWorld;
+    class Physics3DWorld;
     struct RaycastHit2D;
     struct TransformComponent;
     class ScriptRuntime;
@@ -118,6 +119,7 @@ namespace ByteForge
 
     private:
         void ResetPhysicsWorld();
+        Physics3DWorld* UsePhysics3D();
 
         void FlushPendingDestroy();
         void ApplyPendingSceneLoad();
@@ -146,6 +148,7 @@ namespace ByteForge
     private:
         friend class Entity;
         friend class Physics2DWorld;
+        friend class Physics3DWorld;
         friend class ScriptRuntime;
 
         entt::registry m_Registry;
@@ -161,6 +164,7 @@ namespace ByteForge
         std::vector<UUID> m_PendingDestroy;
         std::optional<UUID> m_PendingSceneLoad;
         Scope<Physics2DWorld> m_PhysicsWorld;
+        Scope<Physics3DWorld> m_Physics3DWorld;
         Scope<ScriptRuntime> m_ScriptRuntime;
 
         InputActionSystem* m_InputActions = nullptr;

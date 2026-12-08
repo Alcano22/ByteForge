@@ -1,0 +1,21 @@
+#include "Engine/Scene/Components/BoxCollider3DComponent.h"
+#include "Scripting/ScriptValueJson.h"
+
+#include <nlohmann/json.hpp>
+
+namespace ByteForge
+{
+    using namespace JsonValue;
+
+    void BoxCollider3DComponent::Write(const BoxCollider3DComponent& component, nlohmann::json& json)
+    {
+        json["center"] = ToJson(component.Center);
+        json["size"]   = ToJson(component.Size);
+    }
+
+    void BoxCollider3DComponent::Read(BoxCollider3DComponent& component, const nlohmann::json& json)
+    {
+        component.Center = json.contains("center") ? ToVec3(json.at("center")) : glm::vec3(0.0f);
+        component.Size   = json.contains("size") ? ToVec3(json.at("size")) : glm::vec3(1.0f);
+    }
+}

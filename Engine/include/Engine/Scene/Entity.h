@@ -112,6 +112,7 @@ namespace ByteForge
     private:
         friend class Scene;
         friend class Physics2DWorld;
+        friend class Physics3DWorld;
 
         entt::entity m_Handle{ entt::null };
         Scene* m_Scene = nullptr;

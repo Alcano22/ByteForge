@@ -5,12 +5,14 @@
 
 #include <Engine/Renderer/LineRenderer.h>
 #include <Engine/Scene/ColliderGeometry.h>
+#include <Engine/Scene/ColliderGeometry3D.h>
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
 #include <Engine/Scene/TilemapCollision.h>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
 #include <array>
@@ -242,6 +244,130 @@ namespace ByteForge::SceneGizmos
                 previous = point;
             }
         }
+
+        struct Frame3D
+        {
+            glm::vec3 Position{ 0.0f };
+            glm::quat Rotation{ 1.0f, 0.0f, 0.0f, 0.0f };
+
+            [[nodiscard]] glm::vec3 ToWorld(const glm::vec3& local) const { return Position + Rotation * local; }
+            [[nodiscard]] glm::vec3 Direction(const glm::vec3& local) const { return Rotation * local; }
+        };
+
+        Frame3D GetFrame3D(const Entity entity)
+        {
+            const TransformComponent world = entity.GetWorldTransform();
+            return { .Position = world.Position, .Rotation = glm::normalize(world.Rotation) };
+        }
+
+        glm::vec4 GetCollider3DColor(const Entity entity, const Entity selected)
+        {
+            glm::vec4 color = EditorColors::GetVec4(EditorColor::Collider);
+            if (entity != selected)
+                color.a *= UnselectedAlpha;
+            if (!entity.HasComponent<Rigidbody3DComponent>())
+                color.a *= InactiveAlpha;
+            return color;
+        }
+
+        void DrawArc3D(LineRenderer& lines, const glm::vec3& center, const glm::vec3& axisA, const glm::vec3& axisB,
+                       const f32 radius, const f32 from, const f32 to, const glm::vec4& color)
+        {
+            constexpr i32 Segments = 24;
+
+            glm::vec3 previous = center + (axisA * std::cos(from) + axisB * std::sin(from)) * radius;
+            for (i32 i = 1; i <= Segments; ++i)
+            {
+                const f32 angle = from + (to - from) * static_cast<f32>(i) / Segments;
+                const glm::vec3 point = center + (axisA * std::cos(angle) + axisB * std::sin(angle)) * radius;
+                lines.DrawLine(previous, point, color);
+                previous = point;
+            }
+        }
+
+        void DrawBoxCollider3D(LineRenderer& lines, const Entity entity, const BoxCollider3DComponent& collider,
+                               const glm::vec4& color)
+        {
+            const TransformComponent world = entity.GetWorldTransform();
+            const Frame3D frame = GetFrame3D(entity);
+            const BoxGeometry3D geometry = GetColliderGeometry(collider, world.Scale);
+
+            std::array<glm::vec3, 8> corners{};
+            for (usize i = 0; i < corners.size(); ++i)
+            {
+                const glm::vec3 sign((i & 1) ? 1.0f : -1.0f, (i & 2) ? 1.0f : -1.0f, (i & 4) ? 1.0f : -1.0f);
+                corners[i] = frame.ToWorld(geometry.Center + sign * geometry.HalfExtents);
+            }
+
+            for (usize i = 0; i < corners.size(); ++i)
+            {
+                for (const usize bit : { 1u, 2u, 4u })
+                {
+                    if ((i & bit) == 0)
+                        lines.DrawLine(corners[i], corners[i | bit], color);
+                }
+            }
+        }
+
+        void DrawSphereCollider3D(LineRenderer& lines, const Entity entity, const SphereCollider3DComponent& collider,
+                                  const glm::vec4& color)
+        {
+            const TransformComponent world = entity.GetWorldTransform();
+            const Frame3D frame = GetFrame3D(entity);
+            const SphereGeometry3D geometry = GetColliderGeometry(collider, world.Scale);
+
+            const glm::vec3 center = frame.ToWorld(geometry.Center);
+            const glm::vec3 x = frame.Direction({ 1.0f, 0.0f, 0.0f });
+            const glm::vec3 y = frame.Direction({ 0.0f, 1.0f, 0.0f });
+            const glm::vec3 z = frame.Direction({ 0.0f, 0.0f, 1.0f });
+
+            DrawCircle3D(lines, center, x, y, geometry.Radius, color);
+            DrawCircle3D(lines, center, x, z, geometry.Radius, color);
+            DrawCircle3D(lines, center, y, z, geometry.Radius, color);
+        }
+
+        void DrawCapsuleCollider3D(LineRenderer& lines, const Entity entity, const CapsuleCollider3DComponent& collider,
+                                   const glm::vec4& color)
+        {
+            const TransformComponent world = entity.GetWorldTransform();
+            const Frame3D frame = GetFrame3D(entity);
+            const CapsuleGeometry3D geometry = GetColliderGeometry(collider, world.Scale);
+
+            const glm::vec3 localAxis = GetAxisVector(geometry.Axis);
+            const glm::vec3 localU = geometry.Axis == ColliderAxis::X ? glm::vec3(0.0f, 1.0f, 0.0f)
+                                                                       : glm::vec3(1.0f, 0.0f, 0.0f);
+            const glm::vec3 axis = frame.Direction(localAxis);
+            const glm::vec3 u = frame.Direction(localU);
+            const glm::vec3 v = frame.Direction(glm::cross(localAxis, localU));
+
+            const glm::vec3 center = frame.ToWorld(geometry.Center);
+            const glm::vec3 top = center + axis * geometry.HalfHeight;
+            const glm::vec3 bottom = center - axis * geometry.HalfHeight;
+            const f32 r = geometry.Radius;
+            constexpr f32 pi = std::numbers::pi_v<f32>;
+
+            DrawCircle3D(lines, top, u, v, r, color);
+            DrawCircle3D(lines, bottom, u, v, r, color);
+
+            for (const glm::vec3& side : { u, -u, v, -v })
+                lines.DrawLine(top + side * r, bottom + side * r, color);
+
+            DrawArc3D(lines, top, u, axis, r, 0.0f, pi, color);
+            DrawArc3D(lines, top, v, axis, r, 0.0f, pi, color);
+            DrawArc3D(lines, bottom, u, -axis, r, 0.0f, pi, color);
+            DrawArc3D(lines, bottom, v, -axis, r, 0.0f, pi, color);
+        }
+
+        void DrawEntityColliders3D(LineRenderer& lines, const Entity entity, const Entity selected)
+        {
+            const glm::vec4 color = GetCollider3DColor(entity, selected);
+            if (const auto* box = entity.TryGetComponent<BoxCollider3DComponent>())
+                DrawBoxCollider3D(lines, entity, *box, color);
+            if (const auto* sphere = entity.TryGetComponent<SphereCollider3DComponent>())
+                DrawSphereCollider3D(lines, entity, *sphere, color);
+            if (const auto* capsule = entity.TryGetComponent<CapsuleCollider3DComponent>())
+                DrawCapsuleCollider3D(lines, entity, *capsule, color);
+        }
     }
 
     void DrawGrid(LineRenderer& lines, const EditorCamera2D& camera)
@@ -359,6 +485,37 @@ namespace ByteForge::SceneGizmos
         scene.Each<TilemapCollider2DComponent>([&](const Entity entity, const TilemapCollider2DComponent& collider)
         {
             DrawTilemapCollider(lines, entity, collider, pass);
+        });
+    }
+
+    void DrawColliders3D(LineRenderer& lines, Scene& scene, const Entity selected, const ColliderVisibility visibility)
+    {
+        if (visibility == ColliderVisibility::Off) return;
+
+        const auto hasBudget = [&lines] { return lines.GetRemainingLines() > MaxLinesPerCollider + ReservedLines; };
+
+        if (visibility == ColliderVisibility::Selected)
+        {
+            if (selected.IsValid() && hasBudget())
+                DrawEntityColliders3D(lines, selected, selected);
+            return;
+        }
+
+        const auto draw = [&](const Entity entity, const auto&)
+        {
+            if (hasBudget())
+                DrawEntityColliders3D(lines, entity, selected);
+        };
+        scene.Each<BoxCollider3DComponent>(draw);
+        scene.Each<SphereCollider3DComponent>([&](const Entity entity, const SphereCollider3DComponent& collider)
+        {
+            if (!entity.HasComponent<BoxCollider3DComponent>())
+                draw(entity, collider);
+        });
+        scene.Each<CapsuleCollider3DComponent>([&](const Entity entity, const CapsuleCollider3DComponent& collider)
+        {
+            if (!entity.HasComponent<BoxCollider3DComponent>() && !entity.HasComponent<SphereCollider3DComponent>())
+                draw(entity, collider);
         });
     }
 

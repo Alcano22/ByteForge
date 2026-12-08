@@ -24,3 +24,7 @@
 #include "Engine/Scene/Components/TilemapComponent.h"
 #include "Engine/Scene/Components/TilemapCollider2DComponent.h"
 #include "Engine/Scene/Components/MeshRendererComponent.h"
+#include "Engine/Scene/Components/Rigidbody3DComponent.h"
+#include "Engine/Scene/Components/BoxCollider3DComponent.h"
+#include "Engine/Scene/Components/SphereCollider3DComponent.h"
+#include "Engine/Scene/Components/CapsuleCollider3DComponent.h"

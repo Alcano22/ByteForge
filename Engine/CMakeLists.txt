@@ -10,6 +10,7 @@ find_package(unofficial-spirv-reflect CONFIG REQUIRED)
 find_path(STB_INCLUDE_DIRS "stb_image.h" REQUIRED)
 find_package(EnTT CONFIG REQUIRED)
 find_package(box2d CONFIG REQUIRED)
+find_package(Jolt CONFIG REQUIRED)
 find_package(fastgltf CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(magic_enum CONFIG REQUIRED)
@@ -108,6 +109,7 @@ add_library(Engine SHARED
         src/Scene/Scene.cpp
         src/Scene/SceneSerializer.cpp
         src/Scene/Physics2DWorld.cpp
+        src/Scene/Physics3DWorld.cpp
         src/Scene/TilemapEditing.cpp
         src/Scene/TilemapCollision.cpp
         src/Scene/ComponentRegistry.cpp
@@ -132,6 +134,11 @@ add_library(Engine SHARED
         src/Scene/Components/TilemapComponent.cpp
         src/Scene/Components/TilemapCollider2DComponent.cpp
         src/Scene/Components/MeshRendererComponent.cpp
+        src/Scene/Components/Rigidbody3DComponent.cpp
+        src/Scene/Components/BoxCollider3DComponent.cpp
+        src/Scene/Components/SphereCollider3DComponent.cpp
+        src/Scene/Components/CapsuleCollider3DComponent.cpp
+        src/Physics/JoltRuntime.cpp
         src/UI/GameUI.cpp
         src/Assets/AssetManager.cpp
         src/Assets/AssetType.cpp
@@ -294,6 +301,7 @@ target_link_libraries(Engine PRIVATE
         GPUOpen::VulkanMemoryAllocator
         unofficial::spirv-reflect
         box2d::box2d
+        Jolt::Jolt
         fastgltf::fastgltf
         mikktspace
         SDL3::SDL3

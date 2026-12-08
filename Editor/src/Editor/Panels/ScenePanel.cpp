@@ -271,6 +271,8 @@ namespace ByteForge
 
                 lines.BeginScene(camera);
                 SceneGizmos::DrawColliders(lines, *scene, MakeGizmoView(), selected, m_Colliders);
+                if (view3D)
+                    SceneGizmos::DrawColliders3D(lines, *scene, selected, m_Colliders);
                 if (!outlined && selected.IsValid() && !selected.HasComponent<RectTransformComponent>() &&
                     !selected.HasComponent<CanvasComponent>())
                     SceneGizmos::DrawSelection(lines, selected);

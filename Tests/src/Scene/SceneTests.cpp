@@ -6,8 +6,10 @@
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
 #include <Engine/Scene/SceneSerializer.h>
+#include <Engine/Scene/Physics3DWorld.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
@@ -193,4 +195,57 @@ TEST_CASE("Ambient occlusion settings are clamped when read", "[scene][environme
     CHECK(occlusion.Radius == MaxAmbientOcclusionRadius);
     CHECK(occlusion.Intensity == 0.0f);
     CHECK(occlusion.Enabled);
+}
+
+TEST_CASE("3D physics components survive the round trip", "[scene][physics3d][serializer]")
+{
+    Scene scene;
+    const Entity entity = scene.CreateEntity("Body");
+
+    auto& rigidbody = entity.AddComponent<Rigidbody3DComponent>();
+    rigidbody.Type = Rigidbody3DComponent::BodyType::Dynamic;
+    rigidbody.Mass = 2.5f;
+    rigidbody.LockRotation = glm::bvec3(true, false, true);
+    rigidbody.Layer = 3;
+
+    auto& capsule = entity.AddComponent<CapsuleCollider3DComponent>();
+    capsule.Radius = 0.25f;
+    capsule.Height = 1.5f;
+    capsule.Axis = ColliderAxis::Z;
+
+    Scene loaded;
+    SceneSerializer::Deserialize(loaded, SceneSerializer::Serialize(scene));
+    const Entity read = loaded.FindEntityByUUID(entity.GetUUID());
+
+    const auto& body = read.GetComponent<Rigidbody3DComponent>();
+    CHECK(body.Type == Rigidbody3DComponent::BodyType::Dynamic);
+    CHECK(body.Mass == 2.5f);
+    CHECK(body.LockRotation == glm::bvec3(true, false, true));
+    CHECK(body.Layer == 3);
+
+    const auto& shape = read.GetComponent<CapsuleCollider3DComponent>();
+    CHECK(shape.Radius == 0.25f);
+    CHECK(shape.Height == 1.5f);
+    CHECK(shape.Axis == ColliderAxis::Z);
+}
+
+TEST_CASE("A dynamic sphere falls and comes to rest on a static box", "[scene][physics3d]")
+{
+    Scene scene;
+
+    const Entity floor = scene.CreateEntity("Floor");
+    floor.AddComponent<Rigidbody3DComponent>();
+    floor.AddComponent<BoxCollider3DComponent>().Size = { 10.0f, 1.0f, 10.0f };
+
+    const Entity ball = scene.CreateEntity("Ball");
+    ball.GetComponent<TransformComponent>().Position = { 0.0f, 3.0f, 0.0f };
+    ball.AddComponent<Rigidbody3DComponent>().Type = Rigidbody3DComponent::BodyType::Dynamic;
+    ball.AddComponent<SphereCollider3DComponent>();
+
+    Physics3DWorld world;
+    world.EnsureBodiesCreated(scene);
+    for (i32 i = 0; i < 180; ++i)
+        world.Step(Physics3DWorld::FixedTimestep, scene);
+
+    CHECK_THAT(ball.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.0, 0.05));
 }

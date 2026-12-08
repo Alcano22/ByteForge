@@ -69,7 +69,11 @@ namespace ByteForge
             Describe<Light3DComponent>("light3D"),
             Describe<TilemapComponent>("tilemap"),
             Describe<TilemapCollider2DComponent>("tilemapCollider2D"),
-            Describe<MeshRendererComponent>("meshRenderer")
+            Describe<MeshRendererComponent>("meshRenderer"),
+            Describe<Rigidbody3DComponent>("rigidbody3D"),
+            Describe<BoxCollider3DComponent>("boxCollider3D"),
+            Describe<SphereCollider3DComponent>("sphereCollider3D"),
+            Describe<CapsuleCollider3DComponent>("capsuleCollider3D")
         };
 
         constexpr bool HasUniqueKeys()

@@ -34,6 +34,8 @@ namespace ByteForge
         void DrawColliders(LineRenderer& lines, Scene& scene, const GizmoView& view,
                            Entity selected, ColliderVisibility visibility);
 
+        void DrawColliders3D(LineRenderer& lines, Scene& scene, Entity selected, ColliderVisibility visibility);
+
         void DrawSelection(LineRenderer& lines, Entity entity);
 
         void DrawLight3D(LineRenderer& lines, Entity entity);

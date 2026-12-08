@@ -3,6 +3,7 @@
 #include "Engine/Scene/ComponentRegistry.h"
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Physics2DWorld.h"
+#include "Engine/Scene/Physics3DWorld.h"
 #include "Engine/Scene/RaycastHit2D.h"
 #include "Engine/Scene/SceneSerializer.h"
 #include "Engine/Scene/SceneCamera.h"
@@ -251,6 +252,11 @@ namespace ByteForge
 
         m_Registry.on_destroy<Rigidbody2DComponent>()
                   .disconnect<&Physics2DWorld::OnRigidbodyDestroyed>(*m_PhysicsWorld);
+        if (m_Physics3DWorld)
+        {
+            m_Registry.on_destroy<Rigidbody3DComponent>()
+                      .disconnect<&Physics3DWorld::OnRigidbodyDestroyed>(*m_Physics3DWorld);
+        }
     }
 
     Entity Scene::CreateEntity(const std::string& name) { return CreateEntityWithUUID(UUID(), name); }
@@ -500,6 +506,26 @@ namespace ByteForge
 
         m_PhysicsWorld = MakeScope<Physics2DWorld>();
         destroyed.connect<&Physics2DWorld::OnRigidbodyDestroyed>(*m_PhysicsWorld);
+
+        if (m_Physics3DWorld)
+        {
+            m_Registry.on_destroy<Rigidbody3DComponent>()
+                      .disconnect<&Physics3DWorld::OnRigidbodyDestroyed>(*m_Physics3DWorld);
+            m_Physics3DWorld.reset();
+        }
+    }
+
+    Physics3DWorld* Scene::UsePhysics3D()
+    {
+        if (!m_Physics3DWorld)
+        {
+            if (m_Registry.view<Rigidbody3DComponent>().empty()) return nullptr;
+
+            m_Physics3DWorld = MakeScope<Physics3DWorld>();
+            m_Registry.on_destroy<Rigidbody3DComponent>()
+                      .connect<&Physics3DWorld::OnRigidbodyDestroyed>(*m_Physics3DWorld);
+        }
+        return m_Physics3DWorld.get();
     }
 
     u32 Scene::ToPickingId(const entt::entity handle)
@@ -526,10 +552,15 @@ namespace ByteForge
         OnRuntimeStart();
 
         m_PhysicsWorld->EnsureBodiesCreated(*this);
+        if (Physics3DWorld* physics = UsePhysics3D())
+            physics->EnsureBodiesCreated(*this);
+
         m_ScriptRuntime->Update(ts);
         AudioSystem::Update(*this);
         AnimationSystem::Update(*this, ts.GetSeconds());
         m_PhysicsWorld->Step(ts.GetSeconds(), *this);
+        if (m_Physics3DWorld)
+            m_Physics3DWorld->Step(ts.GetSeconds(), *this);
 
         FlushPendingDestroy();
         ApplyPendingSceneLoad();
@@ -772,6 +803,8 @@ namespace ByteForge
         if (m_ScriptRuntime) return;
 
         m_PhysicsWorld->EnsureBodiesCreated(*this);
+        if (Physics3DWorld* physics = UsePhysics3D())
+            physics->EnsureBodiesCreated(*this);
 
         AudioSystem::Start(*this);
         AudioSystem::Update(*this);
@@ -841,15 +874,28 @@ namespace ByteForge
     {
         if (m_PhysicsWorld)
             m_PhysicsWorld->EnsureBodyCreated(entity);
+
+        if (entity.HasComponent<Rigidbody3DComponent>())
+        {
+            if (Physics3DWorld* physics = UsePhysics3D())
+                physics->EnsureBodyCreated(entity);
+        }
     }
 
     void Scene::SyncRuntimeBodies(const Entity root)
     {
+        const TransformComponent world = root.GetWorldTransform();
+
         if (const auto* rigidbody = root.TryGetComponent<Rigidbody2DComponent>();
             rigidbody != nullptr && rigidbody->HasRuntimeBody())
         {
-            const TransformComponent world = root.GetWorldTransform();
             rigidbody->Teleport({ world.Position.x, world.Position.y }, world.GetRotation2D());
+        }
+
+        if (const auto* rigidbody = root.TryGetComponent<Rigidbody3DComponent>();
+            rigidbody != nullptr && rigidbody->HasRuntimeBody())
+        {
+            rigidbody->Teleport(world.Position, world.Rotation);
         }
 
         for (const Entity child : GetChildren(root))
@@ -860,6 +906,8 @@ namespace ByteForge
     {
         if (m_PhysicsWorld)
             m_PhysicsWorld->RebuildBody(entity);
+        if (m_Physics3DWorld)
+            m_Physics3DWorld->RebuildBody(entity);
     }
 
     ScriptInstance* Scene::FindScriptInstance(const Entity entity, const UUID entry) const

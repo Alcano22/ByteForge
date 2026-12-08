@@ -32,6 +32,10 @@
     "stb",
     "entt",
     "box2d",
+    {
+      "name": "joltphysics",
+      "features": [ "rtti" ]
+    },
     "fastgltf",
     "nlohmann-json",
     "magic-enum",
