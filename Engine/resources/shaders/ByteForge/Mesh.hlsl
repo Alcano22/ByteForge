@@ -10,6 +10,8 @@
 [[vk::binding(33, 1)]] SamplerState _BrdfLutSampler;
 [[vk::binding(34, 1)]] Texture2DArray _ShadowMap;
 [[vk::binding(35, 1)]] SamplerComparisonState _ShadowMapSampler;
+[[vk::binding(36, 1)]] Texture2D _AmbientOcclusion;
+[[vk::binding(37, 1)]] SamplerState _AmbientOcclusionSampler;
 
 struct MeshDrawData
 {
@@ -251,7 +253,22 @@ float3 CascadeDebugTint(int cascade)
     return cascade < 0 ? float3(1.0, 1.0, 1.0) : tints[cascade];
 }
 
-float3 ShadeSurface(Surface surface, float3 worldPosition)
+float ScreenAmbientOcclusion(float2 pixel)
+{
+    if (u_AmbientOcclusion.x < 0.5)
+        return 1.0;
+
+    uint width, height;
+    _AmbientOcclusion.GetDimensions(width, height);
+    return _AmbientOcclusion.SampleLevel(_AmbientOcclusionSampler, pixel / float2(width, height), 0.0).r;
+}
+
+float SpecularOcclusion(float NoV, float occlusion, float roughness)
+{
+    return saturate(pow(NoV + occlusion, exp2(-16.0 * roughness - 1.0)) - 1.0 + occlusion);
+}
+
+float3 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
 {
     const float3 N = normalize(surface.Normal);
     const float3 V = normalize(u_CameraPosition.xyz - worldPosition);
@@ -276,7 +293,15 @@ float3 ShadeSurface(Surface surface, float3 worldPosition)
     } else
         specular = EvaluateAmbient(R) * EnvironmentBRDF(f0, roughness, NoV);
 
-    float3 color = (EvaluateAmbient(N) * diffuseColor + specular) * surface.Occlusion;
+    const float screenOcclusion = ScreenAmbientOcclusion(pixel);
+    if (u_AmbientOcclusion.z > 0.5)
+        return screenOcclusion.xxx;
+
+    const float occlusion = min(surface.Occlusion, screenOcclusion);
+    const float specularOcclusion = u_AmbientOcclusion.y > 0.5 ? SpecularOcclusion(NoV, occlusion, roughness)
+                                                                : occlusion;
+
+    float3 color = EvaluateAmbient(N) * diffuseColor * occlusion + specular * specularOcclusion;
 
     const float shadow = EvaluateShadow(worldPosition, N);
 
@@ -365,11 +390,11 @@ MeshVertexOutput ApplyFacing(MeshVertexOutput input, bool frontFace)
 
 #endif
 
-#define BYTEFORGE_SURFACE(surface)                                                  \
-    float3 BYTEFORGE_ShadeSurface_##surface(MeshVertexOutput input)                 \
-    {                                                                               \
-        return ShadeSurface(surface(input), input.WorldPosition);                   \
-    }                                                                               \
+#define BYTEFORGE_SURFACE(surface)                                                   \
+    float3 BYTEFORGE_ShadeSurface_##surface(MeshVertexOutput input)                  \
+    {                                                                                \
+        return ShadeSurface(surface(input), input.WorldPosition, input.Position.xy); \
+    }                                                                                \
     BYTEFORGE_MESH_FRAGMENT(BYTEFORGE_ShadeSurface_##surface)
 
 #endif

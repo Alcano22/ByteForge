@@ -109,6 +109,25 @@ namespace ByteForge
         changed |= ImGui::DragFloat("Intensity", &environment.Intensity, 0.01f, 0.0f, 16.0f, "%.2f", clamp);
         ImGui::SetItemTooltip("Multiplies the ambient light and the skybox");
 
+        ImGui::SeparatorText("Ambient Occlusion");
+        AmbientOcclusionSettings& occlusion = environment.AmbientOcclusion;
+
+        changed |= ImGui::Checkbox("Enabled##AO", &occlusion.Enabled);
+        ImGui::SetItemTooltip("Darkens ambient light in corners, gaps and under objects, computed in screen space");
+
+        ImGui::BeginDisabled(!occlusion.Enabled);
+        changed |= ImGui::DragFloat("Radius##AO", &occlusion.Radius, 0.01f, MinAmbientOcclusionRadius,
+                                    MaxAmbientOcclusionRadius, "%.2f m", clamp);
+        ImGui::SetItemTooltip("How far around a point other geometry counts as occluding it");
+        changed |= ImGui::SliderFloat("Intensity##AO", &occlusion.Intensity, 0.0f, MaxAmbientOcclusionIntensity,
+                                      "%.2f", clamp);
+        ImGui::SetItemTooltip("1 is physically based, higher exaggerates the darkening");
+        changed |= ImGui::Checkbox("Half Resolution##AO", &occlusion.HalfResolution);
+        ImGui::SetItemTooltip("Computes AO at half width and height: about four times cheaper, slightly softer");
+        changed |= ImGui::Checkbox("Specular Occlusion##AO", &occlusion.SpecularOcclusion);
+        ImGui::SetItemTooltip("Also dims reflections of the environment in occluded spots");
+        ImGui::EndDisabled();
+
         return changed;
     }
 }

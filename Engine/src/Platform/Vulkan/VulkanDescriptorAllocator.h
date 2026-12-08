@@ -30,8 +30,8 @@ namespace ByteForge
     public:
         static constexpr u32 SetsPerPool = 64;
         static constexpr u32 MaxUniformBuffersPerSet = 4;
-        static constexpr u32 MaxSampledImagesPerSet = 8;
-        static constexpr u32 MaxSamplersPerSet = 8;
+        static constexpr u32 MaxSampledImagesPerSet = 16;
+        static constexpr u32 MaxSamplersPerSet = 16;
 
     private:
         const VulkanDevice& m_Device;

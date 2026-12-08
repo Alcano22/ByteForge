@@ -45,18 +45,52 @@ namespace ByteForge
             ComponentRegistry::ReadAll(entity, entityJson);
         }
 
+        nlohmann::json WriteAmbientOcclusion(const AmbientOcclusionSettings& occlusion)
+        {
+            return nlohmann::json{
+                { "enabled",           occlusion.Enabled           },
+                { "radius",            occlusion.Radius            },
+                { "intensity",         occlusion.Intensity         },
+                { "halfResolution",    occlusion.HalfResolution    },
+                { "specularOcclusion", occlusion.SpecularOcclusion }
+            };
+        }
+
+        AmbientOcclusionSettings ReadAmbientOcclusion(const nlohmann::json& json)
+        {
+            AmbientOcclusionSettings occlusion;
+            if (!json.is_object()) return occlusion;
+
+            occlusion.Enabled = json.value("enabled", occlusion.Enabled);
+            occlusion.HalfResolution = json.value("halfResolution", occlusion.HalfResolution);
+            occlusion.SpecularOcclusion = json.value("specularOcclusion", occlusion.SpecularOcclusion);
+
+            const f32 radius = json.value("radius", occlusion.Radius);
+            occlusion.Radius = std::isfinite(radius)
+                             ? std::clamp(radius, MinAmbientOcclusionRadius, MaxAmbientOcclusionRadius)
+                             : occlusion.Radius;
+
+            const f32 intensity = json.value("intensity", occlusion.Intensity);
+            occlusion.Intensity = std::isfinite(intensity)
+                                ? std::clamp(intensity, 0.0f, MaxAmbientOcclusionIntensity)
+                                : occlusion.Intensity;
+
+            return occlusion;
+        }
+
         nlohmann::json WriteEnvironment(const EnvironmentSettings& environment)
         {
             return nlohmann::json{
-                { "mode",         std::string(magic_enum::enum_name(environment.Mode)) },
-                { "color",        JsonValue::ToJson(environment.Color)                 },
-                { "skyColor",     JsonValue::ToJson(environment.Sky.SkyColor)          },
-                { "horizonColor", JsonValue::ToJson(environment.Sky.HorizonColor)      },
-                { "groundColor",  JsonValue::ToJson(environment.Sky.GroundColor)       },
-                { "sunSize",      environment.Sky.SunSize                              },
-                { "map",          static_cast<u64>(environment.Map)                    },
-                { "rotation",     environment.Rotation                                 },
-                { "intensity",    environment.Intensity                                }
+                { "mode",             std::string(magic_enum::enum_name(environment.Mode)) },
+                { "color",            JsonValue::ToJson(environment.Color)                 },
+                { "skyColor",         JsonValue::ToJson(environment.Sky.SkyColor)          },
+                { "horizonColor",     JsonValue::ToJson(environment.Sky.HorizonColor)      },
+                { "groundColor",      JsonValue::ToJson(environment.Sky.GroundColor)       },
+                { "sunSize",          environment.Sky.SunSize                              },
+                { "map",              static_cast<u64>(environment.Map)                    },
+                { "rotation",         environment.Rotation                                 },
+                { "intensity",        environment.Intensity                                },
+                { "ambientOcclusion", WriteAmbientOcclusion(environment.AmbientOcclusion)  }
             };
         }
 
@@ -96,6 +130,9 @@ namespace ByteForge
 
             const f32 intensity = json.value("intensity", environment.Intensity);
             environment.Intensity = std::isfinite(intensity) ? std::max(intensity, 0.0f) : environment.Intensity;
+
+            if (const auto occlusion = json.find("ambientOcclusion"); occlusion != json.end())
+                environment.AmbientOcclusion = ReadAmbientOcclusion(*occlusion);
 
             return environment;
         }

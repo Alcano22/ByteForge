@@ -90,6 +90,11 @@ namespace ByteForge
         uniforms.ShadowCamera   = shadows.Camera;
         uniforms.ShadowMap      = shadows.Map;
 
+        const SceneAmbientOcclusion& occlusion = lighting.AmbientOcclusion;
+        uniforms.AmbientOcclusion = glm::vec4(occlusion.Enabled ? 1.0f : 0.0f,
+                                              occlusion.Enabled && occlusion.SpecularOcclusion ? 1.0f : 0.0f,
+                                              occlusion.Enabled && occlusion.Debug ? 1.0f : 0.0f, 0.0f);
+
         RenderBackend::Get().BeginScene(uniforms);
     }
 

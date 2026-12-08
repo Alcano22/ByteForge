@@ -121,6 +121,7 @@ namespace ByteForge
         bool m_ShowCascades = false;
         bool m_ShowMotion = false;
         bool m_ShowBloom = true;
+        bool m_ShowOcclusion = false;
         AntiAliasingMode m_AntiAliasing = AntiAliasingMode::FXAA;
         UIFrame m_UIFrame;
         std::optional<RectDrag> m_RectDrag;

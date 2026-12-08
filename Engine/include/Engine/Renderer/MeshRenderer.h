@@ -75,6 +75,7 @@ namespace ByteForge
                            std::span<const ShadowCaster> casters);
 
         void SetShadowCascadeDebug(const bool enabled) { m_ShadowCascadeDebug = enabled; }
+        void SetAmbientOcclusionDebug(const bool enabled) { m_AmbientOcclusionDebug = enabled; }
 
         void SetTemporalJitter(bool enabled, glm::uvec2 targetSize);
         [[nodiscard]] glm::vec2 GetJitterUV() const { return m_Jitter * 0.5f; }
@@ -114,6 +115,16 @@ namespace ByteForge
         void SubmitPrepass(const Ref<Mesh>& mesh, const Submesh& part, const MaterialAsset& material,
                            const std::array<glm::vec4, 3>& modelRows, const std::array<glm::vec4, 3>& previousRows);
         [[nodiscard]] Ref<Material> GetPrepassCutout(const Ref<Texture2D>& texture, bool doubleSided);
+
+        struct PrepassCamera
+        {
+            glm::mat4 View{ 1.0f };
+            glm::mat4 Projection{ 1.0f };
+            bool Perspective = true;
+        };
+
+        void EnsureAmbientOcclusionTargets(bool prepassResized);
+        void RenderAmbientOcclusion(const PrepassCamera& camera);
 
         void EvictUnusedMaterials();
 
@@ -197,6 +208,21 @@ namespace ByteForge
         std::array<Ref<Material>, 2> m_PrepassMaterials;
         std::array<Ref<Pipeline>, 2> m_PrepassCutoutPipelines;
         std::unordered_map<const Texture2D*, PrepassCutoutEntry> m_PrepassCutouts;
+
+        AmbientOcclusionSettings m_AmbientOcclusion;
+        std::optional<PrepassCamera> m_PrepassCamera;
+        u32 m_PrepassDraws = 0;
+        Ref<Material> m_AoMaterial;
+        Ref<Material> m_AoFilterMaterial;
+        Ref<Material> m_AoUpsampleMaterial;
+        Ref<RenderTarget> m_AoRaw;
+        Ref<RenderTarget> m_AoFiltered;
+        Ref<RenderTarget> m_AoFull;
+        Ref<Texture2D> m_AoResult;
+        u64 m_AoFrame = std::numeric_limits<u64>::max();
+        bool m_AoHalfResolution = false;
+        bool m_AoActive = false;
+        bool m_AmbientOcclusionDebug = false;
 
         glm::vec2 m_Jitter{ 0.0f };
         glm::mat4 m_CurrentViewProjection{ 1.0f };

@@ -70,6 +70,11 @@ namespace ByteForge
             { .Value = false, .Label = "Bloom: Off" }
         }};
 
+        const std::array<EditorUI::ToggleOption<bool>, 2> OcclusionOptions{{
+            { .Value = false, .Label = "AO View: Off" },
+            { .Value = true,  .Label = "AO View: On"  }
+        }};
+
         const std::array<EditorUI::ToggleOption<ColliderVisibility>, 3> ColliderOptions{{
             { .Value = ColliderVisibility::All,      .Label = "Colliders: All"      },
             { .Value = ColliderVisibility::Selected, .Label = "Colliders: Selected" },
@@ -238,6 +243,7 @@ namespace ByteForge
         tonemap.Bloom.Enabled = tonemap.Bloom.Enabled && m_ShowBloom;
 
         m_Canvas.GetMeshRenderer().SetShadowCascadeDebug(view3D && m_ShowCascades);
+        m_Canvas.GetMeshRenderer().SetAmbientOcclusionDebug(view3D && m_ShowOcclusion);
         m_Canvas.SetMotionVectorDebug(view3D && m_ShowMotion);
 
         m_Canvas.Render(tonemap,
@@ -732,6 +738,9 @@ namespace ByteForge
 
             ImGui::SameLine();
             EditorUI::ToggleButton("bloom", m_ShowBloom, BloomOptions);
+
+            ImGui::SameLine();
+            EditorUI::ToggleButton("occlusion", m_ShowOcclusion, OcclusionOptions);
         }
 
         ImGui::NewLine();

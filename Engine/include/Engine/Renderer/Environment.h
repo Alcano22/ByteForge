@@ -30,6 +30,23 @@ namespace ByteForge
         bool operator==(const ProceduralSkySettings&) const = default;
     };
 
+    inline constexpr f32 MinAmbientOcclusionRadius    = 0.05f;
+    inline constexpr f32 MaxAmbientOcclusionRadius    = 5.0f;
+    inline constexpr f32 MaxAmbientOcclusionIntensity = 4.0f;
+
+    struct AmbientOcclusionSettings
+    {
+        bool Enabled = true;
+
+        f32 Radius = 0.5f;
+        f32 Intensity = 1.0f;
+
+        bool HalfResolution = true;
+        bool SpecularOcclusion = true;
+
+        bool operator==(const AmbientOcclusionSettings&) const = default;
+    };
+
     struct EnvironmentSettings
     {
         EnvironmentMode Mode = EnvironmentMode::Procedural;
@@ -38,6 +55,7 @@ namespace ByteForge
         UUID Map{ 0 };
         f32 Rotation = 0.0f;
         f32 Intensity = 1.0f;
+        AmbientOcclusionSettings AmbientOcclusion;
 
         bool operator==(const EnvironmentSettings&) const = default;
     };

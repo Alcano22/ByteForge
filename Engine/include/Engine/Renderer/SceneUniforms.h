@@ -61,6 +61,8 @@ namespace ByteForge
 
         glm::mat4 UnjitteredViewProjection{ 1.0f };
         glm::mat4 PreviousViewProjection{ 1.0f };
+
+        glm::vec4 AmbientOcclusion{ 0.0f };
     };
     static_assert(sizeof(SceneUniforms) == 112 + MaxLights2D * sizeof(GpuLight2D) + 16
                                                + MaxDirectionalLights * sizeof(GpuDirectionalLight)
@@ -68,5 +70,6 @@ namespace ByteForge
                                                + 15 * sizeof(glm::vec4)
                                                + ShadowSettings::MaxCascades * (sizeof(glm::mat4) + sizeof(glm::vec4))
                                                + 3 * sizeof(glm::vec4)
-                                               + 2 * sizeof(glm::mat4));
+                                               + 2 * sizeof(glm::mat4)
+                                               + sizeof(glm::vec4));
 }

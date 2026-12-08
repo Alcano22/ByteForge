@@ -361,11 +361,19 @@ namespace ByteForge
         };
 
         std::vector<VkVertexInputAttributeDescription> attributeDescriptions;
+        const std::vector<ReflectedVertexInput>& inputs = shader.GetReflection().VertexInputs;
         u32 location = 0;
         for (const auto& element : spec.VertexLayout)
         {
+            const u32 current = location++;
+            const bool consumed = std::ranges::any_of(inputs, [current](const ReflectedVertexInput& input)
+            {
+                return input.Location == current;
+            });
+            if (!consumed) continue;
+
             attributeDescriptions.push_back({
-                .location = location++,
+                .location = current,
                 .binding  = 0,
                 .format   = ShaderDataTypeToVkFormat(element.Type),
                 .offset   = static_cast<u32>(element.Offset)

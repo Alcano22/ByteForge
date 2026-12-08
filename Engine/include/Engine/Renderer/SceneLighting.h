@@ -77,6 +77,13 @@ namespace ByteForge
         std::optional<glm::mat4> PreviousViewProjection;
     };
 
+    struct SceneAmbientOcclusion
+    {
+        bool Enabled = false;
+        bool SpecularOcclusion = false;
+        bool Debug = false;
+    };
+
     struct SceneLighting
     {
         glm::vec3 Ambient{ 0.03f };
@@ -86,5 +93,6 @@ namespace ByteForge
         SceneEnvironment Environment;
         SceneShadows Shadows;
         SceneMotion Motion;
+        SceneAmbientOcclusion AmbientOcclusion;
     };
 }

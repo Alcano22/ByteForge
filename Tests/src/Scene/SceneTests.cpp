@@ -19,7 +19,7 @@ using namespace ByteForge;
 
 namespace
 {
-    const glm::vec4 Red{ 1.0f, 0.0f, 0.0f, 1.0f };
+    constexpr glm::vec4 Red{ 1.0f, 0.0f, 0.0f, 1.0f };
 
     struct SampleScene
     {
@@ -176,4 +176,21 @@ TEST_CASE("Two entities cannot share a UUID", "[scene]")
     const Entity first = scene.CreateEntity("First");
 
     CHECK_THROWS_AS(scene.CreateEntityWithUUID(first.GetUUID(), "Second"), Error);
+}
+
+TEST_CASE("Ambient occlusion settings are clamped when read", "[scene][environment][serializer]")
+{
+    const nlohmann::json data = {
+        { "version", 1 },
+        { "entities", nlohmann::json::array() },
+        { "environment", { { "ambientOcclusion", { { "radius", 100.0 }, { "intensity", -3.0 } } } } }
+    };
+
+    Scene scene;
+    SceneSerializer::Deserialize(scene, data);
+
+    const AmbientOcclusionSettings& occlusion = scene.GetEnvironment().AmbientOcclusion;
+    CHECK(occlusion.Radius == MaxAmbientOcclusionRadius);
+    CHECK(occlusion.Intensity == 0.0f);
+    CHECK(occlusion.Enabled);
 }

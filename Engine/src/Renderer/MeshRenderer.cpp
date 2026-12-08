@@ -104,6 +104,16 @@ namespace ByteForge
         };
         static_assert(sizeof(PrepassCutoutDraw) == 128, "PrepassCutoutDraw must fit the guaranteed push constant size");
 
+        constexpr ImageFormat AmbientOcclusionFormat = ImageFormat::RG16F;
+
+        struct AmbientOcclusionDraw
+        {
+            glm::mat4 InverseProjection;
+            std::array<glm::vec4, 3> ViewRows;
+            glm::vec4 Params;
+        };
+        static_assert(sizeof(AmbientOcclusionDraw) == 128, "AmbientOcclusionDraw must fit the guaranteed push constant size");
+
         std::array<glm::vec4, 3> ToRows(const glm::mat4& matrix)
         {
             return {{ glm::row(matrix, 0), glm::row(matrix, 1), glm::row(matrix, 2) }};
@@ -220,6 +230,22 @@ namespace ByteForge
             m_PrepassMaterials[side] = Material::Create(createPrepass(prepass, side == 1));
             m_PrepassCutoutPipelines[side] = createPrepass(prepassCutout, side == 1);
         }
+
+        const auto createAmbientOcclusion = [](const char* file)
+        {
+            return Material::Create(Pipeline::Create({
+                .Shader           = Shader::Load(GetBuiltInShaderPath(file), {}),
+                .VertexLayout     = MeshVertex::GetLayout(),
+                .Cull             = CullMode::None,
+                .ColorAttachments = { { .Format = AmbientOcclusionFormat } },
+                .DepthFormat      = ImageFormat::None,
+                .DepthTest        = false,
+                .DepthWrite       = false
+            }));
+        };
+        m_AoMaterial         = createAmbientOcclusion("AmbientOcclusion.hlsl");
+        m_AoFilterMaterial   = createAmbientOcclusion("AmbientOcclusionFilter.hlsl");
+        m_AoUpsampleMaterial = createAmbientOcclusion("AmbientOcclusionUpsample.hlsl");
     }
 
     MeshRenderer::~MeshRenderer() = default;
@@ -265,6 +291,20 @@ namespace ByteForge
             m_HasViewProjection = true;
         }
 
+        if (m_Pass == MeshPass::DepthPrepass)
+        {
+            glm::mat4 jitter(1.0f);
+            jitter[3][0] = m_Jitter.x;
+            jitter[3][1] = m_Jitter.y;
+            m_PrepassCamera = PrepassCamera{
+                .View        = camera.GetView(),
+                .Projection  = jitter * camera.GetProjection(),
+                .Perspective = camera.IsPerspective()
+            };
+        }
+
+        m_AoActive = m_Pass == MeshPass::Main && m_AoFrame == frame && m_AoResult;
+
         const PreparedLights3D prepared = PrepareLights3D(lights, camera.GetPosition(), m_LinearizeColors);
         if ((prepared.Dropped > 0 || prepared.DroppedDirectional > 0) && !m_LightOverflowReported)
         {
@@ -277,9 +317,12 @@ namespace ByteForge
                                            ? AssetManager::LoadEnvironmentMap(environment.Map) : nullptr;
         const u64 mapRevision = map ? map->GetRevision() : 0;
 
-        if (!m_EnvironmentReady || environment != m_EnvironmentSettings || mapRevision != m_EnvironmentMapRevision)
+        EnvironmentSettings ambientKey = environment;
+        ambientKey.AmbientOcclusion = {};
+
+        if (!m_EnvironmentReady || ambientKey != m_EnvironmentSettings || mapRevision != m_EnvironmentMapRevision)
         {
-            m_EnvironmentSettings = environment;
+            m_EnvironmentSettings = ambientKey;
             m_EnvironmentMapRevision = mapRevision;
             m_Sky = PrepareSkyGradient(environment, m_LinearizeColors);
             m_AmbientSH = map ? ProjectAmbient(map->GetProbe(), environment.Rotation, environment.Intensity)
@@ -333,7 +376,12 @@ namespace ByteForge
             .Lights3D          = prepared.Lights,
             .Environment       = sceneEnvironment,
             .Shadows           = shadows,
-            .Motion            = { .Jitter = m_Jitter, .PreviousViewProjection = m_PreviousViewProjection }
+            .Motion            = { .Jitter = m_Jitter, .PreviousViewProjection = m_PreviousViewProjection },
+            .AmbientOcclusion  = {
+                .Enabled           = m_AoActive,
+                .SpecularOcclusion = m_AmbientOcclusion.SpecularOcclusion,
+                .Debug             = m_AmbientOcclusionDebug
+            }
         });
         m_InScene = true;
     }
@@ -371,6 +419,8 @@ namespace ByteForge
         if (m_InScene)
             throw LogicError("MeshRenderer::PrepareEnvironment: call it before BeginScene, outside any render target");
 
+        m_AmbientOcclusion = environment.AmbientOcclusion;
+
         const Ref<EnvironmentMapAsset> map = environment.Mode == EnvironmentMode::Hdri && environment.Map.IsSet()
                                            ? AssetManager::LoadEnvironmentMap(environment.Map) : nullptr;
 
@@ -383,6 +433,7 @@ namespace ByteForge
         EnvironmentSettings key = environment;
         key.Rotation = 0.0f;
         key.Sky.SunSize = 0.0f;
+        key.AmbientOcclusion = {};
         const u64 revision = map ? map->GetRevision() : 0;
 
         if (m_SpecularReady && key == m_FilteredEnvironment && revision == m_FilteredMapRevision) return;
@@ -505,8 +556,10 @@ namespace ByteForge
         if (m_InScene || m_Pass != MeshPass::Main)
             throw LogicError("MeshRenderer::BeginDepthPrepass: call it outside any scene, prepass and render target");
 
-        if (size.x == 0 || size.y == 0) return false;
+        if (size.x == 0 || size.y == 0 || !m_AmbientOcclusion.Enabled)
+            return false;
 
+        bool resized = false;
         if (!m_Prepass || m_Prepass->GetWidth() != size.x || m_Prepass->GetHeight() != size.y)
         {
             m_Prepass = RenderTarget::Create({
@@ -516,7 +569,12 @@ namespace ByteForge
                 .DepthFormat  = PrepassDepthFormat,
                 .ClearColor   = glm::vec4(0.0f)
             });
+            resized = true;
         }
+
+        EnsureAmbientOcclusionTargets(resized);
+        m_PrepassCamera.reset();
+        m_PrepassDraws = 0;
 
         Renderer::BeginRenderTarget(m_Prepass);
         m_Pass = MeshPass::DepthPrepass;
@@ -532,6 +590,86 @@ namespace ByteForge
 
         Renderer::EndRenderTarget();
         m_Pass = MeshPass::Main;
+
+        if (m_PrepassCamera && m_PrepassDraws > 0)
+            RenderAmbientOcclusion(*m_PrepassCamera);
+    }
+
+    void MeshRenderer::EnsureAmbientOcclusionTargets(const bool prepassResized)
+    {
+        const bool half = m_AmbientOcclusion.HalfResolution;
+        if (!prepassResized && m_AoRaw && half == m_AoHalfResolution) return;
+        m_AoHalfResolution = half;
+
+        const glm::uvec2 full{ m_Prepass->GetWidth(), m_Prepass->GetHeight() };
+        const glm::uvec2 size = half ? glm::max((full + 1u) / 2u, glm::uvec2(1)) : full;
+
+        const auto create = [](const glm::uvec2 targetSize)
+        {
+            return RenderTarget::Create({
+                .Width        = targetSize.x,
+                .Height       = targetSize.y,
+                .ColorFormats = { AmbientOcclusionFormat },
+                .DepthFormat  = ImageFormat::None,
+                .ClearColor   = glm::vec4(1.0f)
+            });
+        };
+
+        m_AoRaw = create(size);
+        m_AoFiltered = create(size);
+
+        const Ref<Texture2D> depth = m_Prepass->GetDepthTexture();
+        m_AoMaterial->SetTexture("u_Depth", depth);
+        m_AoMaterial->SetTexture("u_Normals", m_Prepass->GetColorTexture(0));
+        m_AoFilterMaterial->SetTexture("u_Source", m_AoRaw->GetColorTexture(0));
+
+        if (half)
+        {
+            m_AoFull = create(full);
+            m_AoUpsampleMaterial->SetTexture("u_Source", m_AoFiltered->GetColorTexture(0));
+            m_AoUpsampleMaterial->SetTexture("u_Depth", depth);
+            m_AoResult = m_AoFull->GetColorTexture(0, TextureFilter::Linear);
+        } else
+        {
+            m_AoFull.reset();
+            m_AoResult = m_AoFiltered->GetColorTexture(0, TextureFilter::Linear);
+        }
+    }
+
+    void MeshRenderer::RenderAmbientOcclusion(const PrepassCamera& camera)
+    {
+        const AmbientOcclusionSettings& settings = m_AmbientOcclusion;
+        const AmbientOcclusionSettings defaults;
+
+        const f32 radius = std::isfinite(settings.Radius)
+                         ? std::clamp(settings.Radius, MinAmbientOcclusionRadius, MaxAmbientOcclusionRadius)
+                         : defaults.Radius;
+        const f32 intensity = std::isfinite(settings.Intensity)
+                            ? std::clamp(settings.Intensity, 0.0f, MaxAmbientOcclusionIntensity)
+                            : defaults.Intensity;
+
+        const AmbientOcclusionDraw draw{
+            .InverseProjection = glm::inverse(camera.Projection),
+            .ViewRows          = ToRows(camera.View),
+            .Params            = glm::vec4(radius, intensity, 0.0f, camera.Perspective ? 1.0f : 0.0f)
+        };
+
+        Renderer::BeginRenderTarget(m_AoRaw);
+        Renderer::Submit(m_AoMaterial, m_FullscreenTriangle, draw);
+        Renderer::EndRenderTarget();
+
+        Renderer::BeginRenderTarget(m_AoFiltered);
+        Renderer::Submit(m_AoFilterMaterial, m_FullscreenTriangle);
+        Renderer::EndRenderTarget();
+
+        if (m_AoFull)
+        {
+            Renderer::BeginRenderTarget(m_AoFull);
+            Renderer::Submit(m_AoUpsampleMaterial, m_FullscreenTriangle, draw);
+            Renderer::EndRenderTarget();
+        }
+
+        m_AoFrame = Renderer::GetFrameNumber();
     }
 
     std::optional<MeshRenderer::AlphaCutout> MeshRenderer::FindAlphaCutout(const MaterialAsset* material)
@@ -593,6 +731,8 @@ namespace ByteForge
                                      const std::array<glm::vec4, 3>& modelRows,
                                      const std::array<glm::vec4, 3>& previousRows)
     {
+        ++m_PrepassDraws;
+
         const DrawRange range{ .Count = part.Count, .First = part.First };
         const bool doubleSided = material.GetData().DoubleSided;
 
@@ -716,6 +856,8 @@ namespace ByteForge
             material->SetTexture("_BrdfLut", m_BrdfLut);
         if (std::ranges::contains(textures, "_ShadowMap"))
             material->SetTexture("_ShadowMap", m_ShadowMap);
+        if (std::ranges::contains(textures, "_AmbientOcclusion"))
+            material->SetTexture("_AmbientOcclusion", m_AoActive ? m_AoResult : m_WhiteTexture);
 
         return material;
     }
