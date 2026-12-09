@@ -6,6 +6,8 @@
 #include <Engine/Core/StringUtils.h>
 #include <Engine/Scene/SceneSerializer.h>
 #include <Engine/Assets/Tileset.h>
+#include <Engine/Assets/PhysicsMaterial2D.h>
+#include <Engine/Assets/PhysicsMaterial3D.h>
 
 #include <lunasvg.h>
 
@@ -39,12 +41,16 @@ namespace ByteForge
             "file_generic.svg", "file_script.svg", "file_data.svg", "file_font.svg", "file_audio.svg",
             "file_scene.svg", "file_physics_material.svg", "file_script_graph.svg", "file_animation_clip.svg",
             "file_animator_controller.svg", "file_input_actions.svg", "file_material.svg", "file_tileset.svg",
-            "file_model.svg",
+            "file_texture.svg", "file_shader.svg", "file_environment_map.svg", "file_prefab.svg", "file_model.svg",
             "player_play.svg", "player_pause.svg", "player_step.svg", "player_stop.svg",
             "tool_move.svg", "tool_rotate.svg", "tool_scale.svg",
-            "component_transform.svg", "component_sprite.svg", "component_rigidbody.svg",
-            "component_box_collider.svg", "component_circle_collider.svg", "component_audio_source.svg",
-            "component_camera.svg", "component_light.svg"
+            "component_transform.svg", "component_sprite.svg", "component_rigidbody_2d.svg",
+            "component_box_collider_2d.svg", "component_circle_collider.svg", "component_audio_source.svg",
+            "component_camera.svg", "component_light_2d.svg", "component_mesh_renderer.svg", "component_light_3d.svg",
+            "component_rigidbody_3d.svg", "component_box_collider_3d.svg", "component_sphere_collider.svg",
+            "component_capsule_collider.svg", "component_convex_collider.svg", "component_mesh_collider.svg",
+            "component_tilemap.svg", "component_tilemap_collider.svg", "component_animator.svg",
+            "component_canvas.svg", "component_image.svg", "component_button.svg", "component_text.svg"
         };
 
         constexpr TextureSettings IconSettings{
@@ -156,42 +162,54 @@ namespace ByteForge
     EditorIcon EditorIcons::ForFile(const fs::path& path)
     {
         static const std::unordered_map<std::string_view, EditorIcon> icons{
-            { ".cs",            EditorIcon::FileScript             },
+            { ".cs",                      EditorIcon::FileScript             },
 
-            { ".json",          EditorIcon::FileData               },
-            { ".xml",           EditorIcon::FileData               },
-            { ".yaml",          EditorIcon::FileData               },
-            { ".yml",           EditorIcon::FileData               },
-            { ".toml",          EditorIcon::FileData               },
-            { ".csv",           EditorIcon::FileData               },
+            { ".json",                    EditorIcon::FileData               },
+            { ".xml",                     EditorIcon::FileData               },
+            { ".yaml",                    EditorIcon::FileData               },
+            { ".yml",                     EditorIcon::FileData               },
+            { ".toml",                    EditorIcon::FileData               },
+            { ".csv",                     EditorIcon::FileData               },
 
-            { ".ttf",           EditorIcon::FileFont               },
-            { ".otf",           EditorIcon::FileFont               },
+            { ".ttf",                     EditorIcon::FileFont               },
+            { ".otf",                     EditorIcon::FileFont               },
 
-            { ".wav",           EditorIcon::FileAudio              },
-            { ".ogg",           EditorIcon::FileAudio              },
-            { ".mp3",           EditorIcon::FileAudio              },
-            { ".flac",          EditorIcon::FileAudio              },
+            { ".wav",                     EditorIcon::FileAudio              },
+            { ".ogg",                     EditorIcon::FileAudio              },
+            { ".mp3",                     EditorIcon::FileAudio              },
+            { ".flac",                    EditorIcon::FileAudio              },
 
-            { SceneExtension,   EditorIcon::FileScene              },
-            { ".bfprefab",      EditorIcon::FileScene              },
+            { SceneExtension,             EditorIcon::FileScene              },
 
-            { ".bfphysmat",     EditorIcon::FilePhysicsMaterial    },
+            { ".bfprefab",                EditorIcon::FilePrefab             },
 
-            { ".bfgraph",       EditorIcon::FileScriptGraph        },
+            { PhysicsMaterial2DExtension, EditorIcon::FilePhysicsMaterial    },
+            { PhysicsMaterial3DExtension, EditorIcon::FilePhysicsMaterial    },
 
-            { ".bfanim",        EditorIcon::FileAnimationClip      },
+            { ".bfgraph",                 EditorIcon::FileScriptGraph        },
 
-            { ".bfanimator",    EditorIcon::FileAnimatorController },
+            { ".bfanim",                  EditorIcon::FileAnimationClip      },
 
-            { ".bfinput",       EditorIcon::FileInputActions       },
+            { ".bfanimator",              EditorIcon::FileAnimatorController },
 
-            { ".bfmat",         EditorIcon::FileMaterial           },
+            { ".bfinput",                 EditorIcon::FileInputActions       },
 
-            { TilesetExtension, EditorIcon::FileTileset            },
+            { ".bfmat",                   EditorIcon::FileMaterial           },
 
-            { ".gltf",          EditorIcon::FileModel              },
-            { ".glb",           EditorIcon::FileModel              }
+            { TilesetExtension,           EditorIcon::FileTileset            },
+
+            { ".gltf",                    EditorIcon::FileModel              },
+            { ".glb",                     EditorIcon::FileModel              },
+
+            { ".png",                     EditorIcon::FileTexture            },
+            { ".jpg",                     EditorIcon::FileTexture            },
+            { ".jpeg",                    EditorIcon::FileTexture            },
+            { ".bmp",                     EditorIcon::FileTexture            },
+            { ".tga",                     EditorIcon::FileTexture            },
+
+            { ".hlsl",                    EditorIcon::FileShader             },
+
+            { ".hdr",                     EditorIcon::FileEnvironmentMap     }
         };
 
         const std::string extension = ToLower(ToUtf8(path.extension()));

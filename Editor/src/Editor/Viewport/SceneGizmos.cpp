@@ -3,13 +3,15 @@
 #include "Editor/Viewport/EditorCamera3D.h"
 #include "Editor/Theme/EditorColors.h"
 
-#include <Engine/Renderer/LineRenderer.h>
+#include <Engine/Assets/AssetManager.h>
 #include <Engine/Scene/ColliderGeometry.h>
 #include <Engine/Scene/ColliderGeometry3D.h>
+#include <Engine/Scene/Collider3DQueries.h>
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
 #include <Engine/Scene/TilemapCollision.h>
+#include <Engine/Renderer/LineRenderer.h>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -285,18 +287,14 @@ namespace ByteForge::SceneGizmos
             }
         }
 
-        void DrawBoxCollider3D(LineRenderer& lines, const Entity entity, const BoxCollider3DComponent& collider,
-                               const glm::vec4& color)
+        void DrawOrientedBox(LineRenderer& lines, const Frame3D& frame, const glm::vec3& center,
+                             const glm::vec3& halfExtents, const glm::vec4& color)
         {
-            const TransformComponent world = entity.GetWorldTransform();
-            const Frame3D frame = GetFrame3D(entity);
-            const BoxGeometry3D geometry = GetColliderGeometry(collider, world.Scale);
-
             std::array<glm::vec3, 8> corners{};
             for (usize i = 0; i < corners.size(); ++i)
             {
                 const glm::vec3 sign((i & 1) ? 1.0f : -1.0f, (i & 2) ? 1.0f : -1.0f, (i & 4) ? 1.0f : -1.0f);
-                corners[i] = frame.ToWorld(geometry.Center + sign * geometry.HalfExtents);
+                corners[i] = frame.ToWorld(center + sign * halfExtents);
             }
 
             for (usize i = 0; i < corners.size(); ++i)
@@ -307,6 +305,26 @@ namespace ByteForge::SceneGizmos
                         lines.DrawLine(corners[i], corners[i | bit], color);
                 }
             }
+        }
+
+        void DrawBoxCollider3D(LineRenderer& lines, const Entity entity, const BoxCollider3DComponent& collider,
+                               const glm::vec4& color)
+        {
+            const BoxGeometry3D geometry = GetColliderGeometry(collider, entity.GetWorldTransform().Scale);
+            DrawOrientedBox(lines, GetFrame3D(entity), geometry.Center, geometry.HalfExtents, color);
+        }
+
+        void DrawMeshBounds3D(LineRenderer& lines, const Entity entity, const UUID mesh, const glm::vec4& color)
+        {
+            if (!mesh.IsSet()) return;
+
+            const Ref<Mesh> geometry = AssetManager::LoadMesh(mesh);
+            if (!geometry) return;
+
+            const glm::vec3 scale = entity.GetWorldTransform().Scale;
+            const glm::vec3 center = (geometry->GetBoundsMin() + geometry->GetBoundsMax()) * 0.5f * scale;
+            const glm::vec3 half = glm::abs((geometry->GetBoundsMax() - geometry->GetBoundsMin()) * 0.5f * scale);
+            DrawOrientedBox(lines, GetFrame3D(entity), center, half, color);
         }
 
         void DrawSphereCollider3D(LineRenderer& lines, const Entity entity, const SphereCollider3DComponent& collider,
@@ -367,6 +385,10 @@ namespace ByteForge::SceneGizmos
                 DrawSphereCollider3D(lines, entity, *sphere, color);
             if (const auto* capsule = entity.TryGetComponent<CapsuleCollider3DComponent>())
                 DrawCapsuleCollider3D(lines, entity, *capsule, color);
+            if (const auto* hull = entity.TryGetComponent<ConvexHullCollider3DComponent>())
+                DrawMeshBounds3D(lines, entity, hull->Mesh, color);
+            if (const auto* mesh = entity.TryGetComponent<MeshCollider3DComponent>())
+                DrawMeshBounds3D(lines, entity, mesh->Mesh, color);
         }
     }
 
@@ -442,8 +464,8 @@ namespace ByteForge::SceneGizmos
         }
     }
 
-    void DrawColliders(LineRenderer& lines, Scene& scene, const GizmoView& view,
-                       const Entity selected, const ColliderVisibility visibility)
+    void DrawColliders2D(LineRenderer& lines, Scene& scene, const GizmoView& view,
+                         const Entity selected, const ColliderVisibility visibility)
     {
         if (visibility == ColliderVisibility::Off) return;
 
@@ -501,21 +523,10 @@ namespace ByteForge::SceneGizmos
             return;
         }
 
-        const auto draw = [&](const Entity entity, const auto&)
+        scene.Each<TransformComponent>([&](const Entity entity, const TransformComponent&)
         {
-            if (hasBudget())
+            if (HasCollider3D(entity) && hasBudget())
                 DrawEntityColliders3D(lines, entity, selected);
-        };
-        scene.Each<BoxCollider3DComponent>(draw);
-        scene.Each<SphereCollider3DComponent>([&](const Entity entity, const SphereCollider3DComponent& collider)
-        {
-            if (!entity.HasComponent<BoxCollider3DComponent>())
-                draw(entity, collider);
-        });
-        scene.Each<CapsuleCollider3DComponent>([&](const Entity entity, const CapsuleCollider3DComponent& collider)
-        {
-            if (!entity.HasComponent<BoxCollider3DComponent>() && !entity.HasComponent<SphereCollider3DComponent>())
-                draw(entity, collider);
         });
     }
 

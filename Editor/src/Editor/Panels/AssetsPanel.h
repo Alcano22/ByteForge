@@ -82,7 +82,8 @@ namespace ByteForge
 
         void DrawContextMenu();
         void CreateFolder();
-        void CreatePhysicsMaterial();
+        void CreatePhysicsMaterial2D();
+        void CreatePhysicsMaterial3D();
         void CreateAnimationClip();
         void CreateAnimatorController();
         void CreateScriptGraph();

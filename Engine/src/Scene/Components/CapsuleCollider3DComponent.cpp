@@ -1,4 +1,5 @@
 #include "Engine/Scene/Components/CapsuleCollider3DComponent.h"
+#include "Scene/Components/ComponentJson.h"
 #include "Scripting/ScriptValueJson.h"
 
 #include <magic_enum/magic_enum.hpp>
@@ -16,6 +17,8 @@ namespace ByteForge
         json["radius"] = component.Radius;
         json["height"] = component.Height;
         json["axis"]   = std::string(magic_enum::enum_name(component.Axis));
+
+        ComponentJson::WritePhysicsMaterial3D(json, component.Material);
     }
 
     void CapsuleCollider3DComponent::Read(CapsuleCollider3DComponent& component, const nlohmann::json& json)
@@ -25,5 +28,7 @@ namespace ByteForge
         component.Height = json.value("height", 2.0f);
         component.Axis   = magic_enum::enum_cast<ColliderAxis>(json.value("axis", std::string("Y")))
                                .value_or(ColliderAxis::Y);
+
+        component.Material = ComponentJson::ReadPhysicsMaterial3D(json);
     }
 }

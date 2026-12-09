@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Engine/Core/Core.h"
-#include "Engine/Assets/PhysicsMaterial.h"
+#include "Engine/Assets/PhysicsMaterial2D.h"
 #include "Engine/Scene/PhysicsLayers.h"
 
 #include <glm/glm.hpp>
@@ -20,7 +20,7 @@ namespace ByteForge
         u32 Layer = PhysicsLayers::DefaultLayer;
         u32 CollisionMask = PhysicsLayers::AllLayers;
 
-        Ref<PhysicsMaterialAsset> Material;
+        Ref<PhysicsMaterial2DAsset> Material;
 
         Rigidbody2DComponent() = default;
 

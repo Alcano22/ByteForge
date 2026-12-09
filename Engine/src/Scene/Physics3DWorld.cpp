@@ -1,25 +1,33 @@
 #include "Engine/Scene/Physics3DWorld.h"
-#include "Engine/Core/Log.h"
 #include "Engine/Scene/ColliderGeometry3D.h"
+#include "Engine/Scene/Collider3DQueries.h"
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Scene.h"
+#include "Engine/Core/Log.h"
+#include "Engine/Assets/AssetManager.h"
+#include "Engine/Assets/Model.h"
 #include "Physics/JoltRuntime.h"
 
+#include <Jolt/Physics/Body/Body.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyInterface.h>
 #include <Jolt/Physics/Collision/GroupFilter.h>
+#include <Jolt/Physics/Collision/PhysicsMaterial.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
+#include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
+#include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 
 #include <algorithm>
 #include <numbers>
 #include <ranges>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -130,37 +138,209 @@ namespace ByteForge
             glm::quat Rotation{ 1.0f, 0.0f, 0.0f, 0.0f };
         };
 
-        std::vector<ShapePart> CollectShapes(const Entity entity, const glm::vec3& scale)
+        class ColliderMaterial final : public JPH::PhysicsMaterial
         {
-            std::vector<ShapePart> parts;
+        public:
+            explicit ColliderMaterial(const PhysicsMaterial3D& material)
+                : Material(material) {}
+
+        public:
+            PhysicsMaterial3D Material;
+        };
+
+        const PhysicsMaterial3D& MaterialOf(const JPH::Body& body, const JPH::SubShapeID& part)
+        {
+            static const PhysicsMaterial3D fallback;
+            const auto* material = dynamic_cast<const ColliderMaterial*>(body.GetShape()->GetMaterial(part));
+            return material != nullptr ? material->Material : fallback;
+        }
+
+        f32 Combine(const f32 a, const PhysicsCombine ruleA, const f32 b, const PhysicsCombine ruleB)
+        {
+            switch (std::max(ruleA, ruleB))
+            {
+                case PhysicsCombine::Average:  return (a + b) * 0.5f;
+                case PhysicsCombine::Minimum:  return std::min(a, b);
+                case PhysicsCombine::Multiply: return a * b;
+                case PhysicsCombine::Maximum:  return std::max(a, b);
+            }
+            return (a + b) * 0.5f;
+        }
+
+        float CombineFriction(const JPH::Body& bodyA, const JPH::SubShapeID& partA,
+                              const JPH::Body& bodyB, const JPH::SubShapeID& partB)
+        {
+            const PhysicsMaterial3D& a = MaterialOf(bodyA, partA);
+            const PhysicsMaterial3D& b = MaterialOf(bodyB, partB);
+            return Combine(a.Friction, a.FrictionCombine, b.Friction, b.FrictionCombine);
+        }
+
+        float CombineBounciness(const JPH::Body& bodyA, const JPH::SubShapeID& partA,
+                                const JPH::Body& bodyB, const JPH::SubShapeID& partB)
+        {
+            const PhysicsMaterial3D& a = MaterialOf(bodyA, partA);
+            const PhysicsMaterial3D& b = MaterialOf(bodyB, partB);
+            return Combine(a.Bounciness, a.BounceCombine, b.Bounciness, b.BounceCombine);
+        }
+
+        JPH::RefConst<JPH::PhysicsMaterial> MakeMaterial(const Ref<PhysicsMaterial3DAsset>& collider,
+                                                         const Ref<PhysicsMaterial3DAsset>& body)
+        {
+            const PhysicsMaterial3D material = collider ? collider->GetMaterial()
+                                             : body     ? body->GetMaterial()
+                                                        : PhysicsMaterial3D{};
+            return new ColliderMaterial(material);
+        }
+
+        struct ShapeContext
+        {
+            Ref<PhysicsMaterial3DAsset> BodyMaterial;
+            bool Static = true;
+            std::string_view Name;
+        };
+
+        JPH::Ref<JPH::ConvexHullShapeSettings> MakeConvexHull(const UUID mesh, const glm::vec3& scale,
+                                                              const std::string_view owner)
+        {
+            const Ref<const ModelMeshData> data = AssetManager::LoadMeshData(mesh);
+            if (!data || data->Vertices.empty())
+            {
+                CORE_WARN("Physics3D: a convex collider of '{}' has no mesh", owner);
+                return nullptr;
+            }
+
+            JPH::Array<JPH::Vec3> points;
+            points.reserve(data->Vertices.size());
+            for (const MeshVertex& vertex : data->Vertices)
+                points.push_back(ToJolt(vertex.Position * scale));
+
+            return new JPH::ConvexHullShapeSettings(points);
+        }
+
+        JPH::Ref<JPH::MeshShapeSettings> MakeMeshShape(const UUID mesh, const glm::vec3& scale,
+                                                       const JPH::RefConst<JPH::PhysicsMaterial>& material,
+                                                       const std::string_view owner)
+        {
+            const Ref<const ModelMeshData> data = AssetManager::LoadMeshData(mesh);
+            if (!data || data->Indices.size() < 3)
+            {
+                CORE_WARN("Physics3D: the Mesh Collider of '{}' has no mesh with triangles", owner);
+                return nullptr;
+            }
+
+            JPH::VertexList vertices;
+            vertices.reserve(data->Vertices.size());
+            for (const MeshVertex& vertex : data->Vertices)
+            {
+                const glm::vec3 position = vertex.Position * scale;
+                vertices.push_back(JPH::Float3(position.x, position.y, position.z));
+            }
+
+            const bool mirrored = scale.x * scale.y * scale.z < 0.0f;
+
+            JPH::IndexedTriangleList triangles;
+            triangles.reserve(data->Indices.size() / 3);
+            for (usize i = 0; i + 2 < data->Indices.size(); i += 3)
+            {
+                u32 b = data->Indices[i + 1];
+                u32 c = data->Indices[i + 2];
+                if (mirrored)
+                    std::swap(b, c);
+                triangles.push_back(JPH::IndexedTriangle(data->Indices[i], b, c, 0));
+            }
+
+            JPH::PhysicsMaterialList materials;
+            materials.push_back(material);
+            return new JPH::MeshShapeSettings(std::move(vertices), std::move(triangles), std::move(materials));
+        }
+
+        void AddEntityShapes(const Entity entity, const glm::vec3& scale, const glm::vec3& offset,
+                             const glm::quat& turn, const ShapeContext& context, std::vector<ShapePart>& parts)
+        {
+            const auto add = [&](JPH::ShapeSettings* shape, const glm::vec3& center,
+                                 const glm::quat& rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f))
+            {
+                parts.push_back({ shape, offset + turn * center, glm::normalize(turn * rotation) });
+            };
 
             if (const auto* box = entity.TryGetComponent<BoxCollider3DComponent>())
             {
                 const BoxGeometry3D geometry = GetColliderGeometry(*box, scale);
                 const f32 smallest = std::min({ geometry.HalfExtents.x, geometry.HalfExtents.y, geometry.HalfExtents.z });
-                const f32 convexRadius = std::min(JPH::cDefaultConvexRadius, smallest * 0.5f);
-                parts.push_back({ new JPH::BoxShapeSettings(ToJolt(geometry.HalfExtents), convexRadius), geometry.Center });
+                auto* shape = new JPH::BoxShapeSettings(ToJolt(geometry.HalfExtents),
+                                                        std::min(JPH::cDefaultConvexRadius, smallest * 0.5f));
+                shape->mMaterial = MakeMaterial(box->Material, context.BodyMaterial);
+                add(shape, geometry.Center);
             }
 
             if (const auto* sphere = entity.TryGetComponent<SphereCollider3DComponent>())
             {
                 const SphereGeometry3D geometry = GetColliderGeometry(*sphere, scale);
-                parts.push_back({ new JPH::SphereShapeSettings(geometry.Radius), geometry.Center });
+                auto* shape = new JPH::SphereShapeSettings(geometry.Radius);
+                shape->mMaterial = MakeMaterial(sphere->Material, context.BodyMaterial);
+                add(shape, geometry.Center);
             }
 
             if (const auto* capsule = entity.TryGetComponent<CapsuleCollider3DComponent>())
             {
                 const CapsuleGeometry3D geometry = GetColliderGeometry(*capsule, scale);
+                const JPH::RefConst<JPH::PhysicsMaterial> material = MakeMaterial(capsule->Material, context.BodyMaterial);
                 if (geometry.HalfHeight <= 0.0f)
-                    parts.push_back({ new JPH::SphereShapeSettings(geometry.Radius), geometry.Center });
-                else
                 {
-                    parts.push_back({ new JPH::CapsuleShapeSettings(geometry.HalfHeight, geometry.Radius),
-                                      geometry.Center, CapsuleRotation(geometry.Axis) });
+                    auto* shape = new JPH::SphereShapeSettings(geometry.Radius);
+                    shape->mMaterial = material;
+                    add(shape, geometry.Center);
+                } else
+                {
+                    auto* shape = new JPH::CapsuleShapeSettings(geometry.HalfHeight, geometry.Radius);
+                    shape->mMaterial = material;
+                    add(shape, geometry.Center, CapsuleRotation(geometry.Axis));
                 }
             }
 
-            return parts;
+            if (const auto* hull = entity.TryGetComponent<ConvexHullCollider3DComponent>())
+            {
+                if (const JPH::Ref<JPH::ConvexHullShapeSettings> shape = MakeConvexHull(hull->Mesh, scale, context.Name))
+                {
+                    shape->mMaterial = MakeMaterial(hull->Material, context.BodyMaterial);
+                    add(shape, glm::vec3(0.0f));
+                }
+            }
+
+            if (const auto* mesh = entity.TryGetComponent<MeshCollider3DComponent>())
+            {
+                const JPH::RefConst<JPH::PhysicsMaterial> material = MakeMaterial(mesh->Material, context.BodyMaterial);
+                if (context.Static)
+                {
+                    if (const JPH::Ref<JPH::MeshShapeSettings> shape = MakeMeshShape(mesh->Mesh, scale, material, context.Name))
+                        add(shape, glm::vec3(0.0f));
+                } else
+                {
+                    CORE_WARN("Physics3D: the Mesh Collider of '{}' needs a static body, using the convex hull of "
+                              "its mesh instead", context.Name);
+                    if (const JPH::Ref<JPH::ConvexHullShapeSettings> shape = MakeConvexHull(mesh->Mesh, scale, context.Name))
+                    {
+                        shape->mMaterial = material;
+                        add(shape, glm::vec3(0.0f));
+                    }
+                }
+            }
+        }
+
+        void AddChildShapes(const Entity parent, const TransformComponent& body,
+                            const ShapeContext& context, std::vector<ShapePart>& parts)
+        {
+            const glm::quat toBody = glm::conjugate(glm::normalize(body.Rotation));
+
+            for (const Entity child : parent.GetChildren())
+            {
+                if (child.HasComponent<Rigidbody3DComponent>()) continue;
+
+                const TransformComponent world = child.GetWorldTransform();
+                AddEntityShapes(child, world.Scale, toBody * (world.Position - body.Position),
+                                glm::normalize(toBody * glm::normalize(world.Rotation)), context, parts);
+                AddChildShapes(child, body, context, parts);
+            }
         }
 
         JPH::ShapeSettings::ShapeResult BuildShape(const std::vector<ShapePart>& parts)
@@ -207,6 +387,8 @@ namespace ByteForge
     {
         m_Impl->System.Init(MaxBodies, 0, MaxBodyPairs, MaxContactConstraints,
                             m_Impl->BroadPhase, m_Impl->ObjectVsBroadPhaseFilter, m_Impl->ObjectPairFilter);
+        m_Impl->System.SetCombineFriction(CombineFriction);
+        m_Impl->System.SetCombineRestitution(CombineBounciness);
         SetGravity({ 0.0f, -9.81f, 0.0f });
     }
 
@@ -227,11 +409,26 @@ namespace ByteForge
 
         const std::string& name = entity.GetComponent<TagComponent>().Tag;
 
-        const std::vector<ShapePart> parts = CollectShapes(entity, world.Scale);
+        JPH::EMotionType motion = ToMotionType(rigidbody.Type);
+        const JPH::EAllowedDOFs dofs = AllowedDOFs(rigidbody);
+        if (motion == JPH::EMotionType::Dynamic && dofs == JPH::EAllowedDOFs::None)
+            motion = JPH::EMotionType::Static;
+
+        const ShapeContext context{
+            .BodyMaterial = rigidbody.Material,
+            .Static       = motion == JPH::EMotionType::Static,
+            .Name         = name
+        };
+
+        std::vector<ShapePart> parts;
+        AddEntityShapes(entity, world.Scale, glm::vec3(0.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f), context, parts);
+        AddChildShapes(entity, world, context, parts);
+
         if (parts.empty())
         {
             rigidbody.m_RuntimeFailed = true;
-            CORE_WARN("Physics3D: '{}' has a Rigidbody 3D but no 3D collider, it takes no part in physics", name);
+            CORE_WARN("Physics3D: '{}' has a Rigidbody 3D but no 3D collider on it or its children, "
+                      "it takes no part in physics", name);
             return;
         }
 
@@ -242,11 +439,6 @@ namespace ByteForge
             CORE_WARN("Physics3D: the colliders of '{}' are invalid: {}", name, shape.GetError().c_str());
             return;
         }
-
-        JPH::EMotionType motion = ToMotionType(rigidbody.Type);
-        const JPH::EAllowedDOFs dofs = AllowedDOFs(rigidbody);
-        if (motion == JPH::EMotionType::Dynamic && dofs == JPH::EAllowedDOFs::None)
-            motion = JPH::EMotionType::Static;
 
         JPH::BodyCreationSettings settings(shape.Get(), ToJolt(world.Position), ToJolt(glm::normalize(world.Rotation)),
                                            motion, motion == JPH::EMotionType::Static ? NonMovingLayer : MovingLayer);
@@ -314,27 +506,28 @@ namespace ByteForge
 
     void Physics3DWorld::RebuildBody(const Entity entity)
     {
-        auto* rigidbody = entity.TryGetComponent<Rigidbody3DComponent>();
-        if (rigidbody == nullptr) return;
+        const Entity owner = FindRigidbody3DOwner(entity);
+        if (!owner.IsValid()) return;
 
+        auto& rigidbody = owner.GetComponent<Rigidbody3DComponent>();
         JPH::BodyInterface& bodies = m_Impl->System.GetBodyInterface();
 
         glm::vec3 linear{ 0.0f };
         glm::vec3 angular{ 0.0f };
-        if (rigidbody->HasRuntimeBody())
+        if (rigidbody.HasRuntimeBody())
         {
-            const JPH::BodyID id(rigidbody->m_RuntimeBodyId);
+            const JPH::BodyID id(rigidbody.m_RuntimeBodyId);
             linear = ToGlm(bodies.GetLinearVelocity(id));
             angular = ToGlm(bodies.GetAngularVelocity(id));
-            DestroyBody(*rigidbody);
+            DestroyBody(rigidbody);
         }
 
-        rigidbody->m_RuntimeFailed = false;
-        CreateBody(entity);
+        rigidbody.m_RuntimeFailed = false;
+        CreateBody(owner);
 
-        if (rigidbody->HasRuntimeBody() && rigidbody->Type == Rigidbody3DComponent::BodyType::Dynamic)
+        if (rigidbody.HasRuntimeBody() && rigidbody.Type == Rigidbody3DComponent::BodyType::Dynamic)
         {
-            const JPH::BodyID id(rigidbody->m_RuntimeBodyId);
+            const JPH::BodyID id(rigidbody.m_RuntimeBodyId);
             bodies.SetLinearAndAngularVelocity(id, ToJolt(linear), ToJolt(angular));
         }
     }

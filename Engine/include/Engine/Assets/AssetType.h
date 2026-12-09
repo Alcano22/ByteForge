@@ -27,7 +27,8 @@ namespace ByteForge
         Model,
         Mesh,
         Shader,
-        EnvironmentMap
+        EnvironmentMap,
+        PhysicsMaterial3D
     };
 
     BYTEFORGE_API const char* AssetTypeToString(AssetType type);

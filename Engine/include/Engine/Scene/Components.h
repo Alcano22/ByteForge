@@ -28,3 +28,5 @@
 #include "Engine/Scene/Components/BoxCollider3DComponent.h"
 #include "Engine/Scene/Components/SphereCollider3DComponent.h"
 #include "Engine/Scene/Components/CapsuleCollider3DComponent.h"
+#include "Engine/Scene/Components/ConvexHullCollider3DComponent.h"
+#include "Engine/Scene/Components/MeshCollider3DComponent.h"

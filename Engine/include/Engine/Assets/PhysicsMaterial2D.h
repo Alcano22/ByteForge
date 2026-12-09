@@ -7,7 +7,7 @@
 
 namespace ByteForge
 {
-    inline constexpr const char* PhysicsMaterialExtension = ".bfphysmat";
+    inline constexpr const char* PhysicsMaterial2DExtension = ".bfphysmat2d";
 
     struct PhysicsMaterial2D
     {
@@ -17,10 +17,10 @@ namespace ByteForge
         bool operator==(const PhysicsMaterial2D&) const = default;
     };
 
-    class PhysicsMaterialAsset
+    class PhysicsMaterial2DAsset
     {
     public:
-        PhysicsMaterialAsset(const UUID handle, const PhysicsMaterial2D& material)
+        PhysicsMaterial2DAsset(const UUID handle, const PhysicsMaterial2D& material)
             : m_Handle(handle), m_Material(material) {}
 
         [[nodiscard]] UUID GetHandle() const { return m_Handle; }

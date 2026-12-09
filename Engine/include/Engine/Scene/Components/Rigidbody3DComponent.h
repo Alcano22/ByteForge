@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/Core/Core.h"
+#include "Engine/Assets/PhysicsMaterial3D.h"
 #include "Engine/Scene/PhysicsLayers.h"
 
 #include <glm/glm.hpp>
@@ -31,13 +32,16 @@ namespace ByteForge
         u32 Layer = PhysicsLayers::DefaultLayer;
         u32 CollisionMask = PhysicsLayers::AllLayers;
 
+        Ref<PhysicsMaterial3DAsset> Material;
+
         Rigidbody3DComponent() = default;
 
         Rigidbody3DComponent(const Rigidbody3DComponent& other)
             : Type(other.Type), Mass(other.Mass), LinearDamping(other.LinearDamping),
               AngularDamping(other.AngularDamping), GravityScale(other.GravityScale),
               ContinuousCollision(other.ContinuousCollision), LockPosition(other.LockPosition),
-              LockRotation(other.LockRotation), Layer(other.Layer), CollisionMask(other.CollisionMask) {}
+              LockRotation(other.LockRotation), Layer(other.Layer), CollisionMask(other.CollisionMask),
+              Material(other.Material) {}
 
         Rigidbody3DComponent& operator=(const Rigidbody3DComponent& other)
         {
@@ -51,6 +55,7 @@ namespace ByteForge
             LockRotation = other.LockRotation;
             Layer = other.Layer;
             CollisionMask = other.CollisionMask;
+            Material = other.Material;
             return *this;
         }
 

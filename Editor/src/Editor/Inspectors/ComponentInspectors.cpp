@@ -10,6 +10,7 @@
 #include <Engine/Scene/TilemapCollision.h>
 #include <Engine/Scene/SceneCamera.h>
 #include <Engine/Scene/ColliderGeometry3D.h>
+#include <Engine/Scene/Collider3DQueries.h>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -370,18 +371,18 @@ namespace ByteForge
             ImGui::TextDisabled("Shines along the entity's local -Z axis, turn it with the rotation");
         }
 
-        bool EditPhysicsMaterial(const char* label, Ref<PhysicsMaterialAsset>& material,
+        bool EditPhysicsMaterial(const char* label, Ref<PhysicsMaterial2DAsset>& material,
                                  Selection& selection, const char* noneText)
         {
             UUID handle = material ? material->GetHandle() : UUID(0);
             if (!EditorUI::AssetReferenceField(label, AssetType::PhysicsMaterial2D, handle, selection, noneText))
                 return false;
 
-            material = handle.IsSet() ? AssetManager::LoadPhysicsMaterial(handle) : nullptr;
+            material = handle.IsSet() ? AssetManager::LoadPhysicsMaterial2D(handle) : nullptr;
             return true;
         }
 
-        bool DrawColliderSettings(f32& density, bool& isSensor, Ref<PhysicsMaterialAsset>& material,
+        bool DrawColliderSettings(f32& density, bool& isSensor, Ref<PhysicsMaterial2DAsset>& material,
                                   Selection& selection)
         {
             bool changed = ImGui::DragFloat("Density", &density, 0.05f, 0.0f, MaxFloat);
@@ -512,11 +513,15 @@ namespace ByteForge
             return changed;
         }
 
-        bool HasCollider3D(const Entity entity)
+        bool EditPhysicsMaterial3D(const char* label, Ref<PhysicsMaterial3DAsset>& material,
+                                   Selection& selection, const char* noneText)
         {
-            return entity.HasComponent<BoxCollider3DComponent>() ||
-                   entity.HasComponent<SphereCollider3DComponent>() ||
-                   entity.HasComponent<CapsuleCollider3DComponent>();
+            UUID handle = material ? material->GetHandle() : UUID(0);
+            if (!EditorUI::AssetReferenceField(label, AssetType::PhysicsMaterial3D, handle, selection, noneText))
+                return false;
+
+            material = handle.IsSet() ? AssetManager::LoadPhysicsMaterial3D(handle) : nullptr;
+            return true;
         }
 
         void RebuildWhileRunning(const Entity entity, const bool changed)
@@ -527,11 +532,16 @@ namespace ByteForge
 
         void DrawRigidbody3DHint(const Entity entity)
         {
-            if (!entity.HasComponent<Rigidbody3DComponent>())
-                ImGui::TextDisabled("Add a Rigidbody 3D (usually Static) so it takes part in physics");
+            if (!FindRigidbody3DOwner(entity).IsValid())
+                ImGui::TextDisabled("Add a Rigidbody 3D here or on a parent so it takes part in physics");
         }
 
-        void DrawRigidbody3D(Rigidbody3DComponent& rigidbody, const Entity entity, EditorContext&)
+        bool DrawCollider3DMaterial(Ref<PhysicsMaterial3DAsset>& material, EditorContext& context)
+        {
+            return EditPhysicsMaterial3D("Material", material, context.SelectionContext, "None (from Rigidbody)");
+        }
+
+        void DrawRigidbody3D(Rigidbody3DComponent& rigidbody, const Entity entity, EditorContext& context)
         {
             bool changed = EditorUI::EnumCombo<Rigidbody3DComponent::BodyType>(
                 "Body Type", rigidbody.Type, magic_enum::enum_values<Rigidbody3DComponent::BodyType>());
@@ -559,37 +569,75 @@ namespace ByteForge
                 changed = true;
             }
             changed |= DrawCollisionMask("Collides with", rigidbody.CollisionMask);
+            changed |= EditPhysicsMaterial3D("Material", rigidbody.Material, context.SelectionContext, "None (default)");
 
             RebuildWhileRunning(entity, changed);
 
-            if (!HasCollider3D(entity))
-                ImGui::TextDisabled("Add a Box, Sphere or Capsule Collider 3D to give the body a shape");
+            if (!HasBodyCollider3D(entity))
+                ImGui::TextDisabled("Add a 3D collider here or on a child to give the body a shape");
         }
 
-        void DrawBoxCollider3D(BoxCollider3DComponent& collider, const Entity entity, EditorContext&)
+        void DrawBoxCollider3D(BoxCollider3DComponent& collider, const Entity entity, EditorContext& context)
         {
             bool changed = ImGui::DragFloat3("Center", glm::value_ptr(collider.Center), 0.02f);
             changed |= ImGui::DragFloat3("Size", glm::value_ptr(collider.Size), 0.02f, MinColliderExtent, MaxFloat);
+            changed |= DrawCollider3DMaterial(collider.Material, context);
             RebuildWhileRunning(entity, changed);
             DrawRigidbody3DHint(entity);
         }
 
-        void DrawSphereCollider3D(SphereCollider3DComponent& collider, const Entity entity, EditorContext&)
+        void DrawSphereCollider3D(SphereCollider3DComponent& collider, const Entity entity, EditorContext& context)
         {
             bool changed = ImGui::DragFloat3("Center", glm::value_ptr(collider.Center), 0.02f);
             changed |= ImGui::DragFloat("Radius", &collider.Radius, 0.02f, MinColliderExtent, MaxFloat);
+            changed |= DrawCollider3DMaterial(collider.Material, context);
             RebuildWhileRunning(entity, changed);
             DrawRigidbody3DHint(entity);
         }
 
-        void DrawCapsuleCollider3D(CapsuleCollider3DComponent& collider, const Entity entity, EditorContext&)
+        void DrawCapsuleCollider3D(CapsuleCollider3DComponent& collider, const Entity entity, EditorContext& context)
         {
             bool changed = ImGui::DragFloat3("Center", glm::value_ptr(collider.Center), 0.02f);
             changed |= ImGui::DragFloat("Radius", &collider.Radius, 0.02f, MinColliderExtent, MaxFloat);
             changed |= ImGui::DragFloat("Height", &collider.Height, 0.02f, MinColliderExtent, MaxFloat);
             ImGui::SetItemTooltip("Total height including both rounded ends; below twice the radius it is a sphere");
             changed |= EditorUI::EnumCombo<ColliderAxis>("Axis", collider.Axis, magic_enum::enum_values<ColliderAxis>());
+            changed |= DrawCollider3DMaterial(collider.Material, context);
             RebuildWhileRunning(entity, changed);
+            DrawRigidbody3DHint(entity);
+        }
+
+        void DrawConvexHullCollider3D(ConvexHullCollider3DComponent& collider,
+                                      const Entity entity, EditorContext& context)
+        {
+            bool changed = EditorUI::AssetReferenceField("Mesh", AssetType::Mesh, collider.Mesh,
+                                                         context.SelectionContext, "None");
+            ImGui::SetItemTooltip("The hull wraps all vertices of this mesh; a simple version of the model is faster");
+            changed |= DrawCollider3DMaterial(collider.Material, context);
+            RebuildWhileRunning(entity, changed);
+
+            if (!collider.Mesh.IsSet())
+                ImGui::TextDisabled("Pick a mesh, e.g. from a model in the Assets panel");
+            DrawRigidbody3DHint(entity);
+        }
+
+        void DrawMeshCollider3D(MeshCollider3DComponent& collider, const Entity entity, EditorContext& context)
+        {
+            bool changed = EditorUI::AssetReferenceField("Mesh", AssetType::Mesh, collider.Mesh,
+                                                         context.SelectionContext, "None");
+            ImGui::SetItemTooltip("Collides with exactly these triangles; use a low-poly collision mesh where you can");
+            changed |= DrawCollider3DMaterial(collider.Material, context);
+            RebuildWhileRunning(entity, changed);
+
+            if (!collider.Mesh.IsSet())
+                ImGui::TextDisabled("Pick a mesh, e.g. from a model in the Assets panel");
+
+            const Entity owner = FindRigidbody3DOwner(entity);
+            if (owner.IsValid() && owner.GetComponent<Rigidbody3DComponent>().Type != Rigidbody3DComponent::BodyType::Static)
+            {
+                EditorUI::ErrorText("Only static bodies can use exact triangles; this one uses the convex hull of "
+                                    "the mesh instead");
+            }
             DrawRigidbody3DHint(entity);
         }
 
@@ -935,26 +983,28 @@ namespace ByteForge
         constexpr std::array Inspectors{
             InspectTransform(),
             Inspect<SpriteRendererComponent, DrawSpriteRenderer>("Sprite Renderer", EditorIcon::ComponentSprite),
-            Inspect<TilemapComponent, DrawTilemap>("Tilemap", EditorIcon::FileTileset),
-            Inspect<MeshRendererComponent, DrawMeshRenderer>("Mesh Renderer", EditorIcon::FileGeneric),
+            Inspect<TilemapComponent, DrawTilemap>("Tilemap", EditorIcon::ComponentTilemap),
+            Inspect<MeshRendererComponent, DrawMeshRenderer>("Mesh Renderer", EditorIcon::ComponentMeshRenderer),
             Inspect<CameraComponent, DrawCamera>("Camera", EditorIcon::ComponentCamera),
-            Inspect<Light2DComponent, DrawLight2D>("Light 2D", EditorIcon::ComponentLight),
-            Inspect<Light3DComponent, DrawLight3D>("Light 3D", EditorIcon::ComponentLight),
-            Inspect<Rigidbody2DComponent, DrawRigidbody2D>("Rigidbody 2D", EditorIcon::ComponentRigidbody),
-            Inspect<BoxCollider2DComponent, DrawBoxCollider2D>("Box Collider 2D", EditorIcon::ComponentBoxCollider),
+            Inspect<Light2DComponent, DrawLight2D>("Light 2D", EditorIcon::ComponentLight2D),
+            Inspect<Light3DComponent, DrawLight3D>("Light 3D", EditorIcon::ComponentLight3D),
+            Inspect<Rigidbody2DComponent, DrawRigidbody2D>("Rigidbody 2D", EditorIcon::ComponentRigidbody2D),
+            Inspect<BoxCollider2DComponent, DrawBoxCollider2D>("Box Collider 2D", EditorIcon::ComponentBoxCollider2D),
             Inspect<CircleCollider2DComponent, DrawCircleCollider2D>("Circle Collider 2D", EditorIcon::ComponentCircleCollider),
-            Inspect<TilemapCollider2DComponent, DrawTilemapCollider2D>("Tilemap Collider 2D", EditorIcon::ComponentBoxCollider),
+            Inspect<TilemapCollider2DComponent, DrawTilemapCollider2D>("Tilemap Collider 2D", EditorIcon::ComponentTilemapCollider),
             Inspect<AudioSourceComponent, DrawAudioSource>("Audio Source", EditorIcon::ComponentAudioSource),
-            Inspect<AnimatorComponent, DrawAnimator>("Animator", EditorIcon::FileAnimationClip),
+            Inspect<AnimatorComponent, DrawAnimator>("Animator", EditorIcon::ComponentAnimator),
             Inspect<RectTransformComponent, DrawRectTransform>("Rect Transform", EditorIcon::ComponentTransform, false),
-            Inspect<CanvasComponent, DrawCanvas>("Canvas", EditorIcon::FileGeneric),
-            Inspect<Rigidbody3DComponent, DrawRigidbody3D>("Rigidbody 3D", EditorIcon::ComponentRigidbody),
-            Inspect<BoxCollider3DComponent, DrawBoxCollider3D>("Box Collider 3D", EditorIcon::ComponentBoxCollider),
-            Inspect<SphereCollider3DComponent, DrawSphereCollider3D>("Sphere Collider 3D", EditorIcon::ComponentCircleCollider),
-            Inspect<CapsuleCollider3DComponent, DrawCapsuleCollider3D>("Capsule Collider 3D", EditorIcon::ComponentCircleCollider),
-            InspectUIElement<ImageComponent, DrawImage>("Image", EditorIcon::ComponentSprite),
-            InspectUIElement<ButtonComponent, DrawButton>("Button", EditorIcon::ComponentSprite),
-            InspectUIElement<TextComponent, DrawTextComponent>("Text", EditorIcon::FileFont)
+            Inspect<CanvasComponent, DrawCanvas>("Canvas", EditorIcon::ComponentCanvas),
+            Inspect<Rigidbody3DComponent, DrawRigidbody3D>("Rigidbody 3D", EditorIcon::ComponentRigidbody3D),
+            Inspect<BoxCollider3DComponent, DrawBoxCollider3D>("Box Collider 3D", EditorIcon::ComponentBoxCollider3D),
+            Inspect<SphereCollider3DComponent, DrawSphereCollider3D>("Sphere Collider 3D", EditorIcon::ComponentSphereCollider),
+            Inspect<CapsuleCollider3DComponent, DrawCapsuleCollider3D>("Capsule Collider 3D", EditorIcon::ComponentCapsuleCollider),
+            Inspect<ConvexHullCollider3DComponent, DrawConvexHullCollider3D>("Convex Hull Collider 3D", EditorIcon::ComponentConvexCollider),
+            Inspect<MeshCollider3DComponent, DrawMeshCollider3D>("Mesh Collider 3D", EditorIcon::ComponentMeshCollider),
+            InspectUIElement<ImageComponent, DrawImage>("Image", EditorIcon::ComponentImage),
+            InspectUIElement<ButtonComponent, DrawButton>("Button", EditorIcon::ComponentButton),
+            InspectUIElement<TextComponent, DrawTextComponent>("Text", EditorIcon::ComponentText)
         };
     }
 

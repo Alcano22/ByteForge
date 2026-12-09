@@ -1,4 +1,5 @@
 #include "Engine/Scene/Components/BoxCollider3DComponent.h"
+#include "Scene/Components/ComponentJson.h"
 #include "Scripting/ScriptValueJson.h"
 
 #include <nlohmann/json.hpp>
@@ -11,11 +12,15 @@ namespace ByteForge
     {
         json["center"] = ToJson(component.Center);
         json["size"]   = ToJson(component.Size);
+
+        ComponentJson::WritePhysicsMaterial3D(json, component.Material);
     }
 
     void BoxCollider3DComponent::Read(BoxCollider3DComponent& component, const nlohmann::json& json)
     {
         component.Center = json.contains("center") ? ToVec3(json.at("center")) : glm::vec3(0.0f);
         component.Size   = json.contains("size") ? ToVec3(json.at("size")) : glm::vec3(1.0f);
+
+        component.Material = ComponentJson::ReadPhysicsMaterial3D(json);
     }
 }

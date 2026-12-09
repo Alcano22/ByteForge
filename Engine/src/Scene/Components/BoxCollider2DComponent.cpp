@@ -14,7 +14,7 @@ namespace ByteForge
         json["size"]     = ToJson(component.Size);
         json["density"]  = component.Density;
         json["isSensor"] = component.IsSensor;
-        ComponentJson::WriteMaterial(json, component.Material);
+        ComponentJson::WritePhysicsMaterial2D(json, component.Material);
     }
 
     void BoxCollider2DComponent::Read(BoxCollider2DComponent& component, const nlohmann::json& json)
@@ -23,6 +23,6 @@ namespace ByteForge
         component.Size     = ToVec2(json.at("size"));
         component.Density  = json.value("density", 1.0f);
         component.IsSensor = json.value("isSensor", false);
-        component.Material = ComponentJson::ReadMaterial(json);
+        component.Material = ComponentJson::ReadPhysicsMaterial2D(json);
     }
 }

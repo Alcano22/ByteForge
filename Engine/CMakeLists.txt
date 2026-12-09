@@ -138,6 +138,8 @@ add_library(Engine SHARED
         src/Scene/Components/BoxCollider3DComponent.cpp
         src/Scene/Components/SphereCollider3DComponent.cpp
         src/Scene/Components/CapsuleCollider3DComponent.cpp
+        src/Scene/Components/ConvexHullCollider3DComponent.cpp
+        src/Scene/Components/MeshCollider3DComponent.cpp
         src/Physics/JoltRuntime.cpp
         src/UI/GameUI.cpp
         src/Assets/AssetManager.cpp

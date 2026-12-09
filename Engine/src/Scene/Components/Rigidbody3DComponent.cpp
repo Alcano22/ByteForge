@@ -1,5 +1,6 @@
 #include "Engine/Scene/Components/Rigidbody3DComponent.h"
 #include "Engine/Scene/Physics3DWorld.h"
+#include "Scene/Components/ComponentJson.h"
 
 #include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
@@ -61,11 +62,13 @@ namespace ByteForge
         json["lockRotation"]        = WriteAxes(component.LockRotation);
         json["layer"]               = component.Layer;
         json["collisionMask"]       = component.CollisionMask;
+
+        ComponentJson::WritePhysicsMaterial3D(json, component.Material);
     }
 
     void Rigidbody3DComponent::Read(Rigidbody3DComponent& component, const nlohmann::json& json)
     {
-        constexpr Rigidbody3DComponent defaults;
+        const Rigidbody3DComponent defaults;
 
         const std::optional<BodyType> type = magic_enum::enum_cast<BodyType>(json.value("type", std::string("Static")));
         component.Type = type.value_or(BodyType::Static);
@@ -82,5 +85,7 @@ namespace ByteForge
         component.LockRotation = ReadAxes(json, "lockRotation");
         component.Layer = std::min(json.value("layer", PhysicsLayers::DefaultLayer), PhysicsLayers::Count - 1);
         component.CollisionMask = json.value("collisionMask", PhysicsLayers::AllLayers);
+
+        component.Material = ComponentJson::ReadPhysicsMaterial3D(json);
     }
 }

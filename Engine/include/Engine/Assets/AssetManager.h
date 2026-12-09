@@ -1,7 +1,8 @@
 #pragma once
 
 #include "Engine/Core/Core.h"
-#include "Engine/Assets/PhysicsMaterial.h"
+#include "Engine/Assets/PhysicsMaterial2D.h"
+#include "Engine/Assets/PhysicsMaterial3D.h"
 #include "Engine/Assets/TextureAsset.h"
 #include "Engine/Assets/AnimationClip.h"
 #include "Engine/Assets/AnimatorController.h"
@@ -40,12 +41,15 @@ namespace ByteForge
         [[nodiscard]] static Ref<Sprite> LoadSprite(UUID handle);
         static void ReloadSprites(UUID texture);
 
-        [[nodiscard]] static Ref<PhysicsMaterialAsset> LoadPhysicsMaterial(UUID handle);
+        [[nodiscard]] static Ref<PhysicsMaterial2DAsset> LoadPhysicsMaterial2D(UUID handle);
+        static void SetPhysicsMaterial2D(UUID handle, const PhysicsMaterial2D& material);
+        static bool SavePhysicsMaterial2D(UUID handle);
+        [[nodiscard]] static Result<UUID> CreatePhysicsMaterial2D(const fs::path& relativePath);
 
-        static void SetPhysicsMaterial(UUID handle, const PhysicsMaterial2D& material);
-        static bool SavePhysicsMaterial(UUID handle);
-
-        [[nodiscard]] static Result<UUID> CreatePhysicsMaterial(const fs::path& relativePath);
+        [[nodiscard]] static Ref<PhysicsMaterial3DAsset> LoadPhysicsMaterial3D(UUID handle);
+        static void SetPhysicsMaterial3D(UUID handle, const PhysicsMaterial3D& material);
+        static bool SavePhysicsMaterial3D(UUID handle);
+        [[nodiscard]] static Result<UUID> CreatePhysicsMaterial3D(const fs::path& relativePath);
 
         [[nodiscard]] static Result<UUID> CreateScriptGraph(const fs::path& relativePath);
 
@@ -95,6 +99,7 @@ namespace ByteForge
 
         [[nodiscard]] static Ref<const ModelData> LoadModel(UUID handle);
         [[nodiscard]] static Ref<Mesh> LoadMesh(UUID handle);
+        [[nodiscard]] static Ref<const ModelMeshData> LoadMeshData(UUID handle);
 
         [[nodiscard]] static std::span<const UUID> GetMeshMaterials(UUID mesh);
         [[nodiscard]] static Result<usize> ExtractModelMaterials(UUID model);

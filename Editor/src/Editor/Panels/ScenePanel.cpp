@@ -270,7 +270,7 @@ namespace ByteForge
                     SceneUI::Render(*scene, m_Canvas.GetUIRenderer(), m_UIFrame, m_Camera);
 
                 lines.BeginScene(camera);
-                SceneGizmos::DrawColliders(lines, *scene, MakeGizmoView(), selected, m_Colliders);
+                SceneGizmos::DrawColliders2D(lines, *scene, MakeGizmoView(), selected, m_Colliders);
                 if (view3D)
                     SceneGizmos::DrawColliders3D(lines, *scene, selected, m_Colliders);
                 if (!outlined && selected.IsValid() && !selected.HasComponent<RectTransformComponent>() &&

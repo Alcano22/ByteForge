@@ -249,3 +249,44 @@ TEST_CASE("A dynamic sphere falls and comes to rest on a static box", "[scene][p
 
     CHECK_THAT(ball.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.0, 0.05));
 }
+
+TEST_CASE("Colliders on children become part of their parent's body", "[scene][physics3d]")
+{
+    Scene scene;
+
+    const Entity floor = scene.CreateEntity("Floor");
+    floor.AddComponent<Rigidbody3DComponent>();
+    floor.AddComponent<BoxCollider3DComponent>().Size = { 10.0f, 1.0f, 10.0f };
+
+    const Entity body = scene.CreateEntity("Body");
+    body.GetComponent<TransformComponent>().Position = { 0.0f, 3.0f, 0.0f };
+    body.AddComponent<Rigidbody3DComponent>().Type = Rigidbody3DComponent::BodyType::Dynamic;
+
+    const Entity shape = scene.CreateEntity("Shape");
+    shape.SetParent(body, false);
+    shape.AddComponent<SphereCollider3DComponent>();
+
+    Physics3DWorld world;
+    world.EnsureBodiesCreated(scene);
+    REQUIRE(body.GetComponent<Rigidbody3DComponent>().HasRuntimeBody());
+
+    for (i32 i = 0; i < 180; ++i)
+        world.Step(Physics3DWorld::FixedTimestep, scene);
+
+    CHECK_THAT(body.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.0, 0.05));
+    CHECK_THAT(shape.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.0, 0.05));
+}
+
+TEST_CASE("3D collider materials and meshes survive the round trip", "[scene][physics3d][serializer]")
+{
+    Scene scene;
+    const Entity entity = scene.CreateEntity("Rock");
+    entity.AddComponent<ConvexHullCollider3DComponent>().Mesh = UUID(4242);
+
+    Scene loaded;
+    SceneSerializer::Deserialize(loaded, SceneSerializer::Serialize(scene));
+
+    const Entity read = loaded.FindEntityByUUID(entity.GetUUID());
+    CHECK(read.GetComponent<ConvexHullCollider3DComponent>().Mesh == UUID(4242));
+    CHECK_FALSE(read.GetComponent<ConvexHullCollider3DComponent>().Material);
+}

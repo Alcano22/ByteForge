@@ -31,7 +31,7 @@ namespace ByteForge
         void DrawGrid(LineRenderer& lines, const EditorCamera2D& camera);
         void DrawGrid(LineRenderer& lines, const EditorCamera3D& camera);
 
-        void DrawColliders(LineRenderer& lines, Scene& scene, const GizmoView& view,
+        void DrawColliders2D(LineRenderer& lines, Scene& scene, const GizmoView& view,
                            Entity selected, ColliderVisibility visibility);
 
         void DrawColliders3D(LineRenderer& lines, Scene& scene, Entity selected, ColliderVisibility visibility);

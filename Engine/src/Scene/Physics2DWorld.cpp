@@ -49,7 +49,7 @@ namespace ByteForge
             return Entity(UnpackEntity(b2Body_GetUserData(b2Shape_GetBody(shapeId))), const_cast<Scene*>(&scene));
         }
 
-        PhysicsMaterial2D ResolveMaterial(const Ref<PhysicsMaterialAsset>& colliderMaterial,
+        PhysicsMaterial2D ResolveMaterial(const Ref<PhysicsMaterial2DAsset>& colliderMaterial,
                                           const Rigidbody2DComponent& rigidbody)
         {
             if (colliderMaterial)

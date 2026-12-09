@@ -153,6 +153,7 @@ namespace ByteForge
             case AssetType::Model:              return ModelAssetSettings{};
             case AssetType::Shader:             return std::monostate{};
             case AssetType::EnvironmentMap:     return EnvironmentMapSettings{};
+            case AssetType::PhysicsMaterial3D:  return std::monostate{};
             case AssetType::None:               break;
         }
         return std::monostate{};
@@ -291,6 +292,7 @@ namespace ByteForge
                 }
                 return settings;
             }
+            case AssetType::PhysicsMaterial3D:  return std::monostate{};
             case AssetType::None:               break;
         }
 

@@ -236,9 +236,9 @@ namespace ByteForge::EditorUI
             ImGui::TreePop();
         }
 
-        void DrawPhysicsMaterialInspector(const AssetMetadata& metadata)
+        void DrawPhysicsMaterial2DInspector(const AssetMetadata& metadata)
         {
-            PhysicsMaterial2D material = AssetManager::LoadPhysicsMaterial(metadata.Handle)->GetMaterial();
+            PhysicsMaterial2D material = AssetManager::LoadPhysicsMaterial2D(metadata.Handle)->GetMaterial();
 
             bool changed = ImGui::DragFloat("Friction", &material.Friction, 0.01f, 0.0f, FLT_MAX, "%.2f");
             bool committed = ImGui::IsItemDeactivatedAfterEdit();
@@ -247,9 +247,39 @@ namespace ByteForge::EditorUI
             committed |= ImGui::IsItemDeactivatedAfterEdit();
 
             if (changed)
-                AssetManager::SetPhysicsMaterial(metadata.Handle, material);
+                AssetManager::SetPhysicsMaterial2D(metadata.Handle, material);
             if (committed)
-                AssetManager::SavePhysicsMaterial(metadata.Handle);
+                AssetManager::SavePhysicsMaterial2D(metadata.Handle);
+        }
+
+        void DrawPhysicsMaterial3DInspector(const AssetMetadata& metadata)
+        {
+            PhysicsMaterial3D material = AssetManager::LoadPhysicsMaterial3D(metadata.Handle)->GetMaterial();
+
+            bool changed = ImGui::DragFloat("Friction", &material.Friction, 0.01f, 0.0f, FLT_MAX, "%.2f");
+            bool committed = ImGui::IsItemDeactivatedAfterEdit();
+
+            changed |= ImGui::DragFloat("Bounciness", &material.Bounciness, 0.01f, 0.0f, 1.0f, "%.2f");
+            committed |= ImGui::IsItemDeactivatedAfterEdit();
+
+            constexpr const char* combineTooltip =
+                "How this value combines with the other material on contact. If the two disagree, the stronger "
+                "rule wins: Average < Minimum < Multiply < Maximum";
+
+            if (EditorUI::EnumCombo<PhysicsCombine>("Friction Combine", material.FrictionCombine,
+                                                    magic_enum::enum_values<PhysicsCombine>()))
+                changed = committed = true;
+            ImGui::SetItemTooltip("%s", combineTooltip);
+
+            if (EditorUI::EnumCombo<PhysicsCombine>("Bounce Combine", material.BounceCombine,
+                                                    magic_enum::enum_values<PhysicsCombine>()))
+                changed = committed = true;
+            ImGui::SetItemTooltip("%s", combineTooltip);
+
+            if (changed)
+                AssetManager::SetPhysicsMaterial3D(metadata.Handle, material);
+            if (committed)
+                AssetManager::SavePhysicsMaterial3D(metadata.Handle);
         }
 
         void DrawAudioClipInspector(const AssetMetadata& metadata)
@@ -1133,7 +1163,8 @@ namespace ByteForge::EditorUI
                     context.Dialogs.RequestOpen(handle);
                 ImGui::TextDisabled("or double-click it in the Assets panel");
                 break;
-            case AssetType::PhysicsMaterial2D:  DrawPhysicsMaterialInspector(metadata);             break;
+            case AssetType::PhysicsMaterial2D:  DrawPhysicsMaterial2DInspector(metadata);           break;
+            case AssetType::PhysicsMaterial3D:  DrawPhysicsMaterial3DInspector(metadata);           break;
             case AssetType::AnimationClip:      DrawAnimationClipInspector(metadata, context);      break;
             case AssetType::AnimatorController: DrawAnimatorControllerInspector(metadata, context); break;
             case AssetType::AudioClip:          DrawAudioClipInspector(metadata);                   break;

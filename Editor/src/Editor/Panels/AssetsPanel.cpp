@@ -1032,7 +1032,9 @@ namespace ByteForge
             if (ImGui::MenuItem("Tileset"))
                 CreateTileset();
             if (ImGui::MenuItem("Physics Material 2D"))
-                CreatePhysicsMaterial();
+                CreatePhysicsMaterial2D();
+            if (ImGui::MenuItem("Physics Material 3D"))
+                CreatePhysicsMaterial3D();
             if (ImGui::MenuItem("Animation Clip"))
                 CreateAnimationClip();
             if (ImGui::MenuItem("Animator Controller"))
@@ -1081,11 +1083,24 @@ namespace ByteForge
         RenameAfterRefresh(path);
     }
 
-    void AssetsPanel::CreatePhysicsMaterial()
+    void AssetsPanel::CreatePhysicsMaterial2D()
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Physics Material", PhysicsMaterialExtension);
+        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Physics Material 2D", PhysicsMaterial2DExtension);
 
-        if (const auto created = AssetManager::CreatePhysicsMaterial(path); !created)
+        if (const auto created = AssetManager::CreatePhysicsMaterial2D(path); !created)
+        {
+            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
+            return;
+        }
+
+        RenameAfterRefresh(path);
+    }
+
+    void AssetsPanel::CreatePhysicsMaterial3D()
+    {
+        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Physics Material 3D", PhysicsMaterial3DExtension);
+
+        if (const auto created = AssetManager::CreatePhysicsMaterial3D(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;

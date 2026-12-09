@@ -1,0 +1,21 @@
+#include "Engine/Scene/Components/MeshCollider3DComponent.h"
+#include "Scene/Components/ComponentJson.h"
+
+#include <nlohmann/json.hpp>
+
+namespace ByteForge
+{
+    void MeshCollider3DComponent::Write(const MeshCollider3DComponent& component, nlohmann::json& json)
+    {
+        json["mesh"] = static_cast<u64>(component.Mesh);
+
+        ComponentJson::WritePhysicsMaterial3D(json, component.Material);
+    }
+
+    void MeshCollider3DComponent::Read(MeshCollider3DComponent& component, const nlohmann::json& json)
+    {
+        component.Mesh = UUID(json.value("mesh", u64{ 0 }));
+
+        component.Material = ComponentJson::ReadPhysicsMaterial3D(json);
+    }
+}

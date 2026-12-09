@@ -1,4 +1,5 @@
 #include "Engine/Scene/Components/SphereCollider3DComponent.h"
+#include "Scene/Components/ComponentJson.h"
 #include "Scripting/ScriptValueJson.h"
 
 #include <nlohmann/json.hpp>
@@ -11,11 +12,15 @@ namespace ByteForge
     {
         json["center"] = ToJson(component.Center);
         json["radius"] = component.Radius;
+
+        ComponentJson::WritePhysicsMaterial3D(json, component.Material);
     }
 
     void SphereCollider3DComponent::Read(SphereCollider3DComponent& component, const nlohmann::json& json)
     {
         component.Center = json.contains("center") ? ToVec3(json.at("center")) : glm::vec3(0.0f);
         component.Radius = json.value("radius", 0.5f);
+
+        component.Material = ComponentJson::ReadPhysicsMaterial3D(json);
     }
 }
