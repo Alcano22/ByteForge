@@ -16,6 +16,7 @@ namespace ByteForge
         f32 Radius = 0.5f;
         f32 Height = 2.0f;
         ColliderAxis Axis = ColliderAxis::Y;
+        bool IsSensor = false;
 
         Ref<PhysicsMaterial3DAsset> Material;
 

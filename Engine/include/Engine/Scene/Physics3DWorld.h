@@ -2,16 +2,20 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Core/NonCopyable.h"
+#include "Engine/Scene/PhysicsQuery3D.h"
 
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
+
+#include <vector>
 
 namespace ByteForge
 {
     class Scene;
     class Entity;
     struct Rigidbody3DComponent;
+    struct RaycastHit3D;
 
     class BYTEFORGE_API Physics3DWorld : NonCopyable
     {
@@ -28,7 +32,20 @@ namespace ByteForge
 
         void OnRigidbodyDestroyed(entt::registry& registry, entt::entity handle);
 
-        void Teleport(u32 bodyId, const glm::vec3& position, const glm::quat& rotation) const;
+        void Teleport(const Rigidbody3DComponent& rigidbody,
+                      const glm::vec3& position, const glm::quat& rotation) const;
+
+        [[nodiscard]] RaycastHit3D Raycast(const glm::vec3& origin, const glm::vec3& direction, f32 maxDistance,
+                                           const Scene& scene, const QueryFilter3D& filter = {}) const;
+        [[nodiscard]] std::vector<RaycastHit3D> RaycastAll(const glm::vec3& origin, const glm::vec3& direction,
+                                                           f32 maxDistance, const Scene& scene,
+                                                           const QueryFilter3D& filter = {});
+        [[nodiscard]] RaycastHit3D ShapeCast(const QueryShape3D& shape, const glm::vec3& origin,
+                                             const glm::quat& rotation, const glm::vec3& direction, f32 maxDistance,
+                                             const Scene& scene, const QueryFilter3D& filter = {}) const;
+        [[nodiscard]] std::vector<Entity> Overlap(const QueryShape3D& shape, const glm::vec3& position,
+                                                  const glm::quat& rotation, const Scene& scene,
+                                                  const QueryFilter3D& filter = {}) const;
 
     public:
         static constexpr f32 FixedTimestep = 1.0f / 60.0f;
@@ -41,6 +58,8 @@ namespace ByteForge
         void ApplyScaleChanges(Scene& scene);
         void MoveKinematicBodies(Scene& scene) const;
         void SyncTransforms(Scene& scene) const;
+        void SyncSensorBodies(Scene& scene) const;
+        void DispatchContactEvents(const Scene& scene);
 
     private:
         struct Impl;

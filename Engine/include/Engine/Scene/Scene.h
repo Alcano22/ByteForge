@@ -11,10 +11,12 @@
 #include "Engine/Renderer/Light3D.h"
 #include "Engine/Scene/UUID.h"
 #include "Engine/Scene/PhysicsLayers.h"
+#include "Engine/Scene/PhysicsQuery3D.h"
 #include "Engine/Scene/SceneTime.h"
 
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include <cstdint>
 #include <limits>
@@ -30,6 +32,7 @@ namespace ByteForge
     class Physics2DWorld;
     class Physics3DWorld;
     struct RaycastHit2D;
+    struct RaycastHit3D;
     struct TransformComponent;
     class ScriptRuntime;
     class ScriptInstance;
@@ -104,6 +107,16 @@ namespace ByteForge
 
         [[nodiscard]] RaycastHit2D Raycast2D(const glm::vec2& origin, const glm::vec2& direction,
                                              f32 maxDistance, u32 layerMask = PhysicsLayers::AllLayers) const;
+
+        [[nodiscard]] RaycastHit3D Raycast3D(const glm::vec3& origin, const glm::vec3& direction, f32 maxDistance,
+                                             const QueryFilter3D& filter = {}) const;
+        [[nodiscard]] std::vector<RaycastHit3D> RaycastAll3D(const glm::vec3& origin, const glm::vec3& direction,
+                                                             f32 maxDistance, const QueryFilter3D& filter = {}) const;
+        [[nodiscard]] RaycastHit3D ShapeCast3D(const QueryShape3D& shape, const glm::vec3& origin,
+                                               const glm::quat& rotation, const glm::vec3& direction, f32 maxDistance,
+                                               const QueryFilter3D& filter = {}) const;
+        [[nodiscard]] std::vector<Entity> Overlap3D(const QueryShape3D& shape, const glm::vec3& position,
+                                                    const glm::quat& rotation, const QueryFilter3D& filter = {}) const;
 
         template<typename... Components, typename Func>
         void Each(Func func)

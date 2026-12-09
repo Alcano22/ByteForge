@@ -11,6 +11,7 @@ namespace ByteForge
     struct ConvexHullCollider3DComponent
     {
         UUID Mesh{ 0 };
+        bool IsSensor = false;
         Ref<PhysicsMaterial3DAsset> Material;
 
         static void Write(const ConvexHullCollider3DComponent& component, nlohmann::json& json);

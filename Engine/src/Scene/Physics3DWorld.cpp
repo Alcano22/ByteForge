@@ -4,6 +4,7 @@
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Scene.h"
+#include "Engine/Scene/RaycastHit3D.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Assets/AssetManager.h"
 #include "Engine/Assets/Model.h"
@@ -12,8 +13,17 @@
 #include <Jolt/Physics/Body/Body.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyInterface.h>
+#include <Jolt/Physics/Body/BodyFilter.h>
+#include <Jolt/Physics/Body/BodyLock.h>
 #include <Jolt/Physics/Collision/GroupFilter.h>
 #include <Jolt/Physics/Collision/PhysicsMaterial.h>
+#include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/CollideShape.h>
+#include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
+#include <Jolt/Physics/Collision/ContactListener.h>
+#include <Jolt/Physics/Collision/NarrowPhaseQuery.h>
+#include <Jolt/Physics/Collision/RayCast.h>
+#include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
@@ -21,14 +31,19 @@
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
+#include <Jolt/Physics/Collision/Shape/SubShapeIDPair.h>
 #include <Jolt/Physics/PhysicsSystem.h>
 
 #include <algorithm>
+#include <mutex>
 #include <numbers>
+#include <optional>
 #include <ranges>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace ByteForge
@@ -136,6 +151,7 @@ namespace ByteForge
             JPH::Ref<JPH::ShapeSettings> Shape;
             glm::vec3 Position{ 0.0f };
             glm::quat Rotation{ 1.0f, 0.0f, 0.0f, 0.0f };
+            bool Sensor = false;
         };
 
         class ColliderMaterial final : public JPH::PhysicsMaterial
@@ -257,10 +273,12 @@ namespace ByteForge
         void AddEntityShapes(const Entity entity, const glm::vec3& scale, const glm::vec3& offset,
                              const glm::quat& turn, const ShapeContext& context, std::vector<ShapePart>& parts)
         {
-            const auto add = [&](JPH::ShapeSettings* shape, const glm::vec3& center,
+            const JPH::uint64 collider = static_cast<u64>(entity.GetUUID());
+            const auto add = [&](JPH::ShapeSettings* shape, const bool sensor, const glm::vec3& center,
                                  const glm::quat& rotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f))
             {
-                parts.push_back({ shape, offset + turn * center, glm::normalize(turn * rotation) });
+                shape->mUserData = collider;
+                parts.push_back({ shape, offset + turn * center, glm::normalize(turn * rotation), sensor });
             };
 
             if (const auto* box = entity.TryGetComponent<BoxCollider3DComponent>())
@@ -270,7 +288,7 @@ namespace ByteForge
                 auto* shape = new JPH::BoxShapeSettings(ToJolt(geometry.HalfExtents),
                                                         std::min(JPH::cDefaultConvexRadius, smallest * 0.5f));
                 shape->mMaterial = MakeMaterial(box->Material, context.BodyMaterial);
-                add(shape, geometry.Center);
+                add(shape, box->IsSensor, geometry.Center);
             }
 
             if (const auto* sphere = entity.TryGetComponent<SphereCollider3DComponent>())
@@ -278,7 +296,7 @@ namespace ByteForge
                 const SphereGeometry3D geometry = GetColliderGeometry(*sphere, scale);
                 auto* shape = new JPH::SphereShapeSettings(geometry.Radius);
                 shape->mMaterial = MakeMaterial(sphere->Material, context.BodyMaterial);
-                add(shape, geometry.Center);
+                add(shape, sphere->IsSensor, geometry.Center);
             }
 
             if (const auto* capsule = entity.TryGetComponent<CapsuleCollider3DComponent>())
@@ -289,12 +307,12 @@ namespace ByteForge
                 {
                     auto* shape = new JPH::SphereShapeSettings(geometry.Radius);
                     shape->mMaterial = material;
-                    add(shape, geometry.Center);
+                    add(shape, capsule->IsSensor, geometry.Center);
                 } else
                 {
                     auto* shape = new JPH::CapsuleShapeSettings(geometry.HalfHeight, geometry.Radius);
                     shape->mMaterial = material;
-                    add(shape, geometry.Center, CapsuleRotation(geometry.Axis));
+                    add(shape, capsule->IsSensor, geometry.Center, CapsuleRotation(geometry.Axis));
                 }
             }
 
@@ -303,7 +321,7 @@ namespace ByteForge
                 if (const JPH::Ref<JPH::ConvexHullShapeSettings> shape = MakeConvexHull(hull->Mesh, scale, context.Name))
                 {
                     shape->mMaterial = MakeMaterial(hull->Material, context.BodyMaterial);
-                    add(shape, glm::vec3(0.0f));
+                    add(shape, hull->IsSensor, glm::vec3(0.0f));
                 }
             }
 
@@ -313,7 +331,7 @@ namespace ByteForge
                 if (context.Static)
                 {
                     if (const JPH::Ref<JPH::MeshShapeSettings> shape = MakeMeshShape(mesh->Mesh, scale, material, context.Name))
-                        add(shape, glm::vec3(0.0f));
+                        add(shape, mesh->IsSensor, glm::vec3(0.0f));
                 } else
                 {
                     CORE_WARN("Physics3D: the Mesh Collider of '{}' needs a static body, using the convex hull of "
@@ -321,7 +339,7 @@ namespace ByteForge
                     if (const JPH::Ref<JPH::ConvexHullShapeSettings> shape = MakeConvexHull(mesh->Mesh, scale, context.Name))
                     {
                         shape->mMaterial = material;
-                        add(shape, glm::vec3(0.0f));
+                        add(shape, mesh->IsSensor, glm::vec3(0.0f));
                     }
                 }
             }
@@ -368,6 +386,203 @@ namespace ByteForge
                 ++depth;
             return depth;
         }
+
+        JPH::BodyID AddSensorBody(JPH::BodyInterface& bodies, const JPH::Shape* shape, const TransformComponent& world,
+                                  const bool isStatic, const JPH::CollisionGroup& group, const JPH::uint64 owner)
+        {
+            const JPH::EMotionType motion = isStatic ? JPH::EMotionType::Static : JPH::EMotionType::Kinematic;
+            JPH::BodyCreationSettings settings(shape, ToJolt(world.Position), ToJolt(glm::normalize(world.Rotation)),
+                                               motion, isStatic ? NonMovingLayer : MovingLayer);
+            settings.mIsSensor = true;
+            settings.mCollideKinematicVsNonDynamic = true;
+            settings.mUserData = owner;
+            settings.mCollisionGroup = group;
+            return bodies.CreateAndAddBody(settings, isStatic ? JPH::EActivation::DontActivate
+                                                              : JPH::EActivation::Activate);
+        }
+
+        class QueryBodyFilter final : public JPH::BodyFilter
+        {
+        public:
+            explicit QueryBodyFilter(const QueryFilter3D& filter)
+                : m_Filter(filter) {}
+
+            [[nodiscard]] bool ShouldCollideLocked(const JPH::Body& body) const override
+            {
+                if (body.IsSensor() && !m_Filter.HitTriggers)
+                    return false;
+                if (m_Filter.Ignore.IsSet() && body.GetUserData() == static_cast<u64>(m_Filter.Ignore))
+                    return false;
+                return (PhysicsLayers::ToBit(body.GetCollisionGroup().GetGroupID()) & m_Filter.LayerMask) != 0;
+            }
+
+        private:
+            QueryFilter3D m_Filter;
+        };
+
+        QueryFilter3D ResolveFilter(QueryFilter3D filter, const Scene& scene)
+        {
+            if (filter.Ignore.IsSet())
+            {
+                if (const Entity owner = FindRigidbody3DOwner(scene.FindEntityByUUID(filter.Ignore)); owner.IsValid())
+                    filter.Ignore = owner.GetUUID();
+            }
+            return filter;
+        }
+
+        JPH::RayCastSettings RaySettings()
+        {
+            JPH::RayCastSettings settings;
+            settings.mTreatConvexAsSolid = false;
+            return settings;
+        }
+
+        struct QueryShape
+        {
+            JPH::RefConst<JPH::Shape> Shape;
+            glm::quat Rotation{ 1.0f, 0.0f, 0.0f, 0.0f };
+        };
+
+        QueryShape MakeQueryShape(const QueryShape3D& query)
+        {
+            if (const auto* sphere = std::get_if<SphereQuery3D>(&query))
+                return { new JPH::SphereShape(std::max(std::abs(sphere->Radius), MinColliderExtent)) };
+
+            if (const auto* box = std::get_if<BoxQuery3D>(&query))
+            {
+                const glm::vec3 half = glm::max(glm::abs(box->HalfExtents), glm::vec3(MinColliderExtent));
+                const f32 smallest = std::min({ half.x, half.y, half.z });
+                return { new JPH::BoxShape(ToJolt(half), std::min(JPH::cDefaultConvexRadius, smallest * 0.5f)) };
+            }
+
+            const auto& capsule = std::get<CapsuleQuery3D>(query);
+            const f32 radius = std::max(std::abs(capsule.Radius), MinColliderExtent);
+            const f32 halfHeight = std::abs(capsule.Height) * 0.5f - radius;
+            if (halfHeight <= 0.0f)
+                return { new JPH::SphereShape(radius) };
+            return { new JPH::CapsuleShape(halfHeight, radius), CapsuleRotation(capsule.Axis) };
+        }
+
+        RaycastHit3D MakeHit(const JPH::BodyLockInterface& locks, const JPH::BodyID& id, const JPH::SubShapeID& part,
+                             const glm::vec3& point, const f32 distance, const std::optional<glm::vec3>& normal,
+                             const Scene& scene)
+        {
+            RaycastHit3D hit;
+            const JPH::BodyLockRead lock(locks, id);
+            if (!lock.Succeeded()) return hit;
+
+            const JPH::Body& body = lock.GetBody();
+            hit.Hit = true;
+            hit.HitEntity = scene.FindEntityByUUID(UUID(body.GetShape()->GetSubShapeUserData(part)));
+            hit.Body = scene.FindEntityByUUID(UUID(body.GetUserData()));
+            hit.Point = point;
+            hit.Normal = normal ? *normal : ToGlm(body.GetWorldSpaceSurfaceNormal(part, ToJolt(point)));
+            hit.Distance = distance;
+            return hit;
+        }
+
+        struct ContactRecord
+        {
+            u64 ColliderA = 0;
+            u64 ColliderB = 0;
+            u64 BodyA = 0;
+            u64 BodyB = 0;
+            bool Sensor = false;
+        };
+
+        struct ContactKey
+        {
+            u64 Self = 0;
+            u64 Other = 0;
+            bool Sensor = false;
+
+            bool operator==(const ContactKey&) const = default;
+        };
+
+        struct ContactKeyHash
+        {
+            usize operator()(const ContactKey& key) const
+            {
+                usize hash = std::hash<u64>{}(key.Self);
+                hash ^= std::hash<u64>{}(key.Other) + 0x9E3779B97F4A7C15ull + (hash << 6) + (hash >> 2);
+                return hash ^ static_cast<usize>(key.Sensor);
+            }
+        };
+
+        struct ShapePairHash
+        {
+            usize operator()(const JPH::SubShapeIDPair& pair) const { return static_cast<usize>(pair.GetHash()); }
+        };
+
+        JPH::SubShapeIDPair Ordered(const JPH::SubShapeIDPair& pair)
+        {
+            if (pair.GetBody1ID() < pair.GetBody2ID())
+                return pair;
+            return { pair.GetBody2ID(), pair.GetSubShapeID2(), pair.GetBody1ID(), pair.GetSubShapeID1() };
+        }
+
+        template<typename Func>
+        void ForEachReceiver(const ContactRecord& record, Func&& func)
+        {
+            func(ContactKey{ record.ColliderA, record.ColliderB, record.Sensor });
+            func(ContactKey{ record.ColliderB, record.ColliderA, record.Sensor });
+            if (record.BodyA != record.ColliderA)
+                func(ContactKey{ record.BodyA, record.ColliderB, record.Sensor });
+            if (record.BodyB != record.ColliderB)
+                func(ContactKey{ record.BodyB, record.ColliderA, record.Sensor });
+        }
+
+        struct ContactChanges
+        {
+            std::vector<std::pair<JPH::SubShapeIDPair, ContactRecord>> Added;
+            std::vector<JPH::SubShapeIDPair> Removed;
+        };
+
+        class ContactRecorder final : public JPH::ContactListener
+        {
+        public:
+            JPH::ValidateResult OnContactValidate(const JPH::Body& a, const JPH::Body& b, JPH::RVec3Arg,
+                                                  const JPH::CollideShapeResult&) override
+            {
+                return a.GetUserData() == b.GetUserData() ? JPH::ValidateResult::RejectAllContactsForThisBodyPair
+                                                          : JPH::ValidateResult::AcceptAllContactsForThisBodyPair;
+            }
+
+            void OnContactAdded(const JPH::Body& a, const JPH::Body& b, const JPH::ContactManifold& manifold,
+                                JPH::ContactSettings&) override
+            {
+                if (a.GetUserData() == b.GetUserData()) return;
+
+                const ContactRecord record{
+                    .ColliderA = a.GetShape()->GetSubShapeUserData(manifold.mSubShapeID1),
+                    .ColliderB = b.GetShape()->GetSubShapeUserData(manifold.mSubShapeID2),
+                    .BodyA     = a.GetUserData(),
+                    .BodyB     = b.GetUserData(),
+                    .Sensor    = a.IsSensor() || b.IsSensor()
+                };
+                const JPH::SubShapeIDPair pair = Ordered({ a.GetID(), manifold.mSubShapeID1,
+                                                           b.GetID(), manifold.mSubShapeID2 });
+
+                const std::scoped_lock lock(m_Mutex);
+                m_Changes.Added.emplace_back(pair, record);
+            }
+
+            void OnContactRemoved(const JPH::SubShapeIDPair& pair) override
+            {
+                const std::scoped_lock lock(m_Mutex);
+                m_Changes.Removed.push_back(Ordered(pair));
+            }
+
+            [[nodiscard]] ContactChanges Take()
+            {
+                const std::scoped_lock lock(m_Mutex);
+                return std::exchange(m_Changes, {});
+            }
+
+        private:
+            std::mutex m_Mutex;
+            ContactChanges m_Changes;
+        };
     }
 
     struct Physics3DWorld::Impl
@@ -379,6 +594,10 @@ namespace ByteForge
         ObjectPairs ObjectPairFilter;
         JPH::Ref<LayerGroupFilter> Layers = new LayerGroupFilter();
 
+        ContactRecorder Contacts;
+        std::unordered_map<JPH::SubShapeIDPair, ContactRecord, ShapePairHash> ActiveContacts;
+        std::unordered_map<ContactKey, u32, ContactKeyHash> Touching;
+
         JPH::PhysicsSystem System;
     };
 
@@ -389,6 +608,7 @@ namespace ByteForge
                             m_Impl->BroadPhase, m_Impl->ObjectVsBroadPhaseFilter, m_Impl->ObjectPairFilter);
         m_Impl->System.SetCombineFriction(CombineFriction);
         m_Impl->System.SetCombineRestitution(CombineBounciness);
+        m_Impl->System.SetContactListener(&m_Impl->Contacts);
         SetGravity({ 0.0f, -9.81f, 0.0f });
     }
 
@@ -432,7 +652,14 @@ namespace ByteForge
             return;
         }
 
-        const JPH::ShapeSettings::ShapeResult shape = BuildShape(parts);
+        std::vector<ShapePart> solid;
+        std::vector<ShapePart> sensors;
+        for (ShapePart& part : parts)
+            (part.Sensor ? sensors : solid).push_back(std::move(part));
+
+        const bool sensorOnly = solid.empty();
+
+        const JPH::ShapeSettings::ShapeResult shape = BuildShape(sensorOnly ? sensors : solid);
         if (shape.HasError())
         {
             rigidbody.m_RuntimeFailed = true;
@@ -440,10 +667,15 @@ namespace ByteForge
             return;
         }
 
+        const JPH::uint64 owner = static_cast<u64>(entity.GetUUID());
+        const JPH::CollisionGroup group(m_Impl->Layers, rigidbody.Layer, rigidbody.CollisionMask);
+
         JPH::BodyCreationSettings settings(shape.Get(), ToJolt(world.Position), ToJolt(glm::normalize(world.Rotation)),
                                            motion, motion == JPH::EMotionType::Static ? NonMovingLayer : MovingLayer);
-        settings.mUserData = static_cast<JPH::uint64>(entt::to_integral(entity.m_Handle));
-        settings.mCollisionGroup = JPH::CollisionGroup(m_Impl->Layers, rigidbody.Layer, rigidbody.CollisionMask);
+        settings.mUserData = owner;
+        settings.mCollisionGroup = group;
+        settings.mIsSensor = sensorOnly;
+        settings.mCollideKinematicVsNonDynamic = sensorOnly;
         settings.mGravityFactor = rigidbody.GravityScale;
         settings.mLinearDamping = std::max(rigidbody.LinearDamping, 0.0f);
         settings.mAngularDamping = std::max(rigidbody.AngularDamping, 0.0f);
@@ -470,6 +702,22 @@ namespace ByteForge
 
         rigidbody.m_RuntimeBodyId = id.GetIndexAndSequenceNumber();
         rigidbody.m_RuntimeWorld = this;
+
+        if (sensorOnly || sensors.empty()) return;
+
+        const JPH::ShapeSettings::ShapeResult sensorShape = BuildShape(sensors);
+        if (sensorShape.HasError())
+        {
+            CORE_WARN("Physics3D: the sensor colliders of '{}' are invalid: {}", name, sensorShape.GetError().c_str());
+            return;
+        }
+
+        const JPH::BodyID sensorId = AddSensorBody(bodies, sensorShape.Get(), world,
+                                                   motion == JPH::EMotionType::Static, group, owner);
+        if (sensorId.IsInvalid())
+            CORE_ERROR("Physics3D: no room for the sensors of '{}'", name);
+        else
+            rigidbody.m_RuntimeSensorId = sensorId.GetIndexAndSequenceNumber();
     }
 
     void Physics3DWorld::DestroyBody(Rigidbody3DComponent& rigidbody) const
@@ -480,6 +728,14 @@ namespace ByteForge
         const JPH::BodyID id(rigidbody.m_RuntimeBodyId);
         bodies.RemoveBody(id);
         bodies.DestroyBody(id);
+
+        if (rigidbody.m_RuntimeSensorId != Rigidbody3DComponent::InvalidBodyId)
+        {
+            const JPH::BodyID sensor(rigidbody.m_RuntimeSensorId);
+            bodies.RemoveBody(sensor);
+            bodies.DestroyBody(sensor);
+            rigidbody.m_RuntimeSensorId = Rigidbody3DComponent::InvalidBodyId;
+        }
 
         rigidbody.m_RuntimeBodyId = Rigidbody3DComponent::InvalidBodyId;
         rigidbody.m_RuntimeWorld = nullptr;
@@ -532,11 +788,19 @@ namespace ByteForge
         }
     }
 
-    void Physics3DWorld::Teleport(const u32 bodyId, const glm::vec3& position, const glm::quat& rotation) const
+    void Physics3DWorld::Teleport(const Rigidbody3DComponent& rigidbody,
+                                  const glm::vec3& position, const glm::quat& rotation) const
     {
-        m_Impl->System.GetBodyInterface().SetPositionAndRotation(JPH::BodyID(bodyId), ToJolt(position),
-                                                                 ToJolt(glm::normalize(rotation)),
-                                                                 JPH::EActivation::Activate);
+        JPH::BodyInterface& bodies = m_Impl->System.GetBodyInterface();
+        const JPH::Quat turn = ToJolt(glm::normalize(rotation));
+
+        bodies.SetPositionAndRotation(JPH::BodyID(rigidbody.m_RuntimeBodyId), ToJolt(position), turn,
+                                      JPH::EActivation::Activate);
+        if (rigidbody.m_RuntimeSensorId != Rigidbody3DComponent::InvalidBodyId)
+        {
+            bodies.SetPositionAndRotation(JPH::BodyID(rigidbody.m_RuntimeSensorId), ToJolt(position), turn,
+                                          JPH::EActivation::Activate);
+        }
     }
 
     void Physics3DWorld::ApplyScaleChanges(Scene& scene)
@@ -596,6 +860,81 @@ namespace ByteForge
         }
     }
 
+    void Physics3DWorld::SyncSensorBodies(Scene& scene) const
+    {
+        JPH::BodyInterface& bodies = m_Impl->System.GetBodyInterface();
+
+        scene.Each<Rigidbody3DComponent>([&bodies](const Entity, const Rigidbody3DComponent& rigidbody)
+        {
+            if (rigidbody.m_RuntimeSensorId == Rigidbody3DComponent::InvalidBodyId) return;
+            if (rigidbody.Type == Rigidbody3DComponent::BodyType::Static) return;
+
+            JPH::RVec3 position;
+            JPH::Quat rotation;
+            bodies.GetPositionAndRotation(JPH::BodyID(rigidbody.m_RuntimeBodyId), position, rotation);
+            bodies.SetPositionAndRotationWhenChanged(JPH::BodyID(rigidbody.m_RuntimeSensorId), position, rotation,
+                                                     JPH::EActivation::Activate);
+        });
+    }
+
+    void Physics3DWorld::DispatchContactEvents(const Scene& scene)
+    {
+        const ContactChanges changes = m_Impl->Contacts.Take();
+
+        std::unordered_map<ContactKey, u32, ContactKeyHash> before;
+        std::vector<ContactKey> touched;
+
+        const auto adjust = [&](const ContactRecord& record, const bool added)
+        {
+            ForEachReceiver(record, [&](const ContactKey& key)
+            {
+                u32& count = m_Impl->Touching[key];
+                if (before.try_emplace(key, count).second)
+                    touched.push_back(key);
+
+                if (added)
+                    ++count;
+                else if (count > 0)
+                    --count;
+            });
+        };
+
+        for (const auto& [pair, record] : changes.Added)
+        {
+            if (m_Impl->ActiveContacts.try_emplace(pair, record).second)
+                adjust(record, true);
+        }
+
+        for (const JPH::SubShapeIDPair& pair : changes.Removed)
+        {
+            if (const auto it = m_Impl->ActiveContacts.find(pair); it != m_Impl->ActiveContacts.end())
+            {
+                adjust(it->second, false);
+                m_Impl->ActiveContacts.erase(it);
+            }
+        }
+
+        for (const ContactKey& key : touched)
+        {
+            const auto it = m_Impl->Touching.find(key);
+            const u32 now = it->second;
+            if (now == 0)
+                m_Impl->Touching.erase(it);
+
+            const bool wasTouching = before.at(key) > 0;
+            if (wasTouching == (now > 0)) continue;
+
+            const Entity self = scene.FindEntityByUUID(UUID(key.Self));
+            const Entity other = scene.FindEntityByUUID(UUID(key.Other));
+            if (!self.IsValid() || !other.IsValid()) continue;
+
+            if (key.Sensor)
+                Scene::DispatchSensorEvent(self, other, now > 0);
+            else
+                Scene::DispatchCollisionEvent(self, other, now > 0);
+        }
+    }
+
     void Physics3DWorld::Step(const f32 ts, Scene& scene)
     {
         ApplyScaleChanges(scene);
@@ -609,6 +948,9 @@ namespace ByteForge
             m_Impl->System.Update(FixedTimestep, 1, &m_Impl->Runtime.GetTempAllocator(),
                                   &m_Impl->Runtime.GetJobSystem());
             SyncTransforms(scene);
+            // CHANGED
+            SyncSensorBodies(scene);
+            DispatchContactEvents(scene);
 
             m_Accumulator -= FixedTimestep;
             ++steps;
@@ -616,5 +958,109 @@ namespace ByteForge
 
         if (m_Accumulator >= FixedTimestep)
             m_Accumulator = 0.0f;
+    }
+
+    RaycastHit3D Physics3DWorld::Raycast(const glm::vec3& origin, const glm::vec3& direction, const f32 maxDistance,
+                                         const Scene& scene, const QueryFilter3D& filter) const
+    {
+        const f32 length = glm::length(direction);
+        if (!(length > 0.0f) || !(maxDistance > 0.0f))
+            return {};
+
+        const JPH::RRayCast ray{ ToJolt(origin), ToJolt(direction / length * maxDistance) };
+        const QueryBodyFilter bodies(ResolveFilter(filter, scene));
+
+        JPH::ClosestHitCollisionCollector<JPH::CastRayCollector> collector;
+        m_Impl->System.GetNarrowPhaseQuery().CastRay(ray, RaySettings(), collector, {}, {}, bodies);
+        if (!collector.HadHit())
+            return {};
+
+        const JPH::RayCastResult& hit = collector.mHit;
+        return MakeHit(m_Impl->System.GetBodyLockInterface(), hit.mBodyID, hit.mSubShapeID2,
+                       ToGlm(ray.GetPointOnRay(hit.mFraction)), hit.mFraction * maxDistance, std::nullopt, scene);
+    }
+
+    std::vector<RaycastHit3D> Physics3DWorld::RaycastAll(const glm::vec3& origin, const glm::vec3& direction,
+                                                         const f32 maxDistance, const Scene& scene,
+                                                         const QueryFilter3D& filter)
+    {
+        std::vector<RaycastHit3D> result;
+        const f32 length = glm::length(direction);
+        if (!(length > 0.0f) || !(maxDistance > 0.0f))
+            return result;
+
+        const JPH::RRayCast ray{ ToJolt(origin), ToJolt(direction / length * maxDistance) };
+        const QueryBodyFilter bodies(ResolveFilter(filter, scene));
+
+        JPH::AllHitCollisionCollector<JPH::CastRayCollector> collector;
+        m_Impl->System.GetNarrowPhaseQuery().CastRay(ray, RaySettings(), collector, {}, {}, bodies);
+        collector.Sort();
+
+        result.reserve(collector.mHits.size());
+        for (const JPH::RayCastResult& hit : collector.mHits)
+        {
+            RaycastHit3D entry = MakeHit(m_Impl->System.GetBodyLockInterface(), hit.mBodyID, hit.mSubShapeID2,
+                                         ToGlm(ray.GetPointOnRay(hit.mFraction)), hit.mFraction * maxDistance,
+                                         std::nullopt, scene);
+            if (entry)
+                result.push_back(entry);
+        }
+        return result;
+    }
+
+    RaycastHit3D Physics3DWorld::ShapeCast(const QueryShape3D& shape, const glm::vec3& origin,
+                                           const glm::quat& rotation, const glm::vec3& direction,
+                                           const f32 maxDistance, const Scene& scene,
+                                           const QueryFilter3D& filter) const
+    {
+        const f32 length = glm::length(direction);
+        if (!(length > 0.0f) || !(maxDistance >= 0.0f))
+            return {};
+
+        const QueryShape query = MakeQueryShape(shape);
+        const JPH::RMat44 transform = JPH::RMat44::sRotationTranslation(
+            ToJolt(glm::normalize(glm::normalize(rotation) * query.Rotation)), ToJolt(origin));
+        const JPH::RShapeCast cast = JPH::RShapeCast::sFromWorldTransform(
+            query.Shape.GetPtr(), JPH::Vec3::sReplicate(1.0f), transform, ToJolt(direction / length * maxDistance));
+        const QueryBodyFilter bodies(ResolveFilter(filter, scene));
+
+        JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> collector;
+        m_Impl->System.GetNarrowPhaseQuery().CastShape(cast, JPH::ShapeCastSettings(), ToJolt(origin), collector,
+                                                       {}, {}, bodies);
+        if (!collector.HadHit())
+            return {};
+
+        const JPH::ShapeCastResult& hit = collector.mHit;
+        const glm::vec3 normal = -ToGlm(hit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sZero()));
+        return MakeHit(m_Impl->System.GetBodyLockInterface(), hit.mBodyID2, hit.mSubShapeID2,
+                       origin + ToGlm(hit.mContactPointOn2), hit.mFraction * maxDistance, normal, scene);
+    }
+
+    std::vector<Entity> Physics3DWorld::Overlap(const QueryShape3D& shape, const glm::vec3& position,
+                                                const glm::quat& rotation, const Scene& scene,
+                                                const QueryFilter3D& filter) const
+    {
+        const QueryShape query = MakeQueryShape(shape);
+        const JPH::RMat44 transform = JPH::RMat44::sRotationTranslation(
+            ToJolt(glm::normalize(glm::normalize(rotation) * query.Rotation)), ToJolt(position));
+        const QueryBodyFilter bodies(ResolveFilter(filter, scene));
+
+        JPH::AllHitCollisionCollector<JPH::CollideShapeCollector> collector;
+        m_Impl->System.GetNarrowPhaseQuery().CollideShape(query.Shape.GetPtr(), JPH::Vec3::sReplicate(1.0f), transform,
+                                                          JPH::CollideShapeSettings(), JPH::RVec3::sZero(), collector,
+                                                          {}, {}, bodies);
+
+        std::vector<Entity> result;
+        for (const JPH::CollideShapeResult& hit : collector.mHits)
+        {
+            const JPH::BodyLockRead lock(m_Impl->System.GetBodyLockInterface(), hit.mBodyID2);
+            if (!lock.Succeeded()) continue;
+
+            const Entity entity = scene.FindEntityByUUID(
+                UUID(lock.GetBody().GetShape()->GetSubShapeUserData(hit.mSubShapeID2)));
+            if (entity.IsValid() && std::ranges::find(result, entity) == result.end())
+                result.push_back(entity);
+        }
+        return result;
     }
 }

@@ -7,6 +7,7 @@
 #include <Engine/Scene/Scene.h>
 #include <Engine/Scene/SceneSerializer.h>
 #include <Engine/Scene/Physics3DWorld.h>
+#include <Engine/Scene/RaycastHit3D.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -289,4 +290,95 @@ TEST_CASE("3D collider materials and meshes survive the round trip", "[scene][ph
     const Entity read = loaded.FindEntityByUUID(entity.GetUUID());
     CHECK(read.GetComponent<ConvexHullCollider3DComponent>().Mesh == UUID(4242));
     CHECK_FALSE(read.GetComponent<ConvexHullCollider3DComponent>().Material);
+}
+
+TEST_CASE("3D sensors overlap without blocking and follow their body", "[scene][physics3d]")
+{
+    Scene scene;
+
+    const Entity floor = scene.CreateEntity("Floor");
+    floor.AddComponent<Rigidbody3DComponent>();
+    floor.AddComponent<BoxCollider3DComponent>().Size = { 10.0f, 1.0f, 10.0f };
+
+    const Entity zone = scene.CreateEntity("Zone");
+    zone.GetComponent<TransformComponent>().Position = { 0.0f, 3.0f, 0.0f };
+    zone.AddComponent<Rigidbody3DComponent>();
+    auto& zoneBox = zone.AddComponent<BoxCollider3DComponent>();
+    zoneBox.Size = glm::vec3(4.0f);
+    zoneBox.IsSensor = true;
+
+    const Entity ball = scene.CreateEntity("Ball");
+    ball.GetComponent<TransformComponent>().Position = { 0.0f, 6.0f, 0.0f };
+    ball.AddComponent<Rigidbody3DComponent>().Type = Rigidbody3DComponent::BodyType::Dynamic;
+    ball.AddComponent<SphereCollider3DComponent>();
+
+    const Entity reach = scene.CreateEntity("Reach");
+    reach.SetParent(ball, false);
+    auto& reachSphere = reach.AddComponent<SphereCollider3DComponent>();
+    reachSphere.Radius = 2.0f;
+    reachSphere.IsSensor = true;
+
+    Physics3DWorld world;
+    world.EnsureBodiesCreated(scene);
+
+    for (i32 i = 0; i < 240; ++i)
+        world.Step(Physics3DWorld::FixedTimestep, scene);
+
+    CHECK_THAT(ball.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.0, 0.05));
+
+    const glm::quat identity(1.0f, 0.0f, 0.0f, 0.0f);
+    CHECK(world.Overlap(SphereQuery3D{ 0.1f }, { 0.0f, 4.5f, 0.0f }, identity, scene).empty());
+
+    const std::vector<Entity> inZone =
+        world.Overlap(SphereQuery3D{ 0.1f }, { 0.0f, 4.5f, 0.0f }, identity, scene, { .HitTriggers = true });
+    REQUIRE(inZone.size() == 1);
+    CHECK(inZone.front() == zone);
+
+    const std::vector<Entity> inReach =
+        world.Overlap(SphereQuery3D{ 0.1f }, { 1.5f, 0.8f, 0.0f }, identity, scene, { .HitTriggers = true });
+    REQUIRE(inReach.size() == 1);
+    CHECK(inReach.front() == reach);
+}
+
+TEST_CASE("3D raycasts and shape casts find the nearest collider", "[scene][physics3d]")
+{
+    Scene scene;
+
+    const Entity nearBox = scene.CreateEntity("Near");
+    nearBox.GetComponent<TransformComponent>().Position = { 0.0f, 0.0f, -5.0f };
+    nearBox.AddComponent<Rigidbody3DComponent>();
+    nearBox.AddComponent<BoxCollider3DComponent>();
+
+    const Entity farBox = scene.CreateEntity("Far");
+    farBox.GetComponent<TransformComponent>().Position = { 0.0f, 0.0f, -10.0f };
+    farBox.AddComponent<Rigidbody3DComponent>().Layer = 3;
+    farBox.AddComponent<BoxCollider3DComponent>();
+
+    Physics3DWorld world;
+    world.EnsureBodiesCreated(scene);
+
+    const glm::vec3 forward{ 0.0f, 0.0f, -1.0f };
+    const RaycastHit3D hit = world.Raycast(glm::vec3(0.0f), forward, 100.0f, scene);
+    REQUIRE(hit);
+    CHECK(hit.HitEntity == nearBox);
+    CHECK(hit.Body == nearBox);
+    CHECK_THAT(hit.Distance, Catch::Matchers::WithinAbs(4.5, 0.01));
+    CHECK_THAT(hit.Normal.z, Catch::Matchers::WithinAbs(1.0, 0.01));
+
+    const std::vector<RaycastHit3D> all = world.RaycastAll(glm::vec3(0.0f), forward, 100.0f, scene);
+    REQUIRE(all.size() == 2);
+    CHECK(all[0].HitEntity == nearBox);
+    CHECK(all[1].HitEntity == farBox);
+
+    CHECK(world.Raycast({ 0.0f, 0.0f, -5.0f }, forward, 100.0f, scene).HitEntity == farBox);
+
+    CHECK(world.Raycast(glm::vec3(0.0f), forward, 100.0f, scene, { .Ignore = nearBox.GetUUID() }).HitEntity == farBox);
+    CHECK_FALSE(world.Raycast(glm::vec3(0.0f), forward, 100.0f, scene,
+                              { .LayerMask = ~PhysicsLayers::ToBit(3), .Ignore = nearBox.GetUUID() }));
+
+    const RaycastHit3D cast = world.ShapeCast(SphereQuery3D{ 0.5f }, glm::vec3(0.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
+                                              forward, 100.0f, scene);
+    REQUIRE(cast);
+    CHECK(cast.HitEntity == nearBox);
+    CHECK_THAT(cast.Distance, Catch::Matchers::WithinAbs(4.0, 0.01));
 }

@@ -76,6 +76,7 @@ namespace ByteForge
 
         Physics3DWorld* m_RuntimeWorld = nullptr;
         u32 m_RuntimeBodyId = InvalidBodyId;
+        u32 m_RuntimeSensorId = InvalidBodyId;
         glm::vec3 m_RuntimeScale{ 1.0f };
         bool m_RuntimeFailed = false;
     };

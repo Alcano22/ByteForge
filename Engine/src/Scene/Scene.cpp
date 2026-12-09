@@ -5,6 +5,7 @@
 #include "Engine/Scene/Physics2DWorld.h"
 #include "Engine/Scene/Physics3DWorld.h"
 #include "Engine/Scene/RaycastHit2D.h"
+#include "Engine/Scene/RaycastHit3D.h"
 #include "Engine/Scene/SceneSerializer.h"
 #include "Engine/Scene/SceneCamera.h"
 #include "Engine/Core/Log.h"
@@ -952,5 +953,35 @@ namespace ByteForge
                                   const f32 maxDistance, const u32 layerMask) const
     {
         return m_PhysicsWorld->Raycast2D(origin, direction, maxDistance, *this, layerMask);
+    }
+
+    RaycastHit3D Scene::Raycast3D(const glm::vec3& origin, const glm::vec3& direction,
+                                  const f32 maxDistance, const QueryFilter3D& filter) const
+    {
+        return m_Physics3DWorld ? m_Physics3DWorld->Raycast(origin, direction, maxDistance, *this, filter)
+                                : RaycastHit3D{};
+    }
+
+    std::vector<RaycastHit3D> Scene::RaycastAll3D(const glm::vec3& origin, const glm::vec3& direction,
+                                                  const f32 maxDistance, const QueryFilter3D& filter) const
+    {
+        return m_Physics3DWorld ? m_Physics3DWorld->RaycastAll(origin, direction, maxDistance, *this, filter)
+                                : std::vector<RaycastHit3D>{};
+    }
+
+    RaycastHit3D Scene::ShapeCast3D(const QueryShape3D& shape, const glm::vec3& origin, const glm::quat& rotation,
+                                    const glm::vec3& direction, const f32 maxDistance,
+                                    const QueryFilter3D& filter) const
+    {
+        return m_Physics3DWorld
+             ? m_Physics3DWorld->ShapeCast(shape, origin, rotation, direction, maxDistance, *this, filter)
+             : RaycastHit3D{};
+    }
+
+    std::vector<Entity> Scene::Overlap3D(const QueryShape3D& shape, const glm::vec3& position,
+                                         const glm::quat& rotation, const QueryFilter3D& filter) const
+    {
+        return m_Physics3DWorld ? m_Physics3DWorld->Overlap(shape, position, rotation, *this, filter)
+                                : std::vector<Entity>{};
     }
 }

@@ -12,6 +12,7 @@ namespace ByteForge
     {
         glm::vec3 Center{ 0.0f };
         glm::vec3 Size{ 1.0f };
+        bool IsSensor = false;
 
         Ref<PhysicsMaterial3DAsset> Material;
 

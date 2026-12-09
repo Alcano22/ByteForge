@@ -47,7 +47,7 @@ namespace ByteForge
             throw LogicError("Rigidbody3DComponent::Teleport: the physics body does not exist yet "
                              "(it is created the first time the entity's Scene runs OnUpdate)");
         }
-        m_RuntimeWorld->Teleport(m_RuntimeBodyId, position, rotation);
+        m_RuntimeWorld->Teleport(*this, position, rotation);
     }
 
     void Rigidbody3DComponent::Write(const Rigidbody3DComponent& component, nlohmann::json& json)

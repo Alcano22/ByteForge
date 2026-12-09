@@ -536,9 +536,12 @@ namespace ByteForge
                 ImGui::TextDisabled("Add a Rigidbody 3D here or on a parent so it takes part in physics");
         }
 
-        bool DrawCollider3DMaterial(Ref<PhysicsMaterial3DAsset>& material, EditorContext& context)
+        bool DrawCollider3DSettings(Ref<PhysicsMaterial3DAsset>& material, bool& isSensor, EditorContext& context)
         {
-            return EditPhysicsMaterial3D("Material", material, context.SelectionContext, "None (from Rigidbody)");
+            bool changed = EditPhysicsMaterial3D("Material", material, context.SelectionContext, "None (from Rigidbody)");
+            changed |= ImGui::Checkbox("Is Sensor", &isSensor);
+            ImGui::SetItemTooltip("Reports overlaps as sensor events instead of blocking other bodies");
+            return changed;
         }
 
         void DrawRigidbody3D(Rigidbody3DComponent& rigidbody, const Entity entity, EditorContext& context)
@@ -581,7 +584,7 @@ namespace ByteForge
         {
             bool changed = ImGui::DragFloat3("Center", glm::value_ptr(collider.Center), 0.02f);
             changed |= ImGui::DragFloat3("Size", glm::value_ptr(collider.Size), 0.02f, MinColliderExtent, MaxFloat);
-            changed |= DrawCollider3DMaterial(collider.Material, context);
+            changed |= DrawCollider3DSettings(collider.Material, collider.IsSensor, context);
             RebuildWhileRunning(entity, changed);
             DrawRigidbody3DHint(entity);
         }
@@ -590,7 +593,7 @@ namespace ByteForge
         {
             bool changed = ImGui::DragFloat3("Center", glm::value_ptr(collider.Center), 0.02f);
             changed |= ImGui::DragFloat("Radius", &collider.Radius, 0.02f, MinColliderExtent, MaxFloat);
-            changed |= DrawCollider3DMaterial(collider.Material, context);
+            changed |= DrawCollider3DSettings(collider.Material, collider.IsSensor, context);
             RebuildWhileRunning(entity, changed);
             DrawRigidbody3DHint(entity);
         }
@@ -602,7 +605,7 @@ namespace ByteForge
             changed |= ImGui::DragFloat("Height", &collider.Height, 0.02f, MinColliderExtent, MaxFloat);
             ImGui::SetItemTooltip("Total height including both rounded ends; below twice the radius it is a sphere");
             changed |= EditorUI::EnumCombo<ColliderAxis>("Axis", collider.Axis, magic_enum::enum_values<ColliderAxis>());
-            changed |= DrawCollider3DMaterial(collider.Material, context);
+            changed |= DrawCollider3DSettings(collider.Material, collider.IsSensor, context);
             RebuildWhileRunning(entity, changed);
             DrawRigidbody3DHint(entity);
         }
@@ -613,7 +616,7 @@ namespace ByteForge
             bool changed = EditorUI::AssetReferenceField("Mesh", AssetType::Mesh, collider.Mesh,
                                                          context.SelectionContext, "None");
             ImGui::SetItemTooltip("The hull wraps all vertices of this mesh; a simple version of the model is faster");
-            changed |= DrawCollider3DMaterial(collider.Material, context);
+            changed |= DrawCollider3DSettings(collider.Material, collider.IsSensor, context);
             RebuildWhileRunning(entity, changed);
 
             if (!collider.Mesh.IsSet())
@@ -626,7 +629,7 @@ namespace ByteForge
             bool changed = EditorUI::AssetReferenceField("Mesh", AssetType::Mesh, collider.Mesh,
                                                          context.SelectionContext, "None");
             ImGui::SetItemTooltip("Collides with exactly these triangles; use a low-poly collision mesh where you can");
-            changed |= DrawCollider3DMaterial(collider.Material, context);
+            changed |= DrawCollider3DSettings(collider.Material, collider.IsSensor, context);
             RebuildWhileRunning(entity, changed);
 
             if (!collider.Mesh.IsSet())
