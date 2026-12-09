@@ -21,6 +21,8 @@ namespace ByteForge
     {
         static constexpr f32 MaxSpotAngle = 3.12413936f; // 179 degrees
 
+        u64 Id = 0;
+
         Light3DType Type = Light3DType::Point;
 
         glm::vec3 Position{ 0.0f };

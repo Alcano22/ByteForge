@@ -6,6 +6,7 @@
 #define MAX_LIGHTS_2D 64
 #define MAX_DIRECTIONAL_LIGHTS 4
 #define MAX_LIGHTS_3D 64
+#define MAX_SHADOW_TILES 48
 
 struct Light2D
 {
@@ -25,6 +26,13 @@ struct Light3D
     float4 PositionRange;
     float4 ColorInner;
     float4 DirectionOuter;
+    float4 Shadow;
+};
+
+struct ShadowTile
+{
+    float4x4 ViewProjection;
+    float4 Rect;
 };
 
 cbuffer SceneUBO : register(b0)
@@ -58,6 +66,9 @@ cbuffer SceneUBO : register(b0)
     float4x4 u_PreviousViewProjection;
 
     float4 u_AmbientOcclusion;
+
+    ShadowTile u_ShadowTiles[MAX_SHADOW_TILES];
+    float4 u_LocalShadowAtlas;
 };
 
 float3 SkyGradient(float3 direction)

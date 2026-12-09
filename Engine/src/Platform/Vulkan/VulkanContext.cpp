@@ -118,6 +118,11 @@ namespace ByteForge
         m_Renderer->SetSwapchainViewport(rect);
     }
 
+    void VulkanContext::SetTargetViewport(const ViewportRect& rect)
+    {
+        m_Renderer->SetTargetViewport(rect);
+    }
+
     void VulkanContext::CreateSurface()
     {
         VK_CHECK(glfwCreateWindowSurface(m_Instance->GetHandle(), m_WindowHandle, nullptr, &m_Surface));

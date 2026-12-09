@@ -47,6 +47,8 @@ namespace ByteForge
         static void SetViewport(const ViewportRect& rect);
         static void ResetViewport();
 
+        static void SetTargetViewport(const ViewportRect& rect);
+
         static void OnFramebufferResized();
 
         static void WaitIdle();

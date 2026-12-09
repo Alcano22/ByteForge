@@ -45,6 +45,7 @@ namespace ByteForge
         void EndImGuiRendering();
 
         void SetSwapchainViewport(const std::optional<ViewportRect>& rect);
+        void SetTargetViewport(const ViewportRect& rect);
 
         void UpdateSwapchain(VulkanSwapchain& swapchain) { m_Swapchain = &swapchain; }
 

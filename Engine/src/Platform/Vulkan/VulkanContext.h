@@ -70,6 +70,7 @@ namespace ByteForge
         void BeginRenderTarget(const RenderTarget& target, RenderTargetLoad load) override;
         void EndRenderTarget() override;
         void SetViewport(const std::optional<ViewportRect>& rect) override;
+        void SetTargetViewport(const ViewportRect& rect) override;
         void OnFramebufferResized() override { m_FramebufferResized = true; }
         void WaitIdle() override;
         [[nodiscard]] u64 GetFrameNumber() const override;

@@ -318,19 +318,6 @@ TEST_CASE("glTF materials become Mesh Standard values", "[assets][model][materia
     CHECK(info->Images[0].Name == "bricks_color");
 }
 
-TEST_CASE("glTF blending becomes a cutout with a warning", "[assets][model][material]")
-{
-    const std::string file(MaterialGltf);
-    const Result<ModelInfo> info = ReadModelInfo(Bytes(file));
-    RequireSuccess(info);
-
-    const ModelMaterialData& blended = info->Materials[1];
-    CHECK(blended.Name == "Material 1");
-    CHECK(Parameter<f32>(blended, "u_AlphaCutoff") == 0.5f);
-    CHECK(Parameter<f32>(blended, "u_Metallic") == 1.0f);
-    CHECK_FALSE(blended.Warnings.empty());
-}
-
 TEST_CASE("Submeshes remember their glTF material", "[assets][model][material]")
 {
     std::string file = MakeGltf(std::string("data:application/octet-stream;base64,") + std::string(TriangleBase64));

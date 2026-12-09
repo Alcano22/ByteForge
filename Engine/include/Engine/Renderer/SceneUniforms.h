@@ -29,8 +29,16 @@ namespace ByteForge
         glm::vec4 PositionRange{ 0.0f };
         glm::vec4 ColorInner{ 0.0f };
         glm::vec4 DirectionOuter{ 0.0f };
+        glm::vec4 Shadow{ -1.0f, 0.0f, 0.0f, 0.0f };
     };
-    static_assert(sizeof(GpuLight3D) == 48);
+    static_assert(sizeof(GpuLight3D) == 64);
+
+    struct GpuShadowTile
+    {
+        glm::mat4 ViewProjection{ 1.0f };
+        glm::vec4 Rect{ 0.0f };
+    };
+    static_assert(sizeof(GpuShadowTile) == 80);
 
     struct SceneUniforms
     {
@@ -63,6 +71,9 @@ namespace ByteForge
         glm::mat4 PreviousViewProjection{ 1.0f };
 
         glm::vec4 AmbientOcclusion{ 0.0f };
+
+        std::array<GpuShadowTile, MaxShadowTiles> ShadowTiles{};
+        glm::vec4 LocalShadowAtlas{ 0.0f };
     };
     static_assert(sizeof(SceneUniforms) == 112 + MaxLights2D * sizeof(GpuLight2D) + 16
                                                + MaxDirectionalLights * sizeof(GpuDirectionalLight)
@@ -71,5 +82,7 @@ namespace ByteForge
                                                + ShadowSettings::MaxCascades * (sizeof(glm::mat4) + sizeof(glm::vec4))
                                                + 3 * sizeof(glm::vec4)
                                                + 2 * sizeof(glm::mat4)
+                                               + sizeof(glm::vec4)
+                                               + MaxShadowTiles * sizeof(GpuShadowTile)
                                                + sizeof(glm::vec4));
 }

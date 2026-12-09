@@ -66,6 +66,7 @@ namespace ByteForge
         virtual void BeginRenderTarget(const RenderTarget& target, RenderTargetLoad load) = 0;
         virtual void EndRenderTarget() = 0;
         virtual void SetViewport(const std::optional<ViewportRect>& rect) = 0;
+        virtual void SetTargetViewport(const ViewportRect& rect) = 0;
         virtual void OnFramebufferResized() = 0;
         virtual void WaitIdle() = 0;
         [[nodiscard]] virtual u64 GetFrameNumber() const = 0;

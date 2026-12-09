@@ -28,6 +28,13 @@ namespace ByteForge
                              "got {} and {}", MaxDirectionalLights, MaxLights3D, directional.size(), lights3D.size());
         }
 
+        const std::span<const SceneShadowTile> tiles = lighting.LocalShadows.Tiles;
+        if (tiles.size() > MaxShadowTiles)
+        {
+            throw LogicError("Renderer::BeginScene: at most {} shadow tiles per scene, got {}",
+                             MaxShadowTiles, tiles.size());
+        }
+
         SceneUniforms uniforms;
 
         const glm::mat4& viewProjection = camera.GetViewProjection();
@@ -66,10 +73,13 @@ namespace ByteForge
         for (usize i = 0; i < lights3D.size(); ++i)
         {
             const SceneLight3D& light = lights3D[i];
+            const bool shadowed = light.ShadowTile >= 0 && static_cast<usize>(light.ShadowTile) < tiles.size();
             uniforms.Lights3D[i] = {
                 .PositionRange  = glm::vec4(light.Position, light.Range),
                 .ColorInner     = glm::vec4(light.Color, light.CosInner),
-                .DirectionOuter = glm::vec4(light.Direction, light.CosOuter)
+                .DirectionOuter = glm::vec4(light.Direction, light.CosOuter),
+                .Shadow         = glm::vec4(shadowed ? static_cast<f32>(light.ShadowTile) : -1.0f,
+                                            light.ShadowStrength, light.ShadowDepthBias, light.ShadowNormalBias)
             };
         }
 
@@ -89,6 +99,10 @@ namespace ByteForge
         uniforms.ShadowParams   = shadows.Params;
         uniforms.ShadowCamera   = shadows.Camera;
         uniforms.ShadowMap      = shadows.Map;
+
+        for (usize i = 0; i < tiles.size(); ++i)
+            uniforms.ShadowTiles[i] = { .ViewProjection = tiles[i].ViewProjection, .Rect = tiles[i].Rect };
+        uniforms.LocalShadowAtlas = glm::vec4(lighting.LocalShadows.AtlasTexel, 0.0f, 0.0f, 0.0f);
 
         const SceneAmbientOcclusion& occlusion = lighting.AmbientOcclusion;
         uniforms.AmbientOcclusion = glm::vec4(occlusion.Enabled ? 1.0f : 0.0f,
@@ -119,6 +133,8 @@ namespace ByteForge
 
     void Renderer::SetViewport(const ViewportRect& rect) { RenderBackend::Get().SetViewport(rect); }
     void Renderer::ResetViewport() { RenderBackend::Get().SetViewport(std::nullopt); }
+
+    void Renderer::SetTargetViewport(const ViewportRect& rect) { RenderBackend::Get().SetTargetViewport(rect); }
 
     void Renderer::OnFramebufferResized() { RenderBackend::Get().OnFramebufferResized(); }
     void Renderer::WaitIdle() { RenderBackend::Get().WaitIdle(); }

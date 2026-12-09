@@ -79,6 +79,12 @@ namespace ByteForge
                     added.Color     = color;
                     added.Direction = NormalizedOr(light.Direction, glm::vec3(0.0f, 0.0f, -1.0f));
 
+                    added.Id               = light.Id;
+                    added.CastsShadows     = light.CastShadows;
+                    added.ShadowStrength   = std::clamp(FiniteOr(light.ShadowStrength, 1.0f), 0.0f, 1.0f);
+                    added.ShadowDepthBias  = std::max(FiniteOr(light.ShadowDepthBias, 1.0f), 0.0f);
+                    added.ShadowNormalBias = std::max(FiniteOr(light.ShadowNormalBias, 1.0f), 0.0f);
+
                     if (light.Type == Light3DType::Spot)
                         SetCone(added, light);
                     break;

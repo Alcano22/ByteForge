@@ -75,9 +75,10 @@ namespace ByteForge
                 { "height", WindowHeight }
             } },
             { "shadows", {
-                { "distance",   Shadows.Distance     },
-                { "cascades",   Shadows.CascadeCount },
-                { "resolution", Shadows.Resolution   }
+                { "distance",        Shadows.Distance        },
+                { "cascades",        Shadows.CascadeCount    },
+                { "resolution",      Shadows.Resolution      },
+                { "localResolution", Shadows.LocalResolution }
             } }
         };
 

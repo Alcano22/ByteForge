@@ -196,6 +196,7 @@ add_library(Engine SHARED
         src/Renderer/TonemapRenderer.cpp
         src/Renderer/Environment.cpp
         src/Renderer/ShadowCascades.cpp
+        src/Renderer/ShadowAtlas.cpp
         src/Renderer/TemporalJitter.cpp
         src/Text/FontAtlas.cpp
         src/Text/FontAtlasFile.cpp

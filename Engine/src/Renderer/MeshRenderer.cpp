@@ -1,16 +1,18 @@
 #include "Engine/Renderer/MeshRenderer.h"
-#include "Engine/Core/Log.h"
-#include "Engine/Math/Frustum.h"
-#include "Engine/Assets/AssetManager.h"
 #include "Engine/Renderer/MeshVertex.h"
 #include "Engine/Renderer/Renderer.h"
 #include "Engine/Renderer/ShadowCascades.h"
+#include "Engine/Renderer/ShadowAtlas.h"
 #include "Engine/Renderer/TemporalJitter.h"
 #include "Renderer/BuiltInShaders.h"
 #include "Renderer/ColorSpace.h"
 #include "Renderer/MaterialShaderCache.h"
+#include "Engine/Core/Log.h"
+#include "Engine/Math/Frustum.h"
+#include "Engine/Assets/AssetManager.h"
 
 #include <glm/gtc/matrix_access.hpp>
+#include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/packing.hpp>
 
@@ -20,6 +22,8 @@
 #include <cstddef>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace ByteForge
@@ -131,6 +135,85 @@ namespace ByteForge
 
         constexpr u32 SceneColorFlag = 1u << 4;
         constexpr ImageFormat SceneCopyFormat = ImageFormat::RGBA16F;
+
+        constexpr u32 MinShadowTile = 128;
+        constexpr u32 CubeBorderTexels = 2;
+        constexpr f32 MaxSpotShadowHalfAngle = glm::radians(80.0f);
+
+        struct CubeFace
+        {
+            glm::vec3 Forward;
+            glm::vec3 Up;
+        };
+
+        constexpr std::array<CubeFace, CubeFaceCount> CubeFaces{{
+            { {  1.0f,  0.0f,  0.0f }, { 0.0f, 1.0f,  0.0f } },
+            { { -1.0f,  0.0f,  0.0f }, { 0.0f, 1.0f,  0.0f } },
+            { {  0.0f,  1.0f,  0.0f }, { 0.0f, 0.0f,  1.0f } },
+            { {  0.0f, -1.0f,  0.0f }, { 0.0f, 0.0f, -1.0f } },
+            { {  0.0f,  0.0f,  1.0f }, { 0.0f, 1.0f,  0.0f } },
+            { {  0.0f,  0.0f, -1.0f }, { 0.0f, 1.0f,  0.0f } }
+        }};
+
+        struct ShadowView
+        {
+            glm::mat4 ViewProjection{ 1.0f };
+            f32 TanHalfFov = 1.0f;
+        };
+
+        bool IsPointLight(const SceneLight3D& light) { return light.CosOuter < -1.5f; }
+
+        f32 ShadowNear(const f32 range) { return std::clamp(range * 0.01f, 0.02f, 0.5f); }
+
+        AABB LightBounds(const SceneLight3D& light)
+        {
+            return { .Min = light.Position - glm::vec3(light.Range), .Max = light.Position + glm::vec3(light.Range) };
+        }
+
+        bool Overlaps(const AABB& a, const AABB& b)
+        {
+            return glm::all(glm::lessThanEqual(a.Min, b.Max)) && glm::all(glm::lessThanEqual(b.Min, a.Max));
+        }
+
+        ShadowView SpotShadowView(const SceneLight3D& light)
+        {
+            const f32 half = std::min(std::acos(std::clamp(light.CosOuter, -1.0f, 1.0f)) + glm::radians(1.0f),
+                                      MaxSpotShadowHalfAngle);
+            const glm::vec3 up = std::abs(light.Direction.y) > 0.99f ? glm::vec3(1.0f, 0.0f, 0.0f)
+                                                                     : glm::vec3(0.0f, 1.0f, 0.0f);
+            const glm::mat4 view = glm::lookAt(light.Position, light.Position + light.Direction, up);
+            return { glm::perspective(half * 2.0f, 1.0f, ShadowNear(light.Range), light.Range) * view, std::tan(half) };
+        }
+
+        ShadowView CubeShadowView(const SceneLight3D& light, const u32 face, const u32 size)
+        {
+            const f32 tanHalf = static_cast<f32>(size) / static_cast<f32>(size - 2 * CubeBorderTexels);
+            const CubeFace& cube = CubeFaces[face];
+            const glm::mat4 view = glm::lookAt(light.Position, light.Position + cube.Forward, cube.Up);
+            return { glm::perspective(2.0f * std::atan(tanHalf), 1.0f, ShadowNear(light.Range), light.Range) * view,
+                     tanHalf };
+        }
+
+        class ShadowSignature
+        {
+        public:
+            template<typename T>
+            void Add(const T& value)
+            {
+                static_assert(std::is_trivially_copyable_v<T>, "only plain values can be hashed by their bytes");
+                const auto* bytes = reinterpret_cast<const unsigned char*>(&value);
+                for (usize i = 0; i < sizeof(T); ++i)
+                {
+                    m_Hash ^= bytes[i];
+                    m_Hash *= 1099511628211ull;
+                }
+            }
+
+            [[nodiscard]] u64 Get() const { return m_Hash; }
+
+        private:
+            u64 m_Hash = 14695981039346656037ull;
+        };
     }
 
     MeshRenderer::MeshRenderer(const MeshRendererSpec& spec)
@@ -221,6 +304,18 @@ namespace ByteForge
         m_ShadowCaster = Material::Create(createCaster({}));
         m_CutoutCasterPipeline = createCaster({ "ALPHA_CUTOUT" });
         EnsureShadowMap(1, 1);
+
+        m_ShadowClear = Material::Create(Pipeline::Create({
+            .Shader           = Shader::Load(GetBuiltInShaderPath("ShadowClear.hlsl"), {}),
+            .VertexLayout     = MeshVertex::GetLayout(),
+            .Cull             = CullMode::None,
+            .ColorAttachments = {},
+            .DepthFormat      = ImageFormat::Depth32F,
+            .DepthTest        = true,
+            .DepthWrite       = true,
+            .DepthCompare     = CompareOp::Always
+        }));
+        EnsureLocalShadowAtlas(1);
 
         const auto createPrepass = [](const Ref<Shader>& shader, const bool doubleSided)
         {
@@ -342,12 +437,19 @@ namespace ByteForge
 
         m_AoActive = m_Pass == MeshPass::Main && m_AoFrame == frame && m_AoResult;
 
-        const PreparedLights3D prepared = PrepareLights3D(lights, camera.GetPosition(), m_LinearizeColors);
+        PreparedLights3D prepared = PrepareLights3D(lights, camera.GetPosition(), m_LinearizeColors);
         if ((prepared.Dropped > 0 || prepared.DroppedDirectional > 0) && !m_LightOverflowReported)
         {
             CORE_WARN("MeshRenderer: more than {} directional or {} other 3D lights, {} light(s) are left out",
                       MaxDirectionalLights, MaxLights3D, prepared.Dropped + prepared.DroppedDirectional);
             m_LightOverflowReported = true;
+        }
+
+        for (SceneLight3D& light : prepared.Lights)
+        {
+            if (light.Id == 0) continue;
+            if (const auto it = m_LocalShadowLights.find(light.Id); it != m_LocalShadowLights.end())
+                light.ShadowTile = it->second;
         }
 
         const Ref<EnvironmentMapAsset> map = environment.Mode == EnvironmentMode::Hdri && environment.Map.IsSet()
@@ -414,6 +516,10 @@ namespace ByteForge
             .Lights3D          = prepared.Lights,
             .Environment       = sceneEnvironment,
             .Shadows           = shadows,
+            .LocalShadows      = {
+                .Tiles      = m_LocalShadowTiles,
+                .AtlasTexel = 1.0f / static_cast<f32>(m_LocalShadowAtlas->GetWidth())
+            },
             .Motion            = { .Jitter = m_Jitter, .PreviousViewProjection = m_PreviousViewProjection },
             .AmbientOcclusion  = {
                 .Enabled           = m_AoActive,
@@ -519,41 +625,23 @@ namespace ByteForge
             throw LogicError("MeshRenderer::RenderShadows: call it before BeginScene, outside any render target");
 
         m_Shadows = {};
+        m_LocalShadowTiles.clear();
+        m_LocalShadowLights.clear();
+        if (Renderer::IsFrameSkipped()) return;
 
         const PreparedLights3D prepared = PrepareLights3D(lights, camera.GetPosition(), m_LinearizeColors);
-        const auto sun = std::ranges::find_if(prepared.Directional, &SceneDirectionalLight::CastsShadows);
-        if (sun == prepared.Directional.end() || Renderer::IsFrameSkipped())
-            return;
+        const std::vector<ShadowCasterInfo> infos = DescribeCasters(casters);
 
-        f32 casterMinDepth = std::numeric_limits<f32>::max();
-        for (const ShadowCaster& caster : casters)
-        {
-            const glm::vec3 nearest(sun->Direction.x >= 0.0f ? caster.Bounds.Min.x : caster.Bounds.Max.x,
-                                    sun->Direction.y >= 0.0f ? caster.Bounds.Min.y : caster.Bounds.Max.y,
-                                    sun->Direction.z >= 0.0f ? caster.Bounds.Min.z : caster.Bounds.Max.z);
-            casterMinDepth = std::min(casterMinDepth, glm::dot(nearest, sun->Direction));
-        }
+        if (const auto sun = std::ranges::find_if(prepared.Directional, &SceneDirectionalLight::CastsShadows);
+            sun != prepared.Directional.end())
+            RenderSunShadows(camera, *sun, casters, infos);
 
-        const ShadowSettings& settings = s_ShadowSettings;
-        const ShadowCascadeSet cascades = ComputeShadowCascades({
-            .CameraViewProjection = camera.GetViewProjection(),
-            .CameraPosition       = camera.GetPosition(),
-            .LightDirection       = sun->Direction,
-            .CasterMinDepth       = casterMinDepth,
-            .Settings             = settings
-        });
-        if (cascades.Cascades.empty()) return;
+        RenderLocalShadows(camera, prepared.Lights, casters, infos);
+    }
 
-        const auto count = static_cast<u32>(cascades.Cascades.size());
-        EnsureShadowMap(settings.Resolution, count);
-
-        struct CasterInfo
-        {
-            bool Casts = true;
-            std::optional<AlphaCutout> Cutout;
-        };
-
-        std::vector<CasterInfo> infos(casters.size());
+    std::vector<MeshRenderer::ShadowCasterInfo> MeshRenderer::DescribeCasters(const std::span<const ShadowCaster> casters)
+    {
+        std::vector<ShadowCasterInfo> infos(casters.size());
         for (usize i = 0; i < casters.size(); ++i)
         {
             const MaterialAsset* material = casters[i].Material.get();
@@ -564,52 +652,223 @@ namespace ByteForge
             }
             infos[i].Cutout = FindAlphaCutout(material);
         }
+        return infos;
+    }
+
+    void MeshRenderer::DrawShadowCasters(const glm::mat4& viewProjection, const std::span<const ShadowCaster> casters,
+                                         const std::span<const ShadowCasterInfo> infos)
+    {
+        const Frustum frustum = Frustum::FromViewProjection(viewProjection);
+
+        for (usize c = 0; c < casters.size(); ++c)
+        {
+            const ShadowCaster& caster = casters[c];
+            if (!infos[c].Casts || !caster.Geometry || caster.Submesh >= caster.Geometry->GetSubmeshes().size() ||
+                !frustum.Intersects(caster.Bounds)) continue;
+
+            const Submesh& part = caster.Geometry->GetSubmeshes()[caster.Submesh];
+            const DrawRange range{ .Count = part.Count, .First = part.First };
+            const glm::mat4 transform = viewProjection * caster.Transform;
+
+            if (const std::optional<AlphaCutout>& cutout = infos[c].Cutout)
+            {
+                if (cutout->Texture)
+                {
+                    Renderer::Submit(GetCutoutCaster(cutout->Texture), caster.Geometry, ShadowCutoutDraw{
+                        .LightModelViewProjection = transform,
+                        .UVTransform              = cutout->UVTransform,
+                        .Cutout                   = glm::vec4(cutout->Cutoff, cutout->Alpha, 0.0f, 0.0f)
+                    }, range);
+                    continue;
+                }
+
+                if (cutout->Alpha < cutout->Cutoff) continue;
+            }
+
+            Renderer::Submit(m_ShadowCaster, caster.Geometry, ShadowDraw{ .LightModelViewProjection = transform },
+                             range);
+        }
+    }
+
+    void MeshRenderer::RenderSunShadows(const Camera& camera, const SceneDirectionalLight& sun,
+                                        const std::span<const ShadowCaster> casters,
+                                        const std::span<const ShadowCasterInfo> infos)
+    {
+        f32 casterMinDepth = std::numeric_limits<f32>::max();
+        for (const ShadowCaster& caster : casters)
+        {
+            const glm::vec3 nearest(sun.Direction.x >= 0.0f ? caster.Bounds.Min.x : caster.Bounds.Max.x,
+                                    sun.Direction.y >= 0.0f ? caster.Bounds.Min.y : caster.Bounds.Max.y,
+                                    sun.Direction.z >= 0.0f ? caster.Bounds.Min.z : caster.Bounds.Max.z);
+            casterMinDepth = std::min(casterMinDepth, glm::dot(nearest, sun.Direction));
+        }
+
+        const ShadowSettings& settings = s_ShadowSettings;
+        const ShadowCascadeSet cascades = ComputeShadowCascades({
+            .CameraViewProjection = camera.GetViewProjection(),
+            .CameraPosition       = camera.GetPosition(),
+            .LightDirection       = sun.Direction,
+            .CasterMinDepth       = casterMinDepth,
+            .Settings             = settings
+        });
+        if (cascades.Cascades.empty()) return;
+
+        const auto count = static_cast<u32>(cascades.Cascades.size());
+        EnsureShadowMap(settings.Resolution, count);
 
         for (u32 i = 0; i < count; ++i)
         {
             const ShadowCascade& cascade = cascades.Cascades[i];
-            const Frustum frustum = Frustum::FromViewProjection(cascade.ViewProjection);
 
             Renderer::BeginRenderTarget(m_ShadowMap->GetLayerTarget(i));
-            for (usize c = 0; c < casters.size(); ++c)
-            {
-                const ShadowCaster& caster = casters[c];
-                if (!infos[c].Casts || !caster.Geometry || caster.Submesh >= caster.Geometry->GetSubmeshes().size() ||
-                    !frustum.Intersects(caster.Bounds)) continue;
-
-                const Submesh& part = caster.Geometry->GetSubmeshes()[caster.Submesh];
-                const DrawRange range{ .Count = part.Count, .First = part.First };
-                const glm::mat4 transform = cascade.ViewProjection * caster.Transform;
-
-                if (const std::optional<AlphaCutout>& cutout = infos[c].Cutout)
-                {
-                    if (cutout->Texture)
-                    {
-                        Renderer::Submit(GetCutoutCaster(cutout->Texture), caster.Geometry, ShadowCutoutDraw{
-                            .LightModelViewProjection = transform,
-                            .UVTransform              = cutout->UVTransform,
-                            .Cutout                   = glm::vec4(cutout->Cutoff, cutout->Alpha, 0.0f, 0.0f)
-                        }, range);
-                        continue;
-                    }
-
-                    if (cutout->Alpha < cutout->Cutoff) continue;
-                }
-
-                Renderer::Submit(m_ShadowCaster, caster.Geometry, ShadowDraw{ .LightModelViewProjection = transform },
-                                 range);
-            }
+            DrawShadowCasters(cascade.ViewProjection, casters, infos);
             Renderer::EndRenderTarget();
 
             m_Shadows.Matrices[i] = cascade.ViewProjection;
             m_Shadows.Cascades[i] = glm::vec4(cascade.FarDepth, cascade.TexelSize, cascade.DepthRange, 0.0f);
         }
 
-        m_Shadows.Params = glm::vec4(static_cast<f32>(count), sun->ShadowStrength, sun->ShadowDepthBias,
-                                     sun->ShadowNormalBias);
+        m_Shadows.Params = glm::vec4(static_cast<f32>(count), sun.ShadowStrength, sun.ShadowDepthBias,
+                                     sun.ShadowNormalBias);
         m_Shadows.Camera = glm::vec4(cascades.CameraForward, cascades.Distance);
         m_Shadows.Map = glm::vec4(1.0f / static_cast<f32>(settings.Resolution), ShadowBlendFraction,
                                   ShadowFadeStart, 0.0f);
+    }
+
+    void MeshRenderer::RenderLocalShadows(const Camera& camera, const std::span<const SceneLight3D> lights,
+                                          const std::span<const ShadowCaster> casters,
+                                          const std::span<const ShadowCasterInfo> infos)
+    {
+        const u32 atlasSize = s_ShadowSettings.LocalResolution;
+        EnsureLocalShadowAtlas(atlasSize);
+
+        struct Candidate
+        {
+            usize Light = 0;
+            ShadowAtlasRequest Request;
+        };
+
+        const Frustum view = Frustum::FromViewProjection(camera.GetViewProjection());
+        std::vector<Candidate> candidates;
+        for (usize i = 0; i < lights.size(); ++i)
+        {
+            const SceneLight3D& light = lights[i];
+            if (!light.CastsShadows || light.Id == 0 || light.ShadowStrength <= 0.0f) continue;
+            if (!view.Intersects(LightBounds(light))) continue;
+
+            const f32 distance = glm::distance(camera.GetPosition(), light.Position);
+            const bool point = IsPointLight(light);
+            candidates.push_back({ i, {
+                .Importance = distance <= light.Range ? 1.0f : light.Range / distance,
+                .Faces      = point ? CubeFaceCount : 1u,
+                .MaxSize    = point ? atlasSize / 8 : atlasSize / 4
+            } });
+        }
+
+        std::ranges::stable_sort(candidates, std::ranges::greater{},
+                                 [](const Candidate& candidate) { return candidate.Request.Importance; });
+
+        std::vector<ShadowAtlasRequest> requests;
+        requests.reserve(candidates.size());
+        for (const Candidate& candidate : candidates)
+            requests.push_back(candidate.Request);
+
+        const std::vector<std::vector<ShadowAtlasTile>> layout =
+            LayoutShadowAtlas(requests, atlasSize, MinShadowTile, MaxShadowTiles);
+
+        const f32 texel = 1.0f / static_cast<f32>(atlasSize);
+        bool rendering = false;
+
+        for (usize r = 0; r < candidates.size(); ++r)
+        {
+            const std::vector<ShadowAtlasTile>& tiles = layout[r];
+            if (tiles.empty()) continue;
+
+            const SceneLight3D& light = lights[candidates[r].Light];
+            const bool point = IsPointLight(light);
+            const auto first = static_cast<i32>(m_LocalShadowTiles.size());
+
+            ShadowSignature signature;
+            signature.Add(light.Position);
+            signature.Add(light.Direction);
+            signature.Add(light.Range);
+            signature.Add(light.CosOuter);
+
+            for (u32 face = 0; face < tiles.size(); ++face)
+            {
+                const ShadowAtlasTile& tile = tiles[face];
+                const ShadowView shadowView = point ? CubeShadowView(light, face, tile.Size) : SpotShadowView(light);
+                const auto size = static_cast<f32>(tile.Size);
+
+                m_LocalShadowTiles.push_back({
+                    .ViewProjection = shadowView.ViewProjection,
+                    .Rect           = glm::vec4(glm::vec2(tile.Offset) * texel, size * texel,
+                                                2.0f * shadowView.TanHalfFov / size)
+                });
+                signature.Add(tile.Offset);
+                signature.Add(tile.Size);
+            }
+
+            const AABB reach = LightBounds(light);
+            for (usize c = 0; c < casters.size(); ++c)
+            {
+                const ShadowCaster& caster = casters[c];
+                if (!infos[c].Casts || !Overlaps(reach, caster.Bounds)) continue;
+
+                signature.Add(caster.Geometry.get());
+                signature.Add(caster.Submesh);
+                signature.Add(caster.Material.get());
+                signature.Add(caster.Transform);
+            }
+
+            m_LocalShadowLights[light.Id] = first;
+
+            u64& cached = m_LocalShadowCache[light.Id];
+            if (cached == signature.Get()) continue;
+            cached = signature.Get();
+
+            if (!rendering)
+            {
+                Renderer::BeginRenderTarget(m_LocalShadowAtlas->GetLayerTarget(0), RenderTargetLoad::Keep);
+                rendering = true;
+            }
+
+            for (u32 face = 0; face < tiles.size(); ++face)
+            {
+                const ShadowAtlasTile& tile = tiles[face];
+                Renderer::SetTargetViewport({
+                    .X      = static_cast<i32>(tile.Offset.x),
+                    .Y      = static_cast<i32>(tile.Offset.y),
+                    .Width  = tile.Size,
+                    .Height = tile.Size
+                });
+                Renderer::Submit(m_ShadowClear, m_FullscreenTriangle);
+                DrawShadowCasters(m_LocalShadowTiles[static_cast<usize>(first) + face].ViewProjection, casters, infos);
+            }
+        }
+
+        if (rendering)
+            Renderer::EndRenderTarget();
+
+        std::erase_if(m_LocalShadowCache, [this](const auto& entry)
+        {
+            return !m_LocalShadowLights.contains(entry.first);
+        });
+    }
+
+    void MeshRenderer::EnsureLocalShadowAtlas(const u32 resolution)
+    {
+        if (m_LocalShadowAtlas && m_LocalShadowAtlas->GetWidth() == resolution) return;
+
+        m_LocalShadowAtlas = TextureArray::Create({
+            .Width        = resolution,
+            .Height       = resolution,
+            .Layers       = 1,
+            .Format       = ImageFormat::Depth32F,
+            .Filter       = TextureFilter::Linear,
+            .CompareDepth = true
+        });
+        m_LocalShadowCache.clear();
     }
 
     void MeshRenderer::SetTemporalJitter(const bool enabled, const glm::uvec2 targetSize)
@@ -1044,6 +1303,8 @@ namespace ByteForge
             material->SetTexture("_BrdfLut", m_BrdfLut);
         if (std::ranges::contains(textures, "_ShadowMap"))
             material->SetTexture("_ShadowMap", m_ShadowMap);
+        if (std::ranges::contains(textures, "_LocalShadowAtlas"))
+            material->SetTexture("_LocalShadowAtlas", m_LocalShadowAtlas);
         if (std::ranges::contains(textures, "_AmbientOcclusion"))
             material->SetTexture("_AmbientOcclusion", m_AoActive ? m_AoResult : m_WhiteTexture);
 

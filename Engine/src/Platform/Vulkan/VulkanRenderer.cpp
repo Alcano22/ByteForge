@@ -295,6 +295,35 @@ namespace ByteForge
             ApplySwapchainViewport();
     }
 
+    void VulkanRenderer::SetTargetViewport(const ViewportRect& rect)
+    {
+        if (m_FrameSkipped) return;
+
+        if (m_ActivePass != Pass::Target)
+            throw LogicError("Renderer::SetTargetViewport: call it between BeginRenderTarget and EndRenderTarget");
+
+        const VkExtent2D extent = m_ActiveTarget->GetExtent();
+        const i32 x = std::clamp(rect.X, 0, static_cast<i32>(extent.width));
+        const i32 y = std::clamp(rect.Y, 0, static_cast<i32>(extent.height));
+        const u32 width = std::min(rect.Width, extent.width - static_cast<u32>(x));
+        const u32 height = std::min(rect.Height, extent.height - static_cast<u32>(y));
+        if (width == 0 || height == 0)
+            throw LogicError("Renderer::SetTargetViewport: the rectangle lies outside the render target");
+
+        const VkViewport viewport{
+            .x        = static_cast<f32>(x),
+            .y        = static_cast<f32>(y),
+            .width    = static_cast<f32>(width),
+            .height   = static_cast<f32>(height),
+            .minDepth = 0.0f,
+            .maxDepth = 1.0f
+        };
+        vkCmdSetViewport(m_CurrentCommandBuffer, 0, 1, &viewport);
+
+        const VkRect2D scissor{ .offset = { x, y }, .extent = { width, height } };
+        vkCmdSetScissor(m_CurrentCommandBuffer, 0, 1, &scissor);
+    }
+
     void VulkanRenderer::RecordDraw(const VulkanMaterial& material, const std::span<const std::byte> pushConstants,
                                     const VkBuffer vertexBuffer, const VkBuffer indexBuffer,
                                     const DrawRange& range)

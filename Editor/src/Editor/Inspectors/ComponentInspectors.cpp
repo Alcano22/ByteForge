@@ -319,7 +319,9 @@ namespace ByteForge
             constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
 
             ImGui::Checkbox("Cast Shadows", &light.CastShadows);
-            ImGui::SetItemTooltip("Only the brightest directional light with shadows casts them");
+            ImGui::SetItemTooltip("%s", light.Type == Light3DType::Directional
+                ? "Only the brightest directional light with shadows casts them"
+                : "Shares the light atlas with other lights; the nearer to the camera, the sharper its shadow");
             if (!light.CastShadows) return;
 
             ImGui::SliderFloat("Shadow Strength", &light.ShadowStrength, 0.0f, 1.0f, "%.2f", clamp);
@@ -328,6 +330,9 @@ namespace ByteForge
                                   "(shadow acne), lower it if shadows come loose from their objects");
             ImGui::DragFloat("Normal Bias", &light.ShadowNormalBias, 0.01f, 0.0f, 10.0f, "%.2f", clamp);
             ImGui::SetItemTooltip("Shrinks shadows along the surface normal; helps against acne on steep surfaces");
+
+            if (light.Type != Light3DType::Directional)
+                ImGui::TextDisabled("Turn off Cast Shadows on the lamp's own mesh, or it blocks the light");
         }
 
         void DrawLight3D(Light3DComponent& light, Entity, EditorContext&)
@@ -338,37 +343,38 @@ namespace ByteForge
             ImGui::ColorEdit3("Color", glm::value_ptr(light.Color));
             ImGui::DragFloat("Intensity", &light.Intensity, 0.01f, 0.0f, MaxFloat, "%.2f", clamp);
 
-            switch (light.Type)
+            if (light.Type == Light3DType::Directional)
             {
-                case Light3DType::Directional:
-                    ImGui::TextDisabled("Shines along the entity's local -Z axis "
-                                        "like the sun, its position does not matter");
-                    DrawLightShadows(light);
-                    return;
-                case Light3DType::Point:
-                case Light3DType::Spot:
-                    break;
+                ImGui::TextDisabled("Shines along the entity's local -Z axis "
+                                    "like the sun, its position does not matter");
+                DrawLightShadows(light);
+                return;
             }
 
             ImGui::DragFloat("Range", &light.Range, 0.05f, 0.0f, MaxFloat, "%.2f", clamp);
             ImGui::SetItemTooltip("Full strength at the light, fading out to nothing at this distance");
 
-            if (light.Type != Light3DType::Spot) return;
+            if (light.Type == Light3DType::Spot)
+            {
+                const f32 maxDegrees = glm::degrees(Light3D::MaxSpotAngle);
 
-            const f32 maxDegrees = glm::degrees(Light3D::MaxSpotAngle);
+                f32 outerDegrees = glm::degrees(light.OuterAngle);
+                if (ImGui::DragFloat("Outer Angle", &outerDegrees, 0.5f, 0.0f, maxDegrees, "%.1f deg", clamp))
+                    light.OuterAngle = glm::radians(outerDegrees);
+                if (light.CastShadows && outerDegrees > 160.0f)
+                    ImGui::SetItemTooltip("Shadows cover at most 160 degrees of the cone");
 
-            f32 outerDegrees = glm::degrees(light.OuterAngle);
-            if (ImGui::DragFloat("Outer Angle", &outerDegrees, 0.5f, 0.0f, maxDegrees, "%.1f deg", clamp))
-                light.OuterAngle = glm::radians(outerDegrees);
+                f32 innerDegrees = glm::degrees(light.InnerAngle);
+                if (ImGui::DragFloat("Inner Angle", &innerDegrees, 0.5f, 0.0f, outerDegrees, "%.1f deg", clamp))
+                    light.InnerAngle = glm::radians(innerDegrees);
+                ImGui::SetItemTooltip("Full strength inside this cone, fading out towards the outer angle");
 
-            f32 innerDegrees = glm::degrees(light.InnerAngle);
-            if (ImGui::DragFloat("Inner Angle", &innerDegrees, 0.5f, 0.0f, outerDegrees, "%.1f deg", clamp))
-                light.InnerAngle = glm::radians(innerDegrees);
-            ImGui::SetItemTooltip("Full strength inside this cone, fading out towards the outer angle");
+                light.InnerAngle = std::min(light.InnerAngle, light.OuterAngle);
 
-            light.InnerAngle = std::min(light.InnerAngle, light.OuterAngle);
+                ImGui::TextDisabled("Shines along the entity's local -Z axis, turn it with the rotation");
+            }
 
-            ImGui::TextDisabled("Shines along the entity's local -Z axis, turn it with the rotation");
+            DrawLightShadows(light);
         }
 
         bool EditPhysicsMaterial(const char* label, Ref<PhysicsMaterial2DAsset>& material,

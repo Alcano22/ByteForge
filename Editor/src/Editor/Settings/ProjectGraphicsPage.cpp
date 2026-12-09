@@ -12,6 +12,7 @@
 
 #include <array>
 #include <format>
+#include <span>
 #include <string>
 
 namespace ByteForge
@@ -44,25 +45,34 @@ namespace ByteForge
         }
         ImGui::SetItemTooltip("More cascades keep shadows sharp close to the camera and far away, each costs a pass");
 
-        constexpr std::array<u32, 5> resolutions{ 512, 1024, 2048, 4096, 8192 };
-        const std::string preview = std::to_string(m_Shadows.Resolution);
-        if (ImGui::BeginCombo("Resolution", preview.c_str()))
+        const auto resolutionCombo = [&changed](const char* label, u32& value, const std::span<const u32> options)
         {
-            for (const u32 resolution : resolutions)
+            const std::string preview = std::to_string(value);
+            if (!ImGui::BeginCombo(label, preview.c_str())) return;
+
+            for (const u32 option : options)
             {
-                const std::string label = std::to_string(resolution);
-                if (ImGui::Selectable(label.c_str(), resolution == m_Shadows.Resolution))
+                if (ImGui::Selectable(std::to_string(option).c_str(), option == value))
                 {
-                    changed |= resolution != m_Shadows.Resolution;
-                    m_Shadows.Resolution = resolution;
+                    changed |= option != value;
+                    value = option;
                 }
             }
             ImGui::EndCombo();
-        }
+        };
 
-        const f64 megabytes = static_cast<f64>(m_Shadows.Resolution) * m_Shadows.Resolution * 4.0 *
-                              m_Shadows.CascadeCount / (1024.0 * 1024.0);
-        ImGui::TextDisabled("%.0f MB of shadow maps per view", megabytes);
+        constexpr std::array<u32, 5> sunResolutions{ 512, 1024, 2048, 4096, 8192 };
+        resolutionCombo("Resolution", m_Shadows.Resolution, sunResolutions);
+        ImGui::SetItemTooltip("Size of each sun shadow cascade");
+
+        constexpr std::array<u32, 4> atlasResolutions{ 1024, 2048, 4096, 8192 };
+        resolutionCombo("Light Atlas", m_Shadows.LocalResolution, atlasResolutions);
+        ImGui::SetItemTooltip("Size of the atlas that spot and point light shadows share; the lights nearest to "
+                              "the camera get the largest part of it");
+
+        const f64 sun = static_cast<f64>(m_Shadows.Resolution) * m_Shadows.Resolution * m_Shadows.CascadeCount;
+        const f64 atlas = static_cast<f64>(m_Shadows.LocalResolution) * m_Shadows.LocalResolution;
+        ImGui::TextDisabled("%.0f MB of shadow maps per view", (sun + atlas) * 4.0 / (1024.0 * 1024.0));
 
         if (changed)
             m_Dirty = true;

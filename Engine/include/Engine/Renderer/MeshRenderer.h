@@ -28,6 +28,7 @@
 #include <optional>
 #include <span>
 #include <unordered_map>
+#include <vector>
 
 namespace ByteForge
 {
@@ -110,6 +111,21 @@ namespace ByteForge
             f32 Cutoff = 0.0f;
             f32 Alpha = 1.0f;
         };
+
+        struct ShadowCasterInfo
+        {
+            bool Casts = true;
+            std::optional<AlphaCutout> Cutout;
+        };
+
+        [[nodiscard]] static std::vector<ShadowCasterInfo> DescribeCasters(std::span<const ShadowCaster> casters);
+        void DrawShadowCasters(const glm::mat4& viewProjection, std::span<const ShadowCaster> casters,
+                               std::span<const ShadowCasterInfo> infos);
+        void RenderSunShadows(const Camera& camera, const SceneDirectionalLight& sun,
+                              std::span<const ShadowCaster> casters, std::span<const ShadowCasterInfo> infos);
+        void RenderLocalShadows(const Camera& camera, std::span<const SceneLight3D> lights,
+                                std::span<const ShadowCaster> casters, std::span<const ShadowCasterInfo> infos);
+        void EnsureLocalShadowAtlas(u32 resolution);
 
         [[nodiscard]] static std::optional<AlphaCutout> FindAlphaCutout(const MaterialAsset* material);
         [[nodiscard]] static bool IsTransparentSurface(const MaterialAsset& material);
@@ -195,6 +211,12 @@ namespace ByteForge
         Ref<Pipeline> m_CutoutCasterPipeline;
         std::unordered_map<const Texture2D*, CutoutCasterEntry> m_CutoutCasters;
         bool m_ShadowCascadeDebug = false;
+
+        Ref<TextureArray> m_LocalShadowAtlas;
+        Ref<Material> m_ShadowClear;
+        std::vector<SceneShadowTile> m_LocalShadowTiles;
+        std::unordered_map<u64, i32> m_LocalShadowLights;
+        std::unordered_map<u64, u64> m_LocalShadowCache;
 
         enum class MeshPass : u8
         {

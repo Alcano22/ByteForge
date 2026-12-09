@@ -18,6 +18,8 @@
 [[vk::binding(41, 1)]] SamplerState _SceneColorHalfSampler;
 [[vk::binding(42, 1)]] Texture2D _SceneColorQuarter;
 [[vk::binding(43, 1)]] SamplerState _SceneColorQuarterSampler;
+[[vk::binding(44, 1)]] Texture2DArray _LocalShadowAtlas;
+[[vk::binding(45, 1)]] SamplerComparisonState _LocalShadowAtlasSampler;
 
 struct MeshDrawData
 {
@@ -267,6 +269,63 @@ float3 CascadeDebugTint(int cascade)
     return cascade < 0 ? float3(1.0, 1.0, 1.0) : tints[cascade];
 }
 
+float SampleLocalShadow(Light3D light, float3 worldPosition, float3 normal)
+{
+    const int first = int(light.Shadow.x);
+    if (first < 0 || (u_Draw.Flags & 1u) == 0)
+        return 1.0;
+
+    const float3 toSurface = worldPosition - light.PositionRange.xyz;
+
+    uint index = uint(first);
+    if (light.DirectionOuter.w < -1.5)
+    {
+        const float3 a = abs(toSurface);
+        if (a.x >= a.y && a.x >= a.z)
+            index += toSurface.x >= 0.0 ? 0u : 1u;
+        else if (a.y >= a.z)
+            index += toSurface.y >= 0.0 ? 2u : 3u;
+        else
+            index += toSurface.z >= 0.0 ? 4u : 5u;
+    }
+
+    const ShadowTile tile = u_ShadowTiles[index];
+
+    const float distance = length(toSurface);
+    const float texelWorld = tile.Rect.w * distance;
+    const float3 towardLight = -toSurface / max(distance, 1e-5);
+    const float3 position = worldPosition + normal * (light.Shadow.w * texelWorld)
+                                          + towardLight * (light.Shadow.z * texelWorld);
+
+    const float4 clip = mul(tile.ViewProjection, float4(position, 1.0));
+    if (clip.w <= 0.0)
+        return 1.0;
+
+    const float3 coord = clip.xyz / clip.w;
+    const float2 local = coord.xy * 0.5 + 0.5;
+    if (any(local < 0.0) || any(local > 1.0) || coord.z > 1.0)
+        return 1.0;
+
+    const float texel = u_LocalShadowAtlas.x;
+    const float2 uv = tile.Rect.xy + local * tile.Rect.z;
+    const float2 low = tile.Rect.xy + texel * 0.5;
+    const float2 high = tile.Rect.xy + tile.Rect.z - texel * 0.5;
+
+    float lit = 0.0;
+    [unroll]
+    for (int y = -1; y <= 1; ++y)
+    {
+        [unroll]
+        for (int x = -1; x <= 1; ++x)
+        {
+            const float2 tap = clamp(uv + float2(x, y) * texel, low, high);
+            lit += _LocalShadowAtlas.SampleCmpLevelZero(_LocalShadowAtlasSampler, float3(tap, 0.0), coord.z);
+        }
+    }
+
+    return lerp(1.0, lit / 9.0, light.Shadow.y);
+}
+
 float ScreenAmbientOcclusion(float2 pixel)
 {
     if (u_AmbientOcclusion.x < 0.5)
@@ -398,8 +457,11 @@ float4 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
         const float attenuation = window * window / (distanceSquared + 1.0);
 
         const float cone = smoothstep(light.DirectionOuter.w, light.ColorInner.w, dot(-L, light.DirectionOuter.xyz));
+        if (cone <= 0.0) continue;
 
-        EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, L, light.ColorInner.rgb * attenuation * cone,
+        const float lightShadow = SampleLocalShadow(light, worldPosition, N);
+
+        EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, L, light.ColorInner.rgb * attenuation * cone * lightShadow,
                       diffuse, specular);
     }
 

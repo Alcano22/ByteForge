@@ -590,6 +590,7 @@ namespace ByteForge
             const TransformComponent& world = GetCachedWorldTransform(handle, worlds);
 
             lights.push_back({
+                .Id               = static_cast<u64>(m_Registry.get<UUIDComponent>(handle).ID),
                 .Type             = light.Type,
                 .Position         = world.Position,
                 .Direction        = world.Rotation * glm::vec3(0.0f, 0.0f, -1.0f),
