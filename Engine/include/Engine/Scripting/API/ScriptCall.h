@@ -75,6 +75,7 @@ namespace ByteForge
         std::optional<ScriptParameter> Result;
         bool Pure = false;
         ScriptInvoker Invoke = nullptr;
+        bool Hidden = false;
     };
 
     [[nodiscard]] BYTEFORGE_API std::string DescribeType(const ScriptParameter& parameter);

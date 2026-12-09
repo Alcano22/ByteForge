@@ -35,6 +35,16 @@ namespace ByteForge
         void Teleport(const Rigidbody3DComponent& rigidbody,
                       const glm::vec3& position, const glm::quat& rotation) const;
 
+        [[nodiscard]] glm::vec3 GetLinearVelocity(const Rigidbody3DComponent& rigidbody) const;
+        void SetLinearVelocity(const Rigidbody3DComponent& rigidbody, const glm::vec3& velocity) const;
+        [[nodiscard]] glm::vec3 GetAngularVelocity(const Rigidbody3DComponent& rigidbody) const;
+        void SetAngularVelocity(const Rigidbody3DComponent& rigidbody, const glm::vec3& velocity) const;
+        void AddForce(const Rigidbody3DComponent& rigidbody, const glm::vec3& force) const;
+        void AddForceAtPosition(const Rigidbody3DComponent& rigidbody, const glm::vec3& force,
+                                const glm::vec3& position) const;
+        void AddImpulse(const Rigidbody3DComponent& rigidbody, const glm::vec3& impulse) const;
+        void AddTorque(const Rigidbody3DComponent& rigidbody, const glm::vec3& torque) const;
+
         [[nodiscard]] RaycastHit3D Raycast(const glm::vec3& origin, const glm::vec3& direction, f32 maxDistance,
                                            const Scene& scene, const QueryFilter3D& filter = {}) const;
         [[nodiscard]] std::vector<RaycastHit3D> RaycastAll(const glm::vec3& origin, const glm::vec3& direction,

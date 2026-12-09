@@ -1,5 +1,6 @@
 #include "Engine/Scripting/API/ScriptAPI.h"
 #include "Scripting/API/CoreAPI.h"
+#include "Scripting/API/PhysicsAPI.h"
 #include "Scripting/API/InputAPI.h"
 #include "Scripting/API/MathAPI.h"
 #include "Scripting/API/LogicAPI.h"
@@ -72,6 +73,7 @@ namespace ByteForge
     ScriptAPI::ScriptAPI()
     {
         RegisterCoreAPI(*this);
+        RegisterPhysicsAPI(*this);
         RegisterMathAPI(*this);
         RegisterLogicAPI(*this);
         RegisterStringAPI(*this);

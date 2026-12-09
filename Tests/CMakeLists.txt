@@ -35,6 +35,7 @@ add_executable(ByteForgeTests
         src/Scripting/TimeAPITests.cpp
         src/Scripting/RandomAPITests.cpp
         src/Scripting/TilemapAPITests.cpp
+        src/Scripting/Physics3DAPITests.cpp
         src/Scripting/ScriptAPICompatibilityTests.cpp
         src/Scripting/ScriptGraphTests.cpp
         src/Scripting/ScriptGraphFlowTests.cpp

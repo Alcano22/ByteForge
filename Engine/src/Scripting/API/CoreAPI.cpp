@@ -1,5 +1,6 @@
 #include "Scripting/API/CoreAPI.h"
 #include "Scripting/API/TilemapAPI.h"
+#include "Scripting/API/ScriptQuaternion.h"
 
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Prefab.h"
@@ -248,6 +249,71 @@ namespace ByteForge
         {
             auto& transform = context.Require<TransformComponent>(entity);
             transform.Scale = glm::vec3(scale, transform.Scale.z);
+        }
+
+        glm::vec4 TransformGetRotation3D(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return ToScriptQuaternion(GetWorld(context, entity).Rotation);
+        }
+
+        void TransformSetRotation3D(const ScriptCallContext& context, const EntityRef entity, const glm::vec4& rotation)
+        {
+            TransformComponent world = GetWorld(context, entity);
+            world.Rotation = FromScriptQuaternion(rotation);
+            SetWorld(context, entity, world);
+            TeleportBodyToTransform(context, entity);
+        }
+
+        glm::vec3 TransformGetEulerAngles(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return glm::degrees(glm::eulerAngles(GetWorld(context, entity).Rotation));
+        }
+
+        void TransformSetEulerAngles(const ScriptCallContext& context, const EntityRef entity, const glm::vec3& degrees)
+        {
+            TransformComponent world = GetWorld(context, entity);
+            world.Rotation = glm::quat(glm::radians(degrees));
+            SetWorld(context, entity, world);
+            TeleportBodyToTransform(context, entity);
+        }
+
+        glm::vec3 TransformGetScale3D(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return GetWorld(context, entity).Scale;
+        }
+
+        void TransformSetScale3D(const ScriptCallContext& context, const EntityRef entity, const glm::vec3& scale)
+        {
+            TransformComponent world = GetWorld(context, entity);
+            world.Scale = scale;
+            SetWorld(context, entity, world);
+        }
+
+        glm::vec4 TransformGetLocalRotation3D(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return ToScriptQuaternion(context.Require<TransformComponent>(entity).Rotation);
+        }
+
+        void TransformSetLocalRotation3D(const ScriptCallContext& context, const EntityRef entity,
+                                         const glm::vec4& rotation)
+        {
+            context.Require<TransformComponent>(entity).Rotation = FromScriptQuaternion(rotation);
+            TeleportBodyToTransform(context, entity);
+        }
+
+        glm::vec3 TransformGetLocalScale3D(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return context.Require<TransformComponent>(entity).Scale;
+        }
+
+        void TransformSetLocalScale3D(const ScriptCallContext& context, const EntityRef entity, const glm::vec3& scale)
+        {
+            context.Require<TransformComponent>(entity).Scale = scale;
+        }
+
+        glm::vec3 TransformGetForward(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return glm::normalize(GetWorld(context, entity).Rotation) * glm::vec3(0.0f, 0.0f, -1.0f);
         }
 
         bool SpriteRendererExists(const ScriptCallContext& context, const EntityRef entity)
@@ -512,16 +578,27 @@ namespace ByteForge
 
         api.Register<&TransformGetPosition>("Transform.GetPosition", "Get Position", Pure, { "Entity" });
         api.Register<&TransformSetPosition>("Transform.SetPosition", "Set Position", Impure, { "Entity", "Position" });
-        api.Register<&TransformGetRotation>("Transform.GetRotation", "Get Rotation", Pure, { "Entity" });
-        api.Register<&TransformSetRotation>("Transform.SetRotation", "Set Rotation", Impure, { "Entity", "Rotation" });
-        api.Register<&TransformGetScale>("Transform.GetScale", "Get Scale", Pure, { "Entity" });
-        api.Register<&TransformSetScale>("Transform.SetScale", "Set Scale", Impure, { "Entity", "Scale" });
+        api.Register<&TransformGetRotation>("Transform.GetRotation", "Get Rotation 2D", Pure, { "Entity" });
+        api.Register<&TransformSetRotation>("Transform.SetRotation", "Set Rotation 2D", Impure, { "Entity", "Rotation" });
+        api.Register<&TransformGetScale>("Transform.GetScale", "Get Scale 2D", Pure, { "Entity" });
+        api.Register<&TransformSetScale>("Transform.SetScale", "Set Scale 2D", Impure, { "Entity", "Scale" });
         api.Register<&TransformGetLocalPosition>("Transform.GetLocalPosition", "Get Local Position", Pure, { "Entity" });
         api.Register<&TransformSetLocalPosition>("Transform.SetLocalPosition", "Set Local Position", Impure, { "Entity", "Position" });
-        api.Register<&TransformGetLocalRotation>("Transform.GetLocalRotation", "Get Local Rotation", Pure, { "Entity" });
-        api.Register<&TransformSetLocalRotation>("Transform.SetLocalRotation", "Set Local Rotation", Impure, { "Entity", "Rotation" });
-        api.Register<&TransformGetLocalScale>("Transform.GetLocalScale", "Get Local Scale", Pure, { "Entity" });
-        api.Register<&TransformSetLocalScale>("Transform.SetLocalScale", "Set Local Scale", Impure, { "Entity", "Scale" });
+        api.Register<&TransformGetLocalRotation>("Transform.GetLocalRotation", "Get Local Rotation 2D", Pure, { "Entity" });
+        api.Register<&TransformSetLocalRotation>("Transform.SetLocalRotation", "Set Local Rotation 2D", Impure, { "Entity", "Rotation" });
+        api.Register<&TransformGetLocalScale>("Transform.GetLocalScale", "Get Local Scale 2D", Pure, { "Entity" });
+        api.Register<&TransformSetLocalScale>("Transform.SetLocalScale", "Set Local Scale 2D", Impure, { "Entity", "Scale" });
+        api.Register<&TransformGetRotation3D>("Transform.GetRotation3D", "Get Rotation", Pure, { "Entity" });
+        api.Register<&TransformSetRotation3D>("Transform.SetRotation3D", "Set Rotation", Impure, { "Entity", "Rotation" });
+        api.Register<&TransformGetEulerAngles>("Transform.GetEulerAngles", "Get Euler Angles", Pure, { "Entity" });
+        api.Register<&TransformSetEulerAngles>("Transform.SetEulerAngles", "Set Euler Angles", Impure, { "Entity", "Degrees" });
+        api.Register<&TransformGetScale3D>("Transform.GetScale3D", "Get Scale", Pure, { "Entity" });
+        api.Register<&TransformSetScale3D>("Transform.SetScale3D", "Set Scale", Impure, { "Entity", "Scale" });
+        api.Register<&TransformGetLocalRotation3D>("Transform.GetLocalRotation3D", "Get Local Rotation", Pure, { "Entity" });
+        api.Register<&TransformSetLocalRotation3D>("Transform.SetLocalRotation3D", "Set Local Rotation", Impure, { "Entity", "Rotation" });
+        api.Register<&TransformGetLocalScale3D>("Transform.GetLocalScale3D", "Get Local Scale", Pure, { "Entity" });
+        api.Register<&TransformSetLocalScale3D>("Transform.SetLocalScale3D", "Set Local Scale", Impure, { "Entity", "Scale" });
+        api.Register<&TransformGetForward>("Transform.GetForward", "Get Forward", Pure, { "Entity" });
 
         api.Register<&SpriteRendererExists>("SpriteRenderer.Exists", "Has Sprite Renderer", Pure, { "Entity" });
         api.Register<&SpriteRendererGetSortingLayer>("SpriteRenderer.GetSortingLayer", "Get Sorting Layer", Pure, { "Entity" });

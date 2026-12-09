@@ -13,7 +13,8 @@ internal unsafe struct APIValue
     [FieldOffset(0)] public Vector2 Vector2;
     [FieldOffset(0)] public Vector3 Vector3;
     [FieldOffset(0)] public Vector4 Vector4;
-    [FieldOffset(0)] public ulong Handle; // Entity UUID or asset handle
+    [FieldOffset(0)] public Quaternion Quaternion;
+    [FieldOffset(0)] public ulong Handle;
     [FieldOffset(0)] public byte* Text;
     [FieldOffset(8)] public byte AssetType;
     [FieldOffset(8)] public int TextLength;

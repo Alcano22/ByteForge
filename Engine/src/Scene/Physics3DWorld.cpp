@@ -803,6 +803,48 @@ namespace ByteForge
         }
     }
 
+    glm::vec3 Physics3DWorld::GetLinearVelocity(const Rigidbody3DComponent& rigidbody) const
+    {
+        return ToGlm(m_Impl->System.GetBodyInterface().GetLinearVelocity(JPH::BodyID(rigidbody.m_RuntimeBodyId)));
+    }
+
+    void Physics3DWorld::SetLinearVelocity(const Rigidbody3DComponent& rigidbody, const glm::vec3& velocity) const
+    {
+        m_Impl->System.GetBodyInterface().SetLinearVelocity(JPH::BodyID(rigidbody.m_RuntimeBodyId), ToJolt(velocity));
+    }
+
+    glm::vec3 Physics3DWorld::GetAngularVelocity(const Rigidbody3DComponent& rigidbody) const
+    {
+        return ToGlm(m_Impl->System.GetBodyInterface().GetAngularVelocity(JPH::BodyID(rigidbody.m_RuntimeBodyId)));
+    }
+
+    void Physics3DWorld::SetAngularVelocity(const Rigidbody3DComponent& rigidbody, const glm::vec3& velocity) const
+    {
+        m_Impl->System.GetBodyInterface().SetAngularVelocity(JPH::BodyID(rigidbody.m_RuntimeBodyId), ToJolt(velocity));
+    }
+
+    void Physics3DWorld::AddForce(const Rigidbody3DComponent& rigidbody, const glm::vec3& force) const
+    {
+        m_Impl->System.GetBodyInterface().AddForce(JPH::BodyID(rigidbody.m_RuntimeBodyId), ToJolt(force));
+    }
+
+    void Physics3DWorld::AddForceAtPosition(const Rigidbody3DComponent& rigidbody, const glm::vec3& force,
+                                            const glm::vec3& position) const
+    {
+        m_Impl->System.GetBodyInterface().AddForce(JPH::BodyID(rigidbody.m_RuntimeBodyId), ToJolt(force),
+                                                   ToJolt(position));
+    }
+
+    void Physics3DWorld::AddImpulse(const Rigidbody3DComponent& rigidbody, const glm::vec3& impulse) const
+    {
+        m_Impl->System.GetBodyInterface().AddImpulse(JPH::BodyID(rigidbody.m_RuntimeBodyId), ToJolt(impulse));
+    }
+
+    void Physics3DWorld::AddTorque(const Rigidbody3DComponent& rigidbody, const glm::vec3& torque) const
+    {
+        m_Impl->System.GetBodyInterface().AddTorque(JPH::BodyID(rigidbody.m_RuntimeBodyId), ToJolt(torque));
+    }
+
     void Physics3DWorld::ApplyScaleChanges(Scene& scene)
     {
         std::vector<Entity> rescaled;
@@ -948,7 +990,6 @@ namespace ByteForge
             m_Impl->System.Update(FixedTimestep, 1, &m_Impl->Runtime.GetTempAllocator(),
                                   &m_Impl->Runtime.GetJobSystem());
             SyncTransforms(scene);
-            // CHANGED
             SyncSensorBodies(scene);
             DispatchContactEvents(scene);
 

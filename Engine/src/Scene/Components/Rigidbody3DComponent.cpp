@@ -40,14 +40,67 @@ namespace ByteForge
         }
     }
 
-    void Rigidbody3DComponent::Teleport(const glm::vec3& position, const glm::quat& rotation) const
+    void Rigidbody3DComponent::RequireRuntimeBody(const char* method) const
     {
         if (!HasRuntimeBody())
         {
-            throw LogicError("Rigidbody3DComponent::Teleport: the physics body does not exist yet "
-                             "(it is created the first time the entity's Scene runs OnUpdate)");
+            throw LogicError("Rigidbody3DComponent::{}: the physics body does not exist yet "
+                             "(it is created the first time the entity's Scene runs OnUpdate)", method);
         }
+    }
+
+    void Rigidbody3DComponent::Teleport(const glm::vec3& position, const glm::quat& rotation) const
+    {
+        RequireRuntimeBody("Teleport");
         m_RuntimeWorld->Teleport(*this, position, rotation);
+    }
+
+    glm::vec3 Rigidbody3DComponent::GetLinearVelocity() const
+    {
+        RequireRuntimeBody("GetLinearVelocity");
+        return m_RuntimeWorld->GetLinearVelocity(*this);
+    }
+
+    void Rigidbody3DComponent::SetLinearVelocity(const glm::vec3& velocity) const
+    {
+        RequireRuntimeBody("SetLinearVelocity");
+        m_RuntimeWorld->SetLinearVelocity(*this, velocity);
+    }
+
+    glm::vec3 Rigidbody3DComponent::GetAngularVelocity() const
+    {
+        RequireRuntimeBody("GetAngularVelocity");
+        return m_RuntimeWorld->GetAngularVelocity(*this);
+    }
+
+    void Rigidbody3DComponent::SetAngularVelocity(const glm::vec3& velocity) const
+    {
+        RequireRuntimeBody("SetAngularVelocity");
+        m_RuntimeWorld->SetAngularVelocity(*this, velocity);
+    }
+
+    void Rigidbody3DComponent::ApplyForce(const glm::vec3& force) const
+    {
+        RequireRuntimeBody("ApplyForce");
+        m_RuntimeWorld->AddForce(*this, force);
+    }
+
+    void Rigidbody3DComponent::ApplyForceAtPosition(const glm::vec3& force, const glm::vec3& position) const
+    {
+        RequireRuntimeBody("ApplyForceAtPosition");
+        m_RuntimeWorld->AddForceAtPosition(*this, force, position);
+    }
+
+    void Rigidbody3DComponent::ApplyImpulse(const glm::vec3& impulse) const
+    {
+        RequireRuntimeBody("ApplyImpulse");
+        m_RuntimeWorld->AddImpulse(*this, impulse);
+    }
+
+    void Rigidbody3DComponent::ApplyTorque(const glm::vec3& torque) const
+    {
+        RequireRuntimeBody("ApplyTorque");
+        m_RuntimeWorld->AddTorque(*this, torque);
     }
 
     void Rigidbody3DComponent::Write(const Rigidbody3DComponent& component, nlohmann::json& json)

@@ -66,8 +66,21 @@ namespace ByteForge
 
         void Teleport(const glm::vec3& position, const glm::quat& rotation) const;
 
+        [[nodiscard]] glm::vec3 GetLinearVelocity() const;
+        void SetLinearVelocity(const glm::vec3& velocity) const;
+        [[nodiscard]] glm::vec3 GetAngularVelocity() const;
+        void SetAngularVelocity(const glm::vec3& velocity) const;
+
+        void ApplyForce(const glm::vec3& force) const;
+        void ApplyForceAtPosition(const glm::vec3& force, const glm::vec3& position) const;
+        void ApplyImpulse(const glm::vec3& impulse) const;
+        void ApplyTorque(const glm::vec3& torque) const;
+
         static void Write(const Rigidbody3DComponent& component, nlohmann::json& json);
         static void Read(Rigidbody3DComponent& component, const nlohmann::json& json);
+
+    private:
+        void RequireRuntimeBody(const char* method) const;
 
     private:
         friend class Physics3DWorld;

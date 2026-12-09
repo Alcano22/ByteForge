@@ -48,6 +48,21 @@ namespace ByteForge
             });
         }
 
+        template<auto Fn, usize N>
+        void RegisterHidden(std::string id, const ScriptPurity purity, const char* const (&parameterNames)[N])
+        {
+            std::string displayName = id;
+            Add(ScriptFunction{
+                .Id          = std::move(id),
+                .DisplayName = std::move(displayName),
+                .Parameters  = Detail::DescribeParameters<Fn>(parameterNames),
+                .Result      = Detail::DescribeResult<Fn>(),
+                .Pure        = purity == ScriptPurity::Pure,
+                .Invoke      = &Detail::Invoke<Fn>,
+                .Hidden      = true
+            });
+        }
+
         [[nodiscard]] std::span<const ScriptFunction> GetFunctions() const { return m_Functions; }
         [[nodiscard]] u32 FindIndex(std::string_view id) const;
         [[nodiscard]] const ScriptFunction* Find(std::string_view id) const;
