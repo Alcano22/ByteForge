@@ -5,6 +5,7 @@
 #include "Engine/Scene/Components/BoxCollider3DComponent.h"
 #include "Engine/Scene/Components/CapsuleCollider3DComponent.h"
 #include "Engine/Scene/Components/SphereCollider3DComponent.h"
+#include "Engine/Scene/Components/CharacterController3DComponent.h"
 
 #include <glm/glm.hpp>
 
@@ -76,6 +77,25 @@ namespace ByteForge
             .Radius     = radius,
             .HalfHeight = std::max(std::abs(collider.Height) * along * 0.5f - radius, 0.0f),
             .Axis       = collider.Axis
+        };
+    }
+
+    struct CharacterGeometry3D
+    {
+        glm::vec3 Center{ 0.0f };
+        f32 Radius = 0.5f;
+        f32 HalfHeight = 0.5f;
+    };
+
+    [[nodiscard]] inline CharacterGeometry3D GetControllerGeometry(const CharacterController3DComponent& controller,
+                                                                   const glm::vec3& scale)
+    {
+        const glm::vec3 size = glm::abs(scale);
+        const f32 radius = std::max(std::abs(controller.Radius) * std::max(size.x, size.z), MinColliderExtent);
+        return {
+            .Center     = controller.Center * scale,
+            .Radius     = radius,
+            .HalfHeight = std::max(std::abs(controller.Height) * size.y * 0.5f - radius, 0.0f)
         };
     }
 }

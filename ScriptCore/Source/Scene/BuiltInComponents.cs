@@ -10,14 +10,15 @@ internal static class BuiltInComponents
 
     private static readonly Dictionary<Type, Info> s_Types = new()
     {
-        [typeof(Transform)]      = new(static _ => true,                static entity => new Transform(entity)),
-        [typeof(SpriteRenderer)] = new(ScriptAPI.SpriteRenderer_Exists, static entity => new SpriteRenderer(entity)),
-        [typeof(Rigidbody2D)]    = new(ScriptAPI.Rigidbody2D_Exists,    static entity => new Rigidbody2D(entity)),
-        [typeof(Rigidbody3D)]    = new(ScriptAPI.Rigidbody3D_Exists,    static entity => new Rigidbody3D(entity)),
-        [typeof(AudioSource)]    = new(ScriptAPI.AudioSource_Exists,    static entity => new AudioSource(entity)),
-        [typeof(Animator)]       = new(ScriptAPI.Animator_Exists,       static entity => new Animator(entity)),
-        [typeof(Text)]           = new(ScriptAPI.Text_Exists,           static entity => new Text(entity)),
-        [typeof(Tilemap)]        = new(ScriptAPI.Tilemap_Exists,        static entity => new Tilemap(entity))
+        [typeof(Transform)]             = new(static _ => true,                       static entity => new Transform(entity)),
+        [typeof(SpriteRenderer)]        = new(ScriptAPI.SpriteRenderer_Exists,        static entity => new SpriteRenderer(entity)),
+        [typeof(Rigidbody2D)]           = new(ScriptAPI.Rigidbody2D_Exists,           static entity => new Rigidbody2D(entity)),
+        [typeof(Rigidbody3D)]           = new(ScriptAPI.Rigidbody3D_Exists,           static entity => new Rigidbody3D(entity)),
+        [typeof(CharacterController3D)] = new(ScriptAPI.CharacterController3D_Exists, static entity => new CharacterController3D(entity)),
+        [typeof(AudioSource)]           = new(ScriptAPI.AudioSource_Exists,           static entity => new AudioSource(entity)),
+        [typeof(Animator)]              = new(ScriptAPI.Animator_Exists,              static entity => new Animator(entity)),
+        [typeof(Text)]                  = new(ScriptAPI.Text_Exists,                  static entity => new Text(entity)),
+        [typeof(Tilemap)]               = new(ScriptAPI.Tilemap_Exists,               static entity => new Tilemap(entity))
     };
 
     internal static bool Contains(Type type) => s_Types.ContainsKey(type);

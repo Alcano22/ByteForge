@@ -10,6 +10,7 @@
 #include "Engine/Assets/Model.h"
 #include "Physics/JoltRuntime.h"
 
+#include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/Body/Body.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Body/BodyInterface.h>
@@ -32,7 +33,7 @@
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/SubShapeIDPair.h>
-#include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/Character/CharacterVirtual.h>
 
 #include <algorithm>
 #include <mutex>
@@ -420,6 +421,30 @@ namespace ByteForge
             QueryFilter3D m_Filter;
         };
 
+        class CharacterBodyFilter final : public JPH::BodyFilter
+        {
+        public:
+            CharacterBodyFilter(const u32 layer, const u32 mask)
+                : m_Layer(layer), m_Mask(mask) {}
+
+            [[nodiscard]] bool ShouldCollideLocked(const JPH::Body& body) const override
+            {
+                if (body.IsSensor())
+                    return false;
+
+                const JPH::CollisionGroup& group = body.GetCollisionGroup();
+                if (group.GetGroupFilter() == nullptr)
+                    return true;
+
+                return (PhysicsLayers::ToBit(group.GetGroupID()) & m_Mask) != 0 &&
+                       (PhysicsLayers::ToBit(m_Layer) & group.GetSubGroupID()) != 0;
+            }
+
+        private:
+            u32 m_Layer;
+            u32 m_Mask;
+        };
+
         QueryFilter3D ResolveFilter(QueryFilter3D filter, const Scene& scene)
         {
             if (filter.Ignore.IsSet())
@@ -599,6 +624,8 @@ namespace ByteForge
         std::unordered_map<ContactKey, u32, ContactKeyHash> Touching;
 
         JPH::PhysicsSystem System;
+
+        std::unordered_map<entt::entity, JPH::Ref<JPH::CharacterVirtual>> Characters;
     };
 
     Physics3DWorld::Physics3DWorld()
@@ -752,12 +779,20 @@ namespace ByteForge
         {
             CreateBody(entity);
         });
+        scene.Each<CharacterController3DComponent>([this](const Entity entity, CharacterController3DComponent&)
+        {
+            CreateCharacter(entity);
+        });
     }
 
     void Physics3DWorld::EnsureBodyCreated(const Entity entity)
     {
-        if (entity.IsValid() && entity.HasComponent<Rigidbody3DComponent>())
+        if (!entity.IsValid()) return;
+
+        if (entity.HasComponent<Rigidbody3DComponent>())
             CreateBody(entity);
+        if (entity.HasComponent<CharacterController3DComponent>())
+            CreateCharacter(entity);
     }
 
     void Physics3DWorld::RebuildBody(const Entity entity)
@@ -843,6 +878,171 @@ namespace ByteForge
     void Physics3DWorld::AddTorque(const Rigidbody3DComponent& rigidbody, const glm::vec3& torque) const
     {
         m_Impl->System.GetBodyInterface().AddTorque(JPH::BodyID(rigidbody.m_RuntimeBodyId), ToJolt(torque));
+    }
+
+    void Physics3DWorld::CreateCharacter(const Entity entity)
+    {
+        auto& controller = entity.GetComponent<CharacterController3DComponent>();
+        if (controller.HasRuntimeCharacter() || controller.m_RuntimeFailed) return;
+
+        const std::string& name = entity.GetComponent<TagComponent>().Tag;
+        if (entity.HasComponent<Rigidbody3DComponent>())
+        {
+            controller.m_RuntimeFailed = true;
+            CORE_WARN("Physics3D: '{}' has a Character Controller 3D and a Rigidbody 3D, the controller is skipped", name);
+            return;
+        }
+
+        const TransformComponent world = entity.GetWorldTransform();
+        const CharacterGeometry3D geometry = GetControllerGeometry(controller, world.Scale);
+        const JPH::uint64 owner = static_cast<u64>(entity.GetUUID());
+
+        const JPH::Ref<JPH::Shape> leaf = geometry.HalfHeight > 0.0f
+            ? JPH::Ref<JPH::Shape>(new JPH::CapsuleShape(geometry.HalfHeight, geometry.Radius))
+            : JPH::Ref<JPH::Shape>(new JPH::SphereShape(geometry.Radius));
+        leaf->SetUserData(owner);
+
+        const JPH::RefConst<JPH::Shape> shape = geometry.Center == glm::vec3(0.0f)
+            ? JPH::RefConst<JPH::Shape>(leaf)
+            : JPH::RefConst<JPH::Shape>(new JPH::RotatedTranslatedShape(ToJolt(geometry.Center),
+                                                                        JPH::Quat::sIdentity(), leaf));
+
+        const f32 slope = glm::radians(std::clamp(controller.SlopeLimit, 0.0f, 89.0f));
+
+        const JPH::Ref<JPH::CharacterVirtualSettings> settings = new JPH::CharacterVirtualSettings();
+        settings->mShape = shape;
+        settings->mInnerBodyShape = shape;
+        settings->mInnerBodyLayer = MovingLayer;
+        settings->mUp = JPH::Vec3::sAxisY();
+        settings->mMaxSlopeAngle = slope;
+        settings->mMass = std::max(controller.Mass, CharacterController3DComponent::MinMass);
+        settings->mMaxStrength = std::max(controller.PushStrength, 0.0f);
+        settings->mCharacterPadding = std::max(controller.SkinWidth, 0.001f);
+        settings->mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -(geometry.Center.y - geometry.HalfHeight));
+        settings->mEnhancedInternalEdgeRemoval = true;
+
+        const JPH::Ref<JPH::CharacterVirtual> character = new JPH::CharacterVirtual(
+            settings, ToJolt(world.Position), JPH::Quat::sIdentity(), owner, &m_Impl->System);
+
+        if (const JPH::BodyID inner = character->GetInnerBodyID(); !inner.IsInvalid())
+        {
+            JPH::BodyLockWrite lock(m_Impl->System.GetBodyLockInterface(), inner);
+            if (lock.Succeeded())
+            {
+                lock.GetBody().SetUserData(owner);
+                lock.GetBody().SetCollisionGroup(
+                    JPH::CollisionGroup(m_Impl->Layers, controller.Layer, controller.CollisionMask));
+            }
+        }
+
+        m_Impl->Characters[entity.m_Handle] = character;
+        controller.m_RuntimeWorld = this;
+    }
+
+    void Physics3DWorld::MoveCharacter(const Entity entity, const glm::vec3& displacement, const f32 deltaTime)
+    {
+        const auto it = m_Impl->Characters.find(entity.m_Handle);
+        if (it == m_Impl->Characters.end()) return;
+
+        JPH::CharacterVirtual& character = *it->second;
+        auto& controller = entity.GetComponent<CharacterController3DComponent>();
+        const f32 dt = deltaTime > 0.0f ? deltaTime : FixedTimestep;
+
+        glm::vec3 move = displacement;
+        f32 turn = 0.0f;
+        if (character.GetGroundState() == JPH::CharacterBase::EGroundState::OnGround)
+        {
+            move += ToGlm(character.GetGroundVelocity()) * dt;
+            turn = m_Impl->System.GetBodyInterface().GetAngularVelocity(character.GetGroundBodyID()).GetY() * dt;
+        }
+
+        const glm::vec3 start = ToGlm(character.GetPosition());
+        character.SetLinearVelocity(ToJolt(move / dt));
+
+        const f32 step = std::max(controller.StepOffset, 0.0f);
+        JPH::CharacterVirtual::ExtendedUpdateSettings update;
+        update.mWalkStairsStepUp = JPH::Vec3(0.0f, step, 0.0f);
+        update.mStickToFloorStepDown = JPH::Vec3(0.0f, -step, 0.0f);
+
+        const CharacterBodyFilter bodies(controller.Layer, controller.CollisionMask);
+        character.ExtendedUpdate(dt, m_Impl->System.GetGravity(), update, {}, {}, bodies, {},
+                                 m_Impl->Runtime.GetTempAllocator());
+
+        const glm::vec3 end = ToGlm(character.GetPosition());
+        controller.m_Velocity = (end - start) / dt;
+        controller.m_Grounded = character.GetGroundState() == JPH::CharacterBase::EGroundState::OnGround;
+        controller.m_GroundNormal = character.IsSupported() ? ToGlm(character.GetGroundNormal())
+                                                            : glm::vec3(0.0f, 1.0f, 0.0f);
+
+        const f32 walkable = std::cos(glm::radians(std::clamp(controller.SlopeLimit, 0.0f, 89.0f)));
+        const f32 length = glm::length(displacement);
+        const glm::vec3 direction = length > 0.0f ? displacement / length : glm::vec3(0.0f);
+
+        u8 flags = CollisionFlags3D::None;
+        std::vector<UUID> reported;
+        for (const JPH::CharacterContact& contact : character.GetActiveContacts())
+        {
+            if (!contact.mHadCollision || contact.mWasDiscarded || contact.mBodyB.IsInvalid()) continue;
+
+            const f32 up = contact.mContactNormal.GetY();
+            if (up >= walkable)
+                flags = static_cast<u8>(flags | CollisionFlags3D::Below);
+            else if (up <= -0.5f)
+                flags = static_cast<u8>(flags | CollisionFlags3D::Above);
+            else
+                flags = static_cast<u8>(flags | CollisionFlags3D::Sides);
+
+            JPH::uint64 collider = contact.mUserData;
+            {
+                const JPH::BodyLockRead lock(m_Impl->System.GetBodyLockInterface(), contact.mBodyB);
+                if (lock.Succeeded())
+                    collider = lock.GetBody().GetShape()->GetSubShapeUserData(contact.mSubShapeIDB);
+            }
+
+            const UUID colliderId(collider);
+            if (std::ranges::find(reported, colliderId) != reported.end()) continue;
+            reported.push_back(colliderId);
+
+            controller.m_PendingHits.push_back({
+                .Collider      = colliderId,
+                .Body          = UUID(contact.mUserData),
+                .Point         = ToGlm(contact.mPosition),
+                .Normal        = ToGlm(contact.mSurfaceNormal),
+                .MoveDirection = direction
+            });
+        }
+        controller.m_CollisionFlags = flags;
+
+        TransformComponent world = entity.GetWorldTransform();
+        world.Position = end;
+        if (turn != 0.0f)
+            world.Rotation = glm::angleAxis(turn, glm::vec3(0.0f, 1.0f, 0.0f)) * world.Rotation;
+        entity.SetWorldTransform(world);
+    }
+
+    void Physics3DWorld::TeleportCharacter(const Entity entity, const glm::vec3& position)
+    {
+        if (const auto it = m_Impl->Characters.find(entity.m_Handle); it != m_Impl->Characters.end())
+        {
+            it->second->SetPosition(ToJolt(position));
+            it->second->SetLinearVelocity(JPH::Vec3::sZero());
+        }
+    }
+
+    void Physics3DWorld::RebuildCharacter(const Entity entity)
+    {
+        auto* controller = entity.TryGetComponent<CharacterController3DComponent>();
+        if (controller == nullptr) return;
+
+        m_Impl->Characters.erase(entity.m_Handle);
+        controller->m_RuntimeWorld = nullptr;
+        controller->m_RuntimeFailed = false;
+        CreateCharacter(entity);
+    }
+
+    void Physics3DWorld::OnCharacterDestroyed(entt::registry& registry, const entt::entity handle)
+    {
+        m_Impl->Characters.erase(handle);
     }
 
     void Physics3DWorld::ApplyScaleChanges(Scene& scene)

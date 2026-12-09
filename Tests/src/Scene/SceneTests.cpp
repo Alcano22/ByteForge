@@ -382,3 +382,49 @@ TEST_CASE("3D raycasts and shape casts find the nearest collider", "[scene][phys
     CHECK(cast.HitEntity == nearBox);
     CHECK_THAT(cast.Distance, Catch::Matchers::WithinAbs(4.0, 0.01));
 }
+
+TEST_CASE("Character controller 3D stands on the floor and stops at walls", "[scene][physics3d]")
+{
+    Scene scene;
+
+    const Entity floor = scene.CreateEntity("Floor");
+    floor.AddComponent<Rigidbody3DComponent>();
+    floor.AddComponent<BoxCollider3DComponent>().Size = { 20.0f, 1.0f, 20.0f };
+
+    const Entity wall = scene.CreateEntity("Wall");
+    wall.GetComponent<TransformComponent>().Position = { 3.0f, 2.0f, 0.0f };
+    wall.AddComponent<Rigidbody3DComponent>();
+    wall.AddComponent<BoxCollider3DComponent>().Size = { 1.0f, 4.0f, 20.0f };
+
+    const Entity player = scene.CreateEntity("Player");
+    player.GetComponent<TransformComponent>().Position = { 0.0f, 3.0f, 0.0f };
+    player.AddComponent<CharacterController3DComponent>();
+
+    scene.EnsureRuntimeBody(floor);
+    scene.EnsureRuntimeBody(wall);
+
+    constexpr f32 dt = Physics3DWorld::FixedTimestep;
+    f32 fall = 0.0f;
+    const auto step = [&](const glm::vec3& walk)
+    {
+        fall -= 9.81f * dt;
+        scene.MoveCharacter3D(player, glm::vec3(walk.x, fall, walk.z) * dt);
+        if (player.GetComponent<CharacterController3DComponent>().IsGrounded())
+            fall = 0.0f;
+    };
+
+    for (i32 i = 0; i < 120; ++i)
+        step(glm::vec3(0.0f));
+
+    const auto& controller = player.GetComponent<CharacterController3DComponent>();
+    REQUIRE(controller.HasRuntimeCharacter());
+    CHECK(controller.IsGrounded());
+    CHECK((controller.GetCollisionFlags() & CollisionFlags3D::Below) != 0);
+    CHECK_THAT(player.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.5, 0.05));
+
+    for (i32 i = 0; i < 120; ++i)
+        step({ 4.0f, 0.0f, 0.0f });
+
+    CHECK_THAT(player.GetWorldTransform().Position.x, Catch::Matchers::WithinAbs(2.0, 0.05));
+    CHECK((controller.GetCollisionFlags() & CollisionFlags3D::Sides) != 0);
+}

@@ -101,6 +101,8 @@ namespace ByteForge
         void SyncRuntimeBodies(Entity root);
         void RebuildRuntimeBody(Entity entity);
 
+        void MoveCharacter3D(Entity entity, const glm::vec3& displacement);
+
         [[nodiscard]] ScriptInstance* FindScriptInstance(Entity entity, UUID entry) const;
 
         [[nodiscard]] bool IsRunning() const { return m_ScriptRuntime != nullptr; }
@@ -136,6 +138,8 @@ namespace ByteForge
 
         void FlushPendingDestroy();
         void ApplyPendingSceneLoad();
+
+        void DispatchControllerHits();
 
         [[nodiscard]] Entity CopyEntityTree(Entity source, std::unordered_map<UUID, UUID>& remap);
 

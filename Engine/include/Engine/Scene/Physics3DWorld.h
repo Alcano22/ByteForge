@@ -32,6 +32,11 @@ namespace ByteForge
 
         void OnRigidbodyDestroyed(entt::registry& registry, entt::entity handle);
 
+        void MoveCharacter(Entity entity, const glm::vec3& displacement, f32 deltaTime);
+        void TeleportCharacter(Entity entity, const glm::vec3& position);
+        void RebuildCharacter(Entity entity);
+        void OnCharacterDestroyed(entt::registry& registry, entt::entity handle);
+
         void Teleport(const Rigidbody3DComponent& rigidbody,
                       const glm::vec3& position, const glm::quat& rotation) const;
 
@@ -64,6 +69,8 @@ namespace ByteForge
     private:
         void CreateBody(Entity entity);
         void DestroyBody(Rigidbody3DComponent& rigidbody) const;
+
+        void CreateCharacter(Entity entity);
 
         void ApplyScaleChanges(Scene& scene);
         void MoveKinematicBodies(Scene& scene) const;

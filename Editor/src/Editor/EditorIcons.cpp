@@ -49,8 +49,9 @@ namespace ByteForge
             "component_camera.svg", "component_light_2d.svg", "component_mesh_renderer.svg", "component_light_3d.svg",
             "component_rigidbody_3d.svg", "component_box_collider_3d.svg", "component_sphere_collider.svg",
             "component_capsule_collider.svg", "component_convex_collider.svg", "component_mesh_collider.svg",
-            "component_tilemap.svg", "component_tilemap_collider.svg", "component_animator.svg",
-            "component_canvas.svg", "component_image.svg", "component_button.svg", "component_text.svg"
+            "component_character_controller.svg", "component_tilemap.svg", "component_tilemap_collider.svg",
+            "component_animator.svg", "component_canvas.svg", "component_image.svg", "component_button.svg",
+            "component_text.svg"
         };
 
         constexpr TextureSettings IconSettings{

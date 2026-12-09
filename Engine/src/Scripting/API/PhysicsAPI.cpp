@@ -348,6 +348,81 @@ namespace ByteForge
             world.Rotation = FromScriptQuaternion(rotation);
             target.SetWorldTransform(world);
         }
+
+        bool CharacterController3DExists(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return context.Resolve(entity).HasComponent<CharacterController3DComponent>();
+        }
+
+        const CharacterController3DComponent& GetController(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return context.Require<CharacterController3DComponent>(entity);
+        }
+
+        void CharacterController3DMove(const ScriptCallContext& context, const EntityRef entity,
+                                       const glm::vec3& displacement)
+        {
+            const auto& controller = context.Require<CharacterController3DComponent>(entity);
+            const Entity target = context.Resolve(entity);
+            RequireScene(context).MoveCharacter3D(target, displacement);
+
+            if (!controller.HasRuntimeCharacter())
+            {
+                throw ScriptError("The Character Controller 3D of '{}' could not be created, see the log",
+                                  target.GetTag());
+            }
+        }
+
+        bool CharacterController3DIsGrounded(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return GetController(context, entity).IsGrounded();
+        }
+
+        glm::vec3 CharacterController3DGetGroundNormal(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return GetController(context, entity).GetGroundNormal();
+        }
+
+        glm::vec3 CharacterController3DGetVelocity(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return GetController(context, entity).GetVelocity();
+        }
+
+        i32 CharacterController3DGetCollisionFlags(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return GetController(context, entity).GetCollisionFlags();
+        }
+
+        bool CharacterController3DHitSides(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return (GetController(context, entity).GetCollisionFlags() & CollisionFlags3D::Sides) != 0;
+        }
+
+        bool CharacterController3DHitAbove(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return (GetController(context, entity).GetCollisionFlags() & CollisionFlags3D::Above) != 0;
+        }
+
+        EntityRef CharacterController3DGetHitBody(const ScriptCallContext& context, const EntityRef entity)
+        {
+            const UUID body = GetController(context, entity).GetCurrentHit().Body;
+            return body.IsSet() ? EntityRef{ body } : EntityRef{};
+        }
+
+        glm::vec3 CharacterController3DGetHitPoint(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return GetController(context, entity).GetCurrentHit().Point;
+        }
+
+        glm::vec3 CharacterController3DGetHitNormal(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return GetController(context, entity).GetCurrentHit().Normal;
+        }
+
+        glm::vec3 CharacterController3DGetHitMoveDirection(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return GetController(context, entity).GetCurrentHit().MoveDirection;
+        }
     }
 
     void RegisterPhysicsAPI(ScriptAPI& api)
@@ -373,6 +448,19 @@ namespace ByteForge
         api.Register<&Rigidbody3DSetLayer>("Rigidbody3D.SetLayer", "Set Physics Layer 3D", Impure, { "Entity", "Layer" });
         api.Register<&Rigidbody3DMovePosition>("Rigidbody3D.MovePosition", "Move Position", Impure, { "Entity", "Position" });
         api.Register<&Rigidbody3DMoveRotation>("Rigidbody3D.MoveRotation", "Move Rotation", Impure, { "Entity", "Rotation" });
+
+        api.Register<&CharacterController3DExists>("CharacterController3D.Exists", "Has Character Controller 3D", Pure, { "Entity" });
+        api.Register<&CharacterController3DMove>("CharacterController3D.Move", "Move Character", Impure, { "Entity", "Displacement" });
+        api.Register<&CharacterController3DIsGrounded>("CharacterController3D.IsGrounded", "Is Grounded", Pure, { "Entity" });
+        api.Register<&CharacterController3DGetGroundNormal>("CharacterController3D.GetGroundNormal", "Get Ground Normal", Pure, { "Entity" });
+        api.Register<&CharacterController3DGetVelocity>("CharacterController3D.GetVelocity", "Get Character Velocity", Pure, { "Entity" });
+        api.Register<&CharacterController3DHitSides>("CharacterController3D.HitSides", "Hit Sides", Pure, { "Entity" });
+        api.Register<&CharacterController3DHitAbove>("CharacterController3D.HitAbove", "Hit Above", Pure, { "Entity" });
+        api.Register<&CharacterController3DGetHitBody>("CharacterController3D.GetHitBody", "Get Hit Body", Pure, { "Entity" });
+        api.Register<&CharacterController3DGetHitPoint>("CharacterController3D.GetHitPoint", "Get Hit Point", Pure, { "Entity" });
+        api.Register<&CharacterController3DGetHitNormal>("CharacterController3D.GetHitNormal", "Get Hit Normal", Pure, { "Entity" });
+        api.Register<&CharacterController3DGetHitMoveDirection>("CharacterController3D.GetHitMoveDirection", "Get Hit Move Direction", Pure, { "Entity" });
+        api.RegisterHidden<&CharacterController3DGetCollisionFlags>("CharacterController3D.GetCollisionFlags", Pure, { "Entity" });
 
         api.Register<&Physics3DRaycast>("Physics3D.Raycast", "Raycast 3D", Pure, { "Origin", "Direction", "Max Distance", "Layer Mask" });
         api.Register<&Physics3DRaycastPoint>("Physics3D.RaycastPoint", "Raycast 3D Point", Pure, { "Origin", "Direction", "Max Distance", "Layer Mask" });

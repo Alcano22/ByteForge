@@ -17,7 +17,7 @@ namespace ByteForge
 {
     class Scene;
 
-    enum class ContactEvent { SensorEnter, SensorExit, CollisionEnter, CollisionExit };
+    enum class ContactEvent { SensorEnter, SensorExit, CollisionEnter, CollisionExit, ControllerHit };
 
     enum class UIEvent { Click };
 

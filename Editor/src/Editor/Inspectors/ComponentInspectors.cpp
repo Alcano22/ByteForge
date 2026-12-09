@@ -644,6 +644,44 @@ namespace ByteForge
             DrawRigidbody3DHint(entity);
         }
 
+        void DrawCharacterController3D(CharacterController3DComponent& controller, const Entity entity, EditorContext&)
+        {
+            bool changed = ImGui::DragFloat3("Center", glm::value_ptr(controller.Center), 0.02f);
+            changed |= ImGui::DragFloat("Radius", &controller.Radius, 0.02f, MinColliderExtent, MaxFloat);
+            changed |= ImGui::DragFloat("Height", &controller.Height, 0.02f, MinColliderExtent, MaxFloat);
+            ImGui::SetItemTooltip("Total height including both rounded ends; the capsule always stands upright");
+            changed |= ImGui::DragFloat("Slope Limit", &controller.SlopeLimit, 0.5f, 0.0f, 89.0f, "%.1f deg",
+                                        ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("The steepest slope it can walk up");
+            changed |= ImGui::DragFloat("Step Offset", &controller.StepOffset, 0.01f, 0.0f, MaxFloat, "%.2f",
+                                        ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("The highest step it climbs without jumping");
+            changed |= ImGui::DragFloat("Skin Width", &controller.SkinWidth, 0.001f, 0.001f, 0.5f, "%.3f",
+                                        ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("Gap kept to other colliders: too small and it can get stuck, too large and it floats");
+            changed |= ImGui::DragFloat("Mass", &controller.Mass, 0.5f, CharacterController3DComponent::MinMass,
+                                        MaxFloat, "%.1f kg", ImGuiSliderFlags_AlwaysClamp);
+            changed |= ImGui::DragFloat("Push Strength", &controller.PushStrength, 1.0f, 0.0f, MaxFloat, "%.0f N",
+                                        ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("The strongest push it gives to dynamic bodies in its way");
+
+            i32 layer = static_cast<i32>(controller.Layer);
+            if (ImGui::SliderInt("Layer", &layer, 0, static_cast<i32>(PhysicsLayers::Count) - 1))
+            {
+                controller.Layer = static_cast<u32>(layer);
+                changed = true;
+            }
+            changed |= DrawCollisionMask("Collides with", controller.CollisionMask);
+
+            RebuildWhileRunning(entity, changed);
+
+            if (entity.HasComponent<Rigidbody3DComponent>())
+            {
+                EditorUI::ErrorText("A Character Controller 3D moves on its own; with a Rigidbody 3D on the same "
+                                    "entity the controller is skipped");
+            }
+        }
+
         void DrawAudioSource(AudioSourceComponent& source, const Entity entity, EditorContext& context)
         {
             EditorUI::AssetReferenceField("Clip", AssetType::AudioClip, source.Clip, context.SelectionContext);
@@ -1005,6 +1043,7 @@ namespace ByteForge
             Inspect<CapsuleCollider3DComponent, DrawCapsuleCollider3D>("Capsule Collider 3D", EditorIcon::ComponentCapsuleCollider),
             Inspect<ConvexHullCollider3DComponent, DrawConvexHullCollider3D>("Convex Hull Collider 3D", EditorIcon::ComponentConvexCollider),
             Inspect<MeshCollider3DComponent, DrawMeshCollider3D>("Mesh Collider 3D", EditorIcon::ComponentMeshCollider),
+            Inspect<CharacterController3DComponent, DrawCharacterController3D>("Character Controller 3D", EditorIcon::ComponentCharacterController),
             InspectUIElement<ImageComponent, DrawImage>("Image", EditorIcon::ComponentImage),
             InspectUIElement<ButtonComponent, DrawButton>("Button", EditorIcon::ComponentButton),
             InspectUIElement<TextComponent, DrawTextComponent>("Text", EditorIcon::ComponentText)

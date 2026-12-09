@@ -344,6 +344,26 @@ namespace ByteForge::SceneGizmos
             DrawCircle3D(lines, center, y, z, geometry.Radius, color);
         }
 
+        void DrawCapsuleLines(LineRenderer& lines, const glm::vec3& center, const glm::vec3& axis,
+                              const glm::vec3& u, const glm::vec3& v, const f32 radius,
+                              const f32 halfHeight, const glm::vec4& color)
+        {
+            constexpr f32 pi = std::numbers::pi_v<f32>;
+            const glm::vec3 top = center + axis * halfHeight;
+            const glm::vec3 bottom = center - axis * halfHeight;
+
+            DrawCircle3D(lines, top, u, v, radius, color);
+            DrawCircle3D(lines, bottom, u, v, radius, color);
+
+            for (const glm::vec3& side : { u, -u, v, -v })
+                lines.DrawLine(top + side * radius, bottom + side * radius, color);
+
+            DrawArc3D(lines, top, u, axis, radius, 0.0f, pi, color);
+            DrawArc3D(lines, top, v, axis, radius, 0.0f, pi, color);
+            DrawArc3D(lines, bottom, u, -axis, radius, 0.0f, pi, color);
+            DrawArc3D(lines, bottom, v, -axis, radius, 0.0f, pi, color);
+        }
+
         void DrawCapsuleCollider3D(LineRenderer& lines, const Entity entity, const CapsuleCollider3DComponent& collider,
                                    const glm::vec4& color)
         {
@@ -354,26 +374,23 @@ namespace ByteForge::SceneGizmos
             const glm::vec3 localAxis = GetAxisVector(geometry.Axis);
             const glm::vec3 localU = geometry.Axis == ColliderAxis::X ? glm::vec3(0.0f, 1.0f, 0.0f)
                                                                        : glm::vec3(1.0f, 0.0f, 0.0f);
-            const glm::vec3 axis = frame.Direction(localAxis);
-            const glm::vec3 u = frame.Direction(localU);
-            const glm::vec3 v = frame.Direction(glm::cross(localAxis, localU));
 
-            const glm::vec3 center = frame.ToWorld(geometry.Center);
-            const glm::vec3 top = center + axis * geometry.HalfHeight;
-            const glm::vec3 bottom = center - axis * geometry.HalfHeight;
-            const f32 r = geometry.Radius;
-            constexpr f32 pi = std::numbers::pi_v<f32>;
+            DrawCapsuleLines(lines, frame.ToWorld(geometry.Center), frame.Direction(localAxis), frame.Direction(localU),
+                             frame.Direction(glm::cross(localAxis, localU)), geometry.Radius, geometry.HalfHeight, color);
+        }
 
-            DrawCircle3D(lines, top, u, v, r, color);
-            DrawCircle3D(lines, bottom, u, v, r, color);
+        void DrawCharacterController3D(LineRenderer& lines, const Entity entity,
+                                       const CharacterController3DComponent& controller, const Entity selected)
+        {
+            glm::vec4 color = EditorColors::GetVec4(EditorColor::Collider);
+            if (entity != selected)
+                color.a *= UnselectedAlpha;
 
-            for (const glm::vec3& side : { u, -u, v, -v })
-                lines.DrawLine(top + side * r, bottom + side * r, color);
+            const TransformComponent world = entity.GetWorldTransform();
+            const CharacterGeometry3D geometry = GetControllerGeometry(controller, world.Scale);
 
-            DrawArc3D(lines, top, u, axis, r, 0.0f, pi, color);
-            DrawArc3D(lines, top, v, axis, r, 0.0f, pi, color);
-            DrawArc3D(lines, bottom, u, -axis, r, 0.0f, pi, color);
-            DrawArc3D(lines, bottom, v, -axis, r, 0.0f, pi, color);
+            DrawCapsuleLines(lines, world.Position + geometry.Center, { 0.0f, 1.0f, 0.0f }, { 1.0f, 0.0f, 0.0f },
+                             { 0.0f, 0.0f, 1.0f }, geometry.Radius, geometry.HalfHeight, color);
         }
 
         void DrawEntityColliders3D(LineRenderer& lines, const Entity entity, const Entity selected)
@@ -389,6 +406,8 @@ namespace ByteForge::SceneGizmos
                 DrawMeshBounds3D(lines, entity, hull->Mesh, color);
             if (const auto* mesh = entity.TryGetComponent<MeshCollider3DComponent>())
                 DrawMeshBounds3D(lines, entity, mesh->Mesh, color);
+            if (const auto* controller = entity.TryGetComponent<CharacterController3DComponent>())
+                DrawCharacterController3D(lines, entity, *controller, selected);
         }
     }
 
@@ -525,7 +544,7 @@ namespace ByteForge::SceneGizmos
 
         scene.Each<TransformComponent>([&](const Entity entity, const TransformComponent&)
         {
-            if (HasCollider3D(entity) && hasBudget())
+            if ((HasCollider3D(entity) || entity.HasComponent<CharacterController3DComponent>()) && hasBudget())
                 DrawEntityColliders3D(lines, entity, selected);
         });
     }

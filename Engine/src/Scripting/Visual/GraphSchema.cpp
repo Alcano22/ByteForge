@@ -73,6 +73,7 @@ namespace ByteForge
                 case GraphEvent::OnSensorExit:     return "On Sensor Exit";
                 case GraphEvent::OnCollisionEnter: return "On Collision Enter";
                 case GraphEvent::OnCollisionExit:  return "On Collision Exit";
+                case GraphEvent::OnControllerHit:  return "On Controller Hit";
                 case GraphEvent::OnClick:          return "On Click";
             }
             return "Unknown Event";
@@ -96,6 +97,9 @@ namespace ByteForge
                     break;
                 case GraphEvent::OnCreate:
                 case GraphEvent::OnDestroy:
+                case GraphEvent::OnControllerHit:
+                    signature.Pins.push_back(Out("Other", PinType::Of(ScriptFieldType::Entity)));
+                    break;
                 case GraphEvent::OnClick:
                     break;
             }

@@ -57,6 +57,7 @@ namespace ByteForge
         ComponentCapsuleCollider,
         ComponentConvexCollider,
         ComponentMeshCollider,
+        ComponentCharacterController,
         ComponentTilemap,
         ComponentTilemapCollider,
         ComponentAnimator,

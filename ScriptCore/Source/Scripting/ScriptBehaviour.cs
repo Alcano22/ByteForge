@@ -12,6 +12,8 @@ public abstract class ScriptBehaviour : Component
     protected virtual void OnCollisionEnter(Entity other) {}
     protected virtual void OnCollisionExit(Entity other) {}
 
+    protected virtual void OnControllerHit(ControllerHit hit) {}
+
     protected virtual void OnClick() {}
 
     internal void InvokeCreate() => OnCreate();
@@ -22,10 +24,11 @@ public abstract class ScriptBehaviour : Component
     {
         switch (contact)
         {
-            case 0: OnSensorEnter(other);    break;
-            case 1: OnSensorExit(other);     break;
-            case 2: OnCollisionEnter(other); break;
-            case 3: OnCollisionExit(other);  break;
+            case 0: OnSensorEnter(other);                               break;
+            case 1: OnSensorExit(other);                                break;
+            case 2: OnCollisionEnter(other);                            break;
+            case 3: OnCollisionExit(other);                             break;
+            case 4: OnControllerHit(ControllerHit.Read(Entity, other)); break;
         }
     }
 

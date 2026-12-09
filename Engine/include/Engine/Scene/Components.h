@@ -30,3 +30,4 @@
 #include "Engine/Scene/Components/CapsuleCollider3DComponent.h"
 #include "Engine/Scene/Components/ConvexHullCollider3DComponent.h"
 #include "Engine/Scene/Components/MeshCollider3DComponent.h"
+#include "Engine/Scene/Components/CharacterController3DComponent.h"

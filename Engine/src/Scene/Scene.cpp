@@ -257,6 +257,8 @@ namespace ByteForge
         {
             m_Registry.on_destroy<Rigidbody3DComponent>()
                       .disconnect<&Physics3DWorld::OnRigidbodyDestroyed>(*m_Physics3DWorld);
+            m_Registry.on_destroy<CharacterController3DComponent>()
+                      .disconnect<&Physics3DWorld::OnCharacterDestroyed>(*m_Physics3DWorld);
         }
     }
 
@@ -512,6 +514,8 @@ namespace ByteForge
         {
             m_Registry.on_destroy<Rigidbody3DComponent>()
                       .disconnect<&Physics3DWorld::OnRigidbodyDestroyed>(*m_Physics3DWorld);
+            m_Registry.on_destroy<CharacterController3DComponent>()
+                      .disconnect<&Physics3DWorld::OnCharacterDestroyed>(*m_Physics3DWorld);
             m_Physics3DWorld.reset();
         }
     }
@@ -520,11 +524,15 @@ namespace ByteForge
     {
         if (!m_Physics3DWorld)
         {
-            if (m_Registry.view<Rigidbody3DComponent>().empty()) return nullptr;
+            if (m_Registry.view<Rigidbody3DComponent>().empty() &&
+                m_Registry.view<CharacterController3DComponent>().empty())
+                return nullptr;
 
             m_Physics3DWorld = MakeScope<Physics3DWorld>();
             m_Registry.on_destroy<Rigidbody3DComponent>()
                       .connect<&Physics3DWorld::OnRigidbodyDestroyed>(*m_Physics3DWorld);
+            m_Registry.on_destroy<CharacterController3DComponent>()
+                      .connect<&Physics3DWorld::OnCharacterDestroyed>(*m_Physics3DWorld);
         }
         return m_Physics3DWorld.get();
     }
@@ -557,6 +565,7 @@ namespace ByteForge
             physics->EnsureBodiesCreated(*this);
 
         m_ScriptRuntime->Update(ts);
+        DispatchControllerHits();
         AudioSystem::Update(*this);
         AnimationSystem::Update(*this, ts.GetSeconds());
         m_PhysicsWorld->Step(ts.GetSeconds(), *this);
@@ -876,7 +885,7 @@ namespace ByteForge
         if (m_PhysicsWorld)
             m_PhysicsWorld->EnsureBodyCreated(entity);
 
-        if (entity.HasComponent<Rigidbody3DComponent>())
+        if (entity.HasComponent<Rigidbody3DComponent>() || entity.HasComponent<CharacterController3DComponent>())
         {
             if (Physics3DWorld* physics = UsePhysics3D())
                 physics->EnsureBodyCreated(entity);
@@ -899,6 +908,9 @@ namespace ByteForge
             rigidbody->Teleport(world.Position, world.Rotation);
         }
 
+        if (m_Physics3DWorld && root.HasComponent<CharacterController3DComponent>())
+            m_Physics3DWorld->TeleportCharacter(root, world.Position);
+
         for (const Entity child : GetChildren(root))
             SyncRuntimeBodies(child);
     }
@@ -908,7 +920,49 @@ namespace ByteForge
         if (m_PhysicsWorld)
             m_PhysicsWorld->RebuildBody(entity);
         if (m_Physics3DWorld)
+        {
             m_Physics3DWorld->RebuildBody(entity);
+            m_Physics3DWorld->RebuildCharacter(entity);
+        }
+    }
+
+    void Scene::MoveCharacter3D(const Entity entity, const glm::vec3& displacement)
+    {
+        EnsureRuntimeBody(entity);
+        if (m_Physics3DWorld)
+        {
+            const f32 dt = m_Time.GetDeltaTime();
+            m_Physics3DWorld->MoveCharacter(entity, displacement, dt > 0.0f ? dt : Physics3DWorld::FixedTimestep);
+        }
+    }
+
+    void Scene::DispatchControllerHits()
+    {
+        if (!m_ScriptRuntime) return;
+
+        std::vector<entt::entity> controllers;
+        for (const entt::entity handle : m_Registry.view<CharacterController3DComponent>())
+            controllers.push_back(handle);
+
+        for (const entt::entity handle : controllers)
+        {
+            auto* controller = m_Registry.try_get<CharacterController3DComponent>(handle);
+            if (controller == nullptr || controller->m_PendingHits.empty()) continue;
+
+            const std::vector<ControllerHit3D> hits = std::exchange(controller->m_PendingHits, {});
+            for (const ControllerHit3D& hit : hits)
+            {
+                const Entity other = FindEntityByUUID(hit.Collider);
+                if (!other.IsValid()) continue;
+
+                controller = m_Registry.valid(handle) ? m_Registry.try_get<CharacterController3DComponent>(handle)
+                                                      : nullptr;
+                if (controller == nullptr || !m_ScriptRuntime) break;
+
+                controller->m_CurrentHit = hit;
+                m_ScriptRuntime->DispatchContact(handle, ContactEvent::ControllerHit, other);
+            }
+        }
     }
 
     ScriptInstance* Scene::FindScriptInstance(const Entity entity, const UUID entry) const
