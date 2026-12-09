@@ -75,9 +75,10 @@ namespace ByteForge
             if (m_ImGuiLayer)
             {
                 const ImGuiIO& io = ImGui::GetIO();
-                Input::SetKeyboardBlocked(io.WantCaptureKeyboard);
+                const bool imguiWantsKeys = io.WantCaptureKeyboard && !Input::ViewportCapturesKeyboard();
+                Input::SetKeyboardBlocked(imguiWantsKeys);
                 Input::SetMouseBlocked(io.WantCaptureMouse && !Input::ViewportCapturesMouse());
-                Input::SetGamepadBlocked(io.WantCaptureKeyboard);
+                Input::SetGamepadBlocked(imguiWantsKeys);
             }
 
             Renderer::BeginFrame();

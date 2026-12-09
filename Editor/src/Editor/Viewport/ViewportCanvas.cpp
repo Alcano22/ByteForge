@@ -60,6 +60,7 @@ namespace ByteForge
     void ViewportCanvas::Draw()
     {
         m_Hovered = false;
+        m_Active = false;
 
         const ImVec2 available = ImGui::GetContentRegionAvail();
         if (available.x < 1.0f || available.y < 1.0f) return;
@@ -83,6 +84,14 @@ namespace ByteForge
 
         UI::Image(m_Target, imageSize);
         m_Hovered = ImGui::IsItemHovered();
+
+        if (m_Spec.InputItem)
+        {
+            ImGui::SetCursorScreenPos(m_ScreenMin);
+            ImGui::InvisibleButton("##ViewportInput", imageSize, ImGuiButtonFlags_MouseButtonMask_);
+            m_Hovered = ImGui::IsItemHovered();
+            m_Active = ImGui::IsItemActive();
+        }
     }
 
     void ViewportCanvas::DrawOverlay(const Ref<RenderTarget>& overlay) const

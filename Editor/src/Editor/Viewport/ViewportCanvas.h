@@ -28,6 +28,8 @@ namespace ByteForge
         bool EntityIds = false;
 
         bool UI = false;
+
+        bool InputItem = false;
     };
 
     class ViewportCanvas
@@ -93,6 +95,7 @@ namespace ByteForge
         void DrawOverlay(const Ref<RenderTarget>& overlay) const;
 
         [[nodiscard]] bool IsHovered() const { return m_Hovered; }
+        [[nodiscard]] bool IsActive() const { return m_Active; }
         [[nodiscard]] glm::vec2 GetSize() const { return glm::vec2(m_Size); }
         [[nodiscard]] ImVec2 GetScreenMin() const { return m_ScreenMin; }
 
@@ -117,5 +120,6 @@ namespace ByteForge
         glm::uvec2 m_Size{ 1280, 720 };
         ImVec2 m_ScreenMin{};
         bool m_Hovered = false;
+        bool m_Active = false;
     };
 }

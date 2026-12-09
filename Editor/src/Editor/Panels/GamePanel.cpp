@@ -40,7 +40,8 @@ namespace ByteForge
 
     GamePanel::GamePanel(EditorContext& context)
         : EditorPanel(context, Name),
-          m_Canvas({ .ClearColor = DefaultCamera.ClearColor, .FixedAspect = DefaultCamera.FixedAspect, .UI = true }) {}
+          m_Canvas({ .ClearColor = DefaultCamera.ClearColor, .FixedAspect = DefaultCamera.FixedAspect,
+                     .UI = true, .InputItem = true }) {}
 
     void GamePanel::OnUpdate(Timestep)
     {
@@ -120,9 +121,10 @@ namespace ByteForge
             m_MouseCaptured = true;
 
         Input::SetViewport({
-            .Size          = m_Canvas.GetSize(),
-            .MousePosition = m_Canvas.ToViewport(ImGui::GetIO().MousePos),
-            .CapturesMouse = m_Canvas.IsHovered() || m_MouseCaptured
+            .Size             = m_Canvas.GetSize(),
+            .MousePosition    = m_Canvas.ToViewport(ImGui::GetIO().MousePos),
+            .CapturesMouse    = m_Canvas.IsHovered() || m_MouseCaptured,
+            .CapturesKeyboard = m_Canvas.IsActive()
         });
     }
 
