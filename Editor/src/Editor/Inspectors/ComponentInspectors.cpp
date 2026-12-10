@@ -688,6 +688,49 @@ namespace ByteForge
             }
         }
 
+        void DrawAudioSpatial(AudioSpatialSettings& spatial)
+        {
+            constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
+
+            ImGui::SeparatorText("3D Sound");
+
+            const char* blendFormat = spatial.SpatialBlend <= 0.0f ? "2D" : spatial.SpatialBlend >= 1.0f ? "3D" : "%.2f";
+            ImGui::SliderFloat("Spatial Blend", &spatial.SpatialBlend, 0.0f, 1.0f, blendFormat, clamp);
+            ImGui::SetItemTooltip("2D plays the clip as it is; 3D places it at the entity, quieter with distance "
+                                  "and panned to its side");
+            if (spatial.SpatialBlend <= 0.0f) return;
+
+            ImGui::DragFloat("Min Distance", &spatial.MinDistance, 0.05f, AudioSpatialSettings::MinRange, MaxFloat,
+                             "%.2f m", clamp);
+            ImGui::SetItemTooltip("Full volume up to this distance");
+            ImGui::DragFloat("Max Distance", &spatial.MaxDistance, 0.1f, spatial.MinDistance, MaxFloat, "%.1f m", clamp);
+            ImGui::SetItemTooltip("Silent from this distance on");
+
+            EditorUI::EnumCombo<AudioRolloff>("Rolloff", spatial.Rolloff, magic_enum::enum_values<AudioRolloff>());
+            ImGui::SetItemTooltip("Logarithmic sounds natural, Linear fades evenly, Exponential drops quickly "
+                                  "near the source");
+
+            ImGui::DragFloat("Doppler", &spatial.DopplerLevel, 0.01f, 0.0f, AudioSpatialSettings::MaxDopplerLevel,
+                             "%.2f", clamp);
+            ImGui::SetItemTooltip("How much the pitch shifts when the source or the listener moves fast; 0 turns it off");
+            ImGui::DragFloat("Spread", &spatial.Spread, 1.0f, 0.0f, AudioSpatialSettings::MaxAngle, "%.0f deg", clamp);
+            ImGui::SetItemTooltip("0 pans fully to the source's side, 360 keeps it centered");
+
+            if (ImGui::TreeNodeEx("Cone", ImGuiTreeNodeFlags_SpanAvailWidth))
+            {
+                ImGui::DragFloat("Inner Angle", &spatial.ConeInnerAngle, 0.5f, 0.0f, AudioSpatialSettings::MaxAngle,
+                                 "%.0f deg", clamp);
+                ImGui::SetItemTooltip("Full volume inside this cone around the entity's -Z axis");
+                ImGui::DragFloat("Outer Angle", &spatial.ConeOuterAngle, 0.5f, spatial.ConeInnerAngle,
+                                 AudioSpatialSettings::MaxAngle, "%.0f deg", clamp);
+                ImGui::SetItemTooltip("Outside this cone the volume is the outer volume; 360 turns the cone off");
+                ImGui::SliderFloat("Outer Volume", &spatial.ConeOuterVolume, 0.0f, 1.0f, "%.2f", clamp);
+                ImGui::TreePop();
+            }
+
+            spatial = spatial.Sanitized();
+        }
+
         void DrawAudioSource(AudioSourceComponent& source, const Entity entity, EditorContext& context)
         {
             EditorUI::AssetReferenceField("Clip", AssetType::AudioClip, source.Clip, context.SelectionContext);
@@ -696,17 +739,53 @@ namespace ByteForge
             ImGui::Checkbox("Loop", &source.Loop);
             ImGui::Checkbox("Play On Start", &source.PlayOnStart);
 
-            if (!entity.GetScene().IsRunning()) return;
+            DrawAudioSpatial(source.Spatial);
 
             ImGui::Separator();
-            const bool playing = source.IsPlaying();
-            if (ImGui::Button(playing ? "Stop###playback" : "Play###playback"))
+
+            if (entity.GetScene().IsRunning())
             {
-                if (playing)
-                    source.Stop();
-                else
-                    source.Play();
+                const bool playing = source.IsPlaying();
+                if (ImGui::Button(playing ? "Stop###playback" : "Play###playback"))
+                {
+                    if (playing)
+                        source.Stop();
+                    else
+                        source.Play();
+                }
+                return;
             }
+
+            AudioSourcePreview& preview = context.AudioPreview;
+            const bool previewing = preview.IsPlaying(entity);
+
+            ImGui::BeginDisabled(!source.Clip.IsSet());
+            if (ImGui::Button(previewing ? "Stop Preview###preview" : "Preview###preview"))
+            {
+                if (previewing)
+                    preview.Stop();
+                else
+                    preview.Play(entity, source);
+            }
+            ImGui::EndDisabled();
+            ImGui::SetItemTooltip("Plays the clip with this volume, pitch and loop; the 3D settings apply in play mode");
+        }
+
+        void DrawAudioListener(AudioListenerComponent& listener, const Entity entity, EditorContext&)
+        {
+            ImGui::SliderFloat("Volume", &listener.Volume, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("Scales everything the game plays");
+
+            usize listeners = 0;
+            entity.GetScene().Each<AudioListenerComponent>([&listeners](const Entity, AudioListenerComponent&)
+            {
+                ++listeners;
+            });
+
+            if (listeners > 1)
+                EditorUI::ErrorText("%zu audio listeners in the scene, only one of them is used", listeners);
+            else
+                ImGui::TextDisabled("Hears the 3D sounds; without a listener the main camera hears them");
         }
 
         void DrawAnimator(AnimatorComponent& animator, const Entity entity, EditorContext& context)
@@ -1040,6 +1119,7 @@ namespace ByteForge
             Inspect<CircleCollider2DComponent, DrawCircleCollider2D>("Circle Collider 2D", EditorIcon::ComponentCircleCollider),
             Inspect<TilemapCollider2DComponent, DrawTilemapCollider2D>("Tilemap Collider 2D", EditorIcon::ComponentTilemapCollider),
             Inspect<AudioSourceComponent, DrawAudioSource>("Audio Source", EditorIcon::ComponentAudioSource),
+            Inspect<AudioListenerComponent, DrawAudioListener>("Audio Listener", EditorIcon::ComponentAudioListener),
             Inspect<AnimatorComponent, DrawAnimator>("Animator", EditorIcon::ComponentAnimator),
             Inspect<RectTransformComponent, DrawRectTransform>("Rect Transform", EditorIcon::ComponentTransform, false),
             Inspect<CanvasComponent, DrawCanvas>("Canvas", EditorIcon::ComponentCanvas),

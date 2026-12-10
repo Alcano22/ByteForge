@@ -22,6 +22,8 @@ add_executable(ByteForgeTests
         src/Scene/TilemapCollisionTests.cpp
         src/Scene/SceneCameraTests.cpp
         src/Scene/MeshRendererTests.cpp
+        src/Audio/AudioSpatialTests.cpp
+        src/Audio/AudioWaveformTests.cpp
         src/Renderer/Light2DPreparationTests.cpp
         src/Renderer/Light3DPreparationTests.cpp
         src/Renderer/MeshTangentsTests.cpp

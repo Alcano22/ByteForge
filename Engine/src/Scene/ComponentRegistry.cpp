@@ -56,6 +56,7 @@ namespace ByteForge
             Describe<BoxCollider2DComponent>("boxCollider2D"),
             Describe<CircleCollider2DComponent>("circleCollider2D"),
             Describe<AudioSourceComponent>("audioSource"),
+            Describe<AudioListenerComponent>("audioListener"),
             Describe<AnimatorComponent>("animator"),
             Describe<ScriptComponent>("script", true, true),
             Describe<ComponentOrderComponent>("componentOrder", true, true),

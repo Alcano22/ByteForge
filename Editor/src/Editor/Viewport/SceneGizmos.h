@@ -39,5 +39,7 @@ namespace ByteForge
         void DrawSelection(LineRenderer& lines, Entity entity);
 
         void DrawLight3D(LineRenderer& lines, Entity entity);
+
+        void DrawAudioSource(LineRenderer& lines, Entity entity, bool view3D);
     }
 }

@@ -120,6 +120,7 @@ add_library(Engine SHARED
         src/Scene/Components/BoxCollider2DComponent.cpp
         src/Scene/Components/CircleCollider2DComponent.cpp
         src/Scene/Components/AudioSourceComponent.cpp
+        src/Scene/Components/AudioListenerComponent.cpp
         src/Scene/Components/AnimatorComponent.cpp
         src/Scene/Components/ScriptComponent.cpp
         src/Scene/Components/ComponentOrderComponent.cpp
@@ -161,6 +162,8 @@ add_library(Engine SHARED
         src/Assets/AssetHotReload.cpp
         src/Audio/AudioEngine.cpp
         src/Audio/AudioSystem.cpp
+        src/Audio/AudioSpatial.cpp
+        src/Audio/AudioWaveform.cpp
         src/Audio/MiniAudioImpl.cpp
         src/Animation/AnimationSystem.cpp
         src/Renderer/RendererAPI.cpp
@@ -198,6 +201,7 @@ add_library(Engine SHARED
         src/Renderer/ShadowCascades.cpp
         src/Renderer/ShadowAtlas.cpp
         src/Renderer/TemporalJitter.cpp
+        src/Renderer/TexturePreviewRenderer.cpp
         src/Text/FontAtlas.cpp
         src/Text/FontAtlasFile.cpp
         src/Text/Font.cpp
@@ -223,6 +227,7 @@ add_library(Engine SHARED
         src/Scripting/API/StringAPI.cpp
         src/Scripting/API/TilemapAPI.cpp
         src/Scripting/API/PhysicsAPI.cpp
+        src/Scripting/API/AudioAPI.cpp
         src/Scripting/CSharp/DotNetHost.cpp
         src/Scripting/CSharp/CSharpScriptBackend.cpp
         src/Scripting/CSharp/ScriptGlue.cpp

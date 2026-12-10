@@ -615,4 +615,53 @@ namespace ByteForge::SceneGizmos
             }
         }
     }
+
+    void DrawAudioSource(LineRenderer& lines, const Entity entity, const bool view3D)
+    {
+        const auto* source = entity.TryGetComponent<AudioSourceComponent>();
+        if (source == nullptr) return;
+
+        const AudioSpatialSettings spatial = source->Spatial.Sanitized();
+        if (spatial.SpatialBlend <= 0.0f) return;
+
+        constexpr glm::vec4 Color{ 0.55f, 0.65f, 0.95f, 0.9f };
+        constexpr glm::vec4 Faint{ 0.55f, 0.65f, 0.95f, 0.35f };
+        constexpr glm::vec3 X{ 1.0f, 0.0f, 0.0f };
+        constexpr glm::vec3 Y{ 0.0f, 1.0f, 0.0f };
+        constexpr glm::vec3 Z{ 0.0f, 0.0f, 1.0f };
+
+        const Frame3D frame = GetFrame3D(entity);
+
+        const auto drawSphere = [&](const f32 radius, const glm::vec4& color)
+        {
+            DrawCircle3D(lines, frame.Position, X, Y, radius, color);
+            if (!view3D) return;
+            DrawCircle3D(lines, frame.Position, X, Z, radius, color);
+            DrawCircle3D(lines, frame.Position, Y, Z, radius, color);
+        };
+
+        drawSphere(spatial.MinDistance, Color);
+        drawSphere(spatial.MaxDistance, Faint);
+
+        if (!view3D || spatial.ConeOuterAngle >= AudioSpatialSettings::MaxAngle) return;
+
+        const glm::vec3 forward = frame.Direction({ 0.0f, 0.0f, -1.0f });
+        const glm::vec3 right = frame.Direction(X);
+        const glm::vec3 up = frame.Direction(Y);
+        const f32 length = spatial.MinDistance;
+
+        const auto drawCone = [&](const f32 degrees, const glm::vec4& color)
+        {
+            const f32 half = glm::radians(degrees) * 0.5f;
+            const glm::vec3 center = frame.Position + forward * (std::cos(half) * length);
+            const f32 radius = std::sin(half) * length;
+
+            DrawCircle3D(lines, center, right, up, radius, color);
+            for (const glm::vec3& side : { right, -right, up, -up })
+                lines.DrawLine(frame.Position, center + side * radius, color);
+        };
+
+        drawCone(spatial.ConeInnerAngle, Color);
+        drawCone(spatial.ConeOuterAngle, Faint);
+    }
 }

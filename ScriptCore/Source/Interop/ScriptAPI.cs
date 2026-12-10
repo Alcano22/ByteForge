@@ -120,7 +120,32 @@ internal static unsafe class ScriptAPI
     private static uint s_AudioSourcePlay;
     private static uint s_AudioSourceStop;
     private static uint s_AudioSourceIsPlaying;
+    private static uint s_AudioSourceGetVolume;
+    private static uint s_AudioSourceSetVolume;
+    private static uint s_AudioSourceGetPitch;
+    private static uint s_AudioSourceSetPitch;
+    private static uint s_AudioSourceGetLoop;
+    private static uint s_AudioSourceSetLoop;
+    private static uint s_AudioSourceGetSpatialBlend;
+    private static uint s_AudioSourceSetSpatialBlend;
+    private static uint s_AudioSourceGetMinDistance;
+    private static uint s_AudioSourceSetMinDistance;
+    private static uint s_AudioSourceGetMaxDistance;
+    private static uint s_AudioSourceSetMaxDistance;
+    private static uint s_AudioSourceGetRolloff;
+    private static uint s_AudioSourceSetRolloff;
+    private static uint s_AudioSourceGetDopplerLevel;
+    private static uint s_AudioSourceSetDopplerLevel;
+    private static uint s_AudioSourceGetSpread;
+    private static uint s_AudioSourceSetSpread;
+    private static uint s_AudioSourceGetConeInnerAngle;
+    private static uint s_AudioSourceSetConeInnerAngle;
+    private static uint s_AudioSourceGetConeOuterAngle;
+    private static uint s_AudioSourceSetConeOuterAngle;
+    private static uint s_AudioSourceGetConeOuterVolume;
+    private static uint s_AudioSourceSetConeOuterVolume;
     private static uint s_AudioPlayOneShot;
+    private static uint s_AudioPlayClipAtPoint;
 
     private static uint s_AnimatorExists;
     private static uint s_AnimatorPlay;
@@ -305,7 +330,32 @@ internal static unsafe class ScriptAPI
         s_AudioSourcePlay                          = Resolve("AudioSource.Play",                          "(Entity)->Void",                                                   ref complete);
         s_AudioSourceStop                          = Resolve("AudioSource.Stop",                          "(Entity)->Void",                                                   ref complete);
         s_AudioSourceIsPlaying                     = Resolve("AudioSource.IsPlaying",                     "(Entity)->Bool",                                                   ref complete);
+        s_AudioSourceGetVolume                     = Resolve("AudioSource.GetVolume",                     "(Entity)->Float",                                                  ref complete);
+        s_AudioSourceSetVolume                     = Resolve("AudioSource.SetVolume",                     "(Entity,Float)->Void",                                             ref complete);
+        s_AudioSourceGetPitch                      = Resolve("AudioSource.GetPitch",                      "(Entity)->Float",                                                  ref complete);
+        s_AudioSourceSetPitch                      = Resolve("AudioSource.SetPitch",                      "(Entity,Float)->Void",                                             ref complete);
+        s_AudioSourceGetLoop                       = Resolve("AudioSource.GetLoop",                       "(Entity)->Bool",                                                   ref complete);
+        s_AudioSourceSetLoop                       = Resolve("AudioSource.SetLoop",                       "(Entity,Bool)->Void",                                              ref complete);
+        s_AudioSourceGetSpatialBlend               = Resolve("AudioSource.GetSpatialBlend",               "(Entity)->Float",                                                  ref complete);
+        s_AudioSourceSetSpatialBlend               = Resolve("AudioSource.SetSpatialBlend",               "(Entity,Float)->Void",                                             ref complete);
+        s_AudioSourceGetMinDistance                = Resolve("AudioSource.GetMinDistance",                "(Entity)->Float",                                                  ref complete);
+        s_AudioSourceSetMinDistance                = Resolve("AudioSource.SetMinDistance",                "(Entity,Float)->Void",                                             ref complete);
+        s_AudioSourceGetMaxDistance                = Resolve("AudioSource.GetMaxDistance",                "(Entity)->Float",                                                  ref complete);
+        s_AudioSourceSetMaxDistance                = Resolve("AudioSource.SetMaxDistance",                "(Entity,Float)->Void",                                             ref complete);
+        s_AudioSourceGetRolloff                    = Resolve("AudioSource.GetRolloff",                    "(Entity)->Int",                                                    ref complete);
+        s_AudioSourceSetRolloff                    = Resolve("AudioSource.SetRolloff",                    "(Entity,Int)->Void",                                               ref complete);
+        s_AudioSourceGetDopplerLevel               = Resolve("AudioSource.GetDopplerLevel",               "(Entity)->Float",                                                  ref complete);
+        s_AudioSourceSetDopplerLevel               = Resolve("AudioSource.SetDopplerLevel",               "(Entity,Float)->Void",                                             ref complete);
+        s_AudioSourceGetSpread                     = Resolve("AudioSource.GetSpread",                     "(Entity)->Float",                                                  ref complete);
+        s_AudioSourceSetSpread                     = Resolve("AudioSource.SetSpread",                     "(Entity,Float)->Void",                                             ref complete);
+        s_AudioSourceGetConeInnerAngle             = Resolve("AudioSource.GetConeInnerAngle",             "(Entity)->Float",                                                  ref complete);
+        s_AudioSourceSetConeInnerAngle             = Resolve("AudioSource.SetConeInnerAngle",             "(Entity,Float)->Void",                                             ref complete);
+        s_AudioSourceGetConeOuterAngle             = Resolve("AudioSource.GetConeOuterAngle",             "(Entity)->Float",                                                  ref complete);
+        s_AudioSourceSetConeOuterAngle             = Resolve("AudioSource.SetConeOuterAngle",             "(Entity,Float)->Void",                                             ref complete);
+        s_AudioSourceGetConeOuterVolume            = Resolve("AudioSource.GetConeOuterVolume",            "(Entity)->Float",                                                  ref complete);
+        s_AudioSourceSetConeOuterVolume            = Resolve("AudioSource.SetConeOuterVolume",            "(Entity,Float)->Void",                                             ref complete);
         s_AudioPlayOneShot                         = Resolve("Audio.PlayOneShot",                         "(Asset:AudioClip)->Void",                                          ref complete);
+        s_AudioPlayClipAtPoint                     = Resolve("Audio.PlayClipAtPoint",                     "(Asset:AudioClip,Vector3,Float)->Void",                            ref complete);
           
         s_AnimatorExists                           = Resolve("Animator.Exists",                           "(Entity)->Bool",                                                   ref complete);
         s_AnimatorPlay                             = Resolve("Animator.Play",                             "(Entity,String,Bool)->Void",                                       ref complete);
@@ -741,8 +791,51 @@ internal static unsafe class ScriptAPI
     public static bool AudioSource_IsPlaying(ulong entity) =>
         Call(s_AudioSourceIsPlaying, new APIValue { Handle = entity }).Bool != 0;
 
+    public static bool AudioSource_GetLoop(ulong entity) =>
+        Call(s_AudioSourceGetLoop, new APIValue { Handle = entity }).Bool != 0;
+
+    public static void AudioSource_SetLoop(ulong entity, bool loop) =>
+        Call(s_AudioSourceSetLoop, new APIValue { Handle = entity }, new APIValue { Bool = (byte)(loop ? 1 : 0) });
+
+    public static int AudioSource_GetRolloff(ulong entity) =>
+        Call(s_AudioSourceGetRolloff, new APIValue { Handle = entity }).Int;
+
+    public static void AudioSource_SetRolloff(ulong entity, int rolloff) =>
+        Call(s_AudioSourceSetRolloff, new APIValue { Handle = entity }, new APIValue { Int = rolloff });
+
+    private static float GetSourceFloat(uint function, ulong entity) =>
+        Call(function, new APIValue { Handle = entity }).Float;
+
+    private static void SetSourceFloat(uint function, ulong entity, float value) =>
+        Call(function, new APIValue { Handle = entity }, new APIValue { Float = value });
+
+    public static float AudioSource_GetVolume(ulong entity) => GetSourceFloat(s_AudioSourceGetVolume, entity);
+    public static void AudioSource_SetVolume(ulong entity, float value) => SetSourceFloat(s_AudioSourceSetVolume, entity, value);
+    public static float AudioSource_GetPitch(ulong entity) => GetSourceFloat(s_AudioSourceGetPitch, entity);
+    public static void AudioSource_SetPitch(ulong entity, float value) => SetSourceFloat(s_AudioSourceSetPitch, entity, value);
+    public static float AudioSource_GetSpatialBlend(ulong entity) => GetSourceFloat(s_AudioSourceGetSpatialBlend, entity);
+    public static void AudioSource_SetSpatialBlend(ulong entity, float value) => SetSourceFloat(s_AudioSourceSetSpatialBlend, entity, value);
+    public static float AudioSource_GetMinDistance(ulong entity) => GetSourceFloat(s_AudioSourceGetMinDistance, entity);
+    public static void AudioSource_SetMinDistance(ulong entity, float value) => SetSourceFloat(s_AudioSourceSetMinDistance, entity, value);
+    public static float AudioSource_GetMaxDistance(ulong entity) => GetSourceFloat(s_AudioSourceGetMaxDistance, entity);
+    public static void AudioSource_SetMaxDistance(ulong entity, float value) => SetSourceFloat(s_AudioSourceSetMaxDistance, entity, value);
+    public static float AudioSource_GetDopplerLevel(ulong entity) => GetSourceFloat(s_AudioSourceGetDopplerLevel, entity);
+    public static void AudioSource_SetDopplerLevel(ulong entity, float value) => SetSourceFloat(s_AudioSourceSetDopplerLevel, entity, value);
+    public static float AudioSource_GetSpread(ulong entity) => GetSourceFloat(s_AudioSourceGetSpread, entity);
+    public static void AudioSource_SetSpread(ulong entity, float value) => SetSourceFloat(s_AudioSourceSetSpread, entity, value);
+    public static float AudioSource_GetConeInnerAngle(ulong entity) => GetSourceFloat(s_AudioSourceGetConeInnerAngle, entity);
+    public static void AudioSource_SetConeInnerAngle(ulong entity, float value) => SetSourceFloat(s_AudioSourceSetConeInnerAngle, entity, value);
+    public static float AudioSource_GetConeOuterAngle(ulong entity) => GetSourceFloat(s_AudioSourceGetConeOuterAngle, entity);
+    public static void AudioSource_SetConeOuterAngle(ulong entity, float value) => SetSourceFloat(s_AudioSourceSetConeOuterAngle, entity, value);
+    public static float AudioSource_GetConeOuterVolume(ulong entity) => GetSourceFloat(s_AudioSourceGetConeOuterVolume, entity);
+    public static void AudioSource_SetConeOuterVolume(ulong entity, float value) => SetSourceFloat(s_AudioSourceSetConeOuterVolume, entity, value);
+
     public static void Audio_PlayOneShot(AudioClip? clip) =>
         Call(s_AudioPlayOneShot, new APIValue { Handle = clip?.Handle ?? 0, AssetType = (byte)AssetType.AudioClip });
+
+    public static void Audio_PlayClipAtPoint(AudioClip? clip, Vector3 position, float volume) =>
+        Call(s_AudioPlayClipAtPoint, new APIValue { Handle = clip?.Handle ?? 0, AssetType = (byte)AssetType.AudioClip },
+             new APIValue { Vector3 = position }, new APIValue { Float = volume });
 
     // Animator
 

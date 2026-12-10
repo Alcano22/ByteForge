@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cfloat>
 #include <cmath>
 #include <format>
 #include <limits>
@@ -277,7 +278,10 @@ namespace ByteForge
                     !selected.HasComponent<CanvasComponent>())
                     SceneGizmos::DrawSelection(lines, selected);
                 if (selected.IsValid())
+                {
                     SceneGizmos::DrawLight3D(lines, selected);
+                    SceneGizmos::DrawAudioSource(lines, selected, view3D);
+                }
                 lines.EndScene();
             });
 
@@ -307,6 +311,7 @@ namespace ByteForge
             if (m_ShowUI && !Is3D() && GetContext().ActiveScene != nullptr)
                 SceneUI::DrawOutlines(*GetContext().ActiveScene, m_UIFrame, m_Camera, m_Canvas);
 
+            DrawListenerIcons();
             DrawToolOverlay();
 
             const bool painting = HandleTilePainting();
@@ -1081,5 +1086,37 @@ namespace ByteForge
         const ImVec2 min = m_Canvas.GetScreenMin();
         const ImVec2 position{ min.x + 8.0f, min.y + m_Canvas.GetSize().y - ImGui::GetTextLineHeight() - 6.0f };
         ImGui::GetWindowDrawList()->AddText(position, ImGui::GetColorU32(ImGuiCol_TextDisabled), text.c_str());
+    }
+
+    void ScenePanel::DrawListenerIcons() const
+    {
+        Scene* scene = GetContext().ActiveScene;
+        if (scene == nullptr) return;
+
+        const Camera& camera = Is3D() ? m_Camera3D.GetCamera() : m_Camera.GetCamera();
+        const glm::mat4& viewProjection = camera.GetViewProjection();
+        const glm::vec2 size = m_Canvas.GetSize();
+        const ImVec2 origin = m_Canvas.GetScreenMin();
+
+        ImDrawList* drawList = ImGui::GetWindowDrawList();
+        ImFont* font = ImGui::GetFont();
+        const f32 fontSize = ImGui::GetFontSize() * 1.5f;
+        const char* glyph = EditorIcons::Glyph(EditorIcon::ComponentAudioListener);
+        const ImVec2 glyphSize = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, glyph);
+        const ImU32 color = ImGui::GetColorU32(ImGuiCol_Text, 0.85f);
+
+        scene->Each<AudioListenerComponent>([&](const Entity entity, const AudioListenerComponent&)
+        {
+            const glm::vec4 clip = viewProjection * glm::vec4(entity.GetWorldTransform().Position, 1.0f);
+            if (clip.w <= 0.0f) return;
+
+            const glm::vec2 ndc = glm::vec2(clip) / clip.w;
+            if (std::abs(ndc.x) > 1.0f || std::abs(ndc.y) > 1.0f) return;
+
+            const ImVec2 center{ origin.x + (ndc.x * 0.5f + 0.5f) * size.x,
+                                 origin.y + (ndc.y * 0.5f + 0.5f) * size.y };
+            drawList->AddText(font, fontSize, { center.x - glyphSize.x * 0.5f, center.y - glyphSize.y * 0.5f },
+                              color, glyph);
+        });
     }
 }

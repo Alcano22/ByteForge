@@ -12,6 +12,7 @@
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/ComponentRegistry.h>
 #include <Engine/Assets/AssetRegistry.h>
+#include <Engine/Assets/AssetMetadata.h>
 #include <Engine/Assets/Prefab.h>
 #include <Engine/Scripting/ScriptEngine.h>
 
@@ -45,11 +46,18 @@ namespace ByteForge
         }
     }
 
+    void InspectorPanel::OnUpdate(Timestep) { m_Preview.OnUpdate(); }
+
     void InspectorPanel::OnImGuiRender()
     {
-        if (!m_Open) return;
+        if (!m_Open)
+        {
+            m_Preview.Close();
+            return;
+        }
         if (!ImGui::Begin(GetName().c_str(), &m_Open))
         {
+            m_Preview.Close();
             ImGui::End();
             return;
         }
@@ -85,7 +93,7 @@ namespace ByteForge
             [&](const AssetSelection& asset)
             {
                 m_EditTracker.Flush(history);
-                EditorUI::DrawAssetInspector(asset.Handle, GetContext());
+                DrawAsset(asset.Handle);
             },
             [&](const LogSelection& log)
             {
@@ -381,6 +389,54 @@ namespace ByteForge
         if (ImGui::Button(UnpackLabel))
             context.UnpackPrefab(entity);
         ImGui::SetItemTooltip("Turn the instance back into ordinary entities");
+    }
+
+    void InspectorPanel::DrawAsset(const UUID handle)
+    {
+        EditorContext& context = GetContext();
+
+        AssetMetadata metadata;
+        if (!AssetRegistry::TryGetMetadata(handle, metadata) || !AssetPreviewArea::Supports(metadata))
+        {
+            EditorUI::DrawAssetInspector(handle, context);
+            return;
+        }
+
+        constexpr f32 SplitterHeight = 6.0f;
+        constexpr f32 MinPreviewHeight = 100.0f;
+        constexpr f32 MinSettingsHeight = 60.0f;
+
+        const f32 spacing = ImGui::GetStyle().ItemSpacing.y;
+        const f32 available = ImGui::GetContentRegionAvail().y;
+        const f32 maxPreview = std::max(MinPreviewHeight, available - MinSettingsHeight - SplitterHeight - spacing * 2.0f);
+        m_PreviewHeight = std::clamp(m_PreviewHeight, MinPreviewHeight, maxPreview);
+
+        const f32 settingsHeight = std::max(available - m_PreviewHeight - SplitterHeight - spacing * 2.0f, 1.0f);
+        if (ImGui::BeginChild("##AssetSettings", ImVec2(0.0f, settingsHeight)))
+            EditorUI::DrawAssetInspector(handle, context);
+        ImGui::EndChild();
+
+        const ImVec2 splitterMin = ImGui::GetCursorScreenPos();
+        const f32 width = ImGui::GetContentRegionAvail().x;
+        ImGui::InvisibleButton("##PreviewSplitter", ImVec2(width, SplitterHeight));
+
+        const bool dragging = ImGui::IsItemActive();
+        const bool hovered = ImGui::IsItemHovered();
+        if (dragging || hovered)
+            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+        if (dragging)
+            m_PreviewHeight -= ImGui::GetIO().MouseDelta.y;
+
+        const f32 lineY = splitterMin.y + SplitterHeight * 0.5f;
+        const ImGuiCol lineColor = dragging ? ImGuiCol_SeparatorActive : hovered ? ImGuiCol_SeparatorHovered
+                                                                                 : ImGuiCol_Separator;
+        ImGui::GetWindowDrawList()->AddLine(ImVec2(splitterMin.x, lineY), ImVec2(splitterMin.x + width, lineY),
+                                            ImGui::GetColorU32(lineColor), dragging ? 2.0f : 1.0f);
+
+        constexpr ImGuiWindowFlags previewFlags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+        if (ImGui::BeginChild("##AssetPreview", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, previewFlags))
+            m_Preview.Draw(metadata);
+        ImGui::EndChild();
     }
 
     void InspectorPanel::DrawHeader(const Entity entity)

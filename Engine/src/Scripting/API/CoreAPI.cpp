@@ -442,35 +442,6 @@ namespace ByteForge
             return hit.Hit ? hit.Distance : maxDistance;
         }
 
-        bool AudioSourceExists(const ScriptCallContext& context, const EntityRef entity)
-        {
-            return context.Resolve(entity).HasComponent<AudioSourceComponent>();
-        }
-
-        void AudioSourcePlay(const ScriptCallContext& context, const EntityRef entity)
-        {
-            context.Require<AudioSourceComponent>(entity).Play();
-        }
-
-        void AudioSourceStop(const ScriptCallContext& context, const EntityRef entity)
-        {
-            context.Require<AudioSourceComponent>(entity).Stop();
-        }
-
-        bool AudioSourceIsPlaying(const ScriptCallContext& context, const EntityRef entity)
-        {
-            return context.Require<AudioSourceComponent>(entity).IsPlaying();
-        }
-
-        void AudioPlayOneShot(const ScriptCallContext&, const AudioClipHandle clip)
-        {
-            AssetMetadata metadata;
-            if (!clip.IsSet() || !AssetRegistry::TryGetMetadata(clip.Handle, metadata))
-                throw ScriptError("Audio.PlayOneShot needs an existing audio clip");
-
-            AudioEngine::Get().PlayOneShot(AssetRegistry::Resolve(clip.Handle), AudioBus::Game);
-        }
-
         bool AnimatorExists(const ScriptCallContext& context, const EntityRef entity)
         {
             return context.Resolve(entity).HasComponent<AnimatorComponent>();
@@ -623,11 +594,6 @@ namespace ByteForge
         api.Register<&PhysicsRaycastNormal>("Physics.RaycastNormal", "Raycast Normal", Pure, { "Origin", "Direction", "Max Distance", "Layer Mask" });
         api.Register<&PhysicsRaycastDistance>("Physics.RaycastDistance", "Raycast Distance", Pure, { "Origin", "Direction", "Max Distance", "Layer Mask" });
 
-        api.Register<&AudioSourceExists>("AudioSource.Exists", "Has Audio Source", Pure, { "Entity" });
-        api.Register<&AudioSourcePlay>("AudioSource.Play", "Play", Impure, { "Entity" });
-        api.Register<&AudioSourceStop>("AudioSource.Stop", "Stop", Impure, { "Entity" });
-        api.Register<&AudioSourceIsPlaying>("AudioSource.IsPlaying", "Is Playing", Pure, { "Entity" });
-
         api.Register<&AnimatorExists>("Animator.Exists", "Has Animator", Pure, { "Entity" });
         api.Register<&AnimatorPlay>("Animator.Play", "Play Animation", Impure, { "Entity", "State", "Restart" });
         api.Register<&AnimatorStop>("Animator.Stop", "Stop Animation", Impure, { "Entity" });
@@ -643,8 +609,6 @@ namespace ByteForge
 
         api.Register<&SceneLoad>("Scene.Load", "Load Scene", Impure, { "Scene" });
         api.Register<&SceneLoadByName>("Scene.LoadByName", "Load Scene By Name", Impure, { "Name" });
-
-        api.Register<&AudioPlayOneShot>("Audio.PlayOneShot", "Play One Shot", Impure, { "Clip" });
 
         api.Register<&InputIsKeyDown>("Input.IsKeyDown", "Is Key Down", Pure, { "Key" });
         api.Register<&InputIsKeyPressed>("Input.IsKeyPressed", "Is Key Pressed", Pure, { "Key" });

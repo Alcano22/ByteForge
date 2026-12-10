@@ -70,6 +70,8 @@ namespace ByteForge
 
         void DrawStatusOverlay() const;
 
+        void DrawListenerIcons() const;
+
     private:
         struct TransformDrag
         {

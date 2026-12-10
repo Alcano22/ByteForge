@@ -16,6 +16,7 @@
 #include "Editor/Tooling/CodeEditorLauncher.h"
 #include "Editor/Commands/CommandHistory.h"
 #include "Editor/Tilemap/TileBrush.h"
+#include "Editor/Inspectors/AudioSourcePreview.h"
 
 #include <Engine/Core/Core.h>
 #include <Engine/Core/Timestep.h>
@@ -85,6 +86,8 @@ namespace ByteForge
             Document.Update();
             FlushDeferred();
             UpdateScene(ts);
+
+            AudioPreview.Update(IsEditing() ? SelectionContext.GetEntity() : Entity{});
 
             for (const auto& [type, panel] : m_Panels)
             {
@@ -191,6 +194,7 @@ namespace ByteForge
         Selection SelectionContext;
         CommandHistory History;
         TileBrush Brush;
+        AudioSourcePreview AudioPreview;
         SceneState State = SceneState::Edit;
         EditorIcons Icons;
         EditorFonts Fonts;

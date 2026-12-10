@@ -20,11 +20,18 @@ namespace ByteForge
 
         void Play() const;
         void Stop() const;
+        void Resume() const;
+        void Seek(f32 seconds) const;
         [[nodiscard]] bool IsPlaying() const;
+        [[nodiscard]] f32 GetCursor() const;
+        [[nodiscard]] f32 GetLength() const;
 
         void SetVolume(f32 volume) const;
         void SetPitch(f32 pitch) const;
         void SetLooping(bool looping) const;
+        void SetPan(f32 pan) const;
+
+        [[nodiscard]] bool IsAtEnd() const;
 
     private:
         struct Impl;
@@ -56,6 +63,8 @@ namespace ByteForge
 
         void StopAll(AudioBus bus);
         void SetPaused(AudioBus bus, bool paused) const;
+
+        void SetBusVolume(AudioBus bus, f32 volume) const;
 
         [[nodiscard]] Scope<Sound> CreateSound(const fs::path& file, const AudioClipSettings& settings,
                                                AudioBus bus = AudioBus::Game) const;

@@ -71,6 +71,11 @@ add_executable(Editor
         src/Editor/Inspectors/TextureSettingsEditor.cpp
         src/Editor/Inspectors/LogEntryInspector.cpp
         src/Editor/Inspectors/ComponentOrdering.cpp
+        src/Editor/Inspectors/AudioSourcePreview.cpp
+        src/Editor/Previews/TexturePreview.cpp
+        src/Editor/Previews/AudioClipPreview.cpp
+        src/Editor/Previews/AssetPreviewArea.cpp
+        src/Editor/Previews/MeshPreview.cpp
         src/Editor/Viewport/ViewportCanvas.cpp
         src/Editor/Viewport/EditorCamera2D.cpp
         src/Editor/Viewport/EditorCamera3D.cpp

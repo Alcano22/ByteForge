@@ -183,11 +183,59 @@ namespace ByteForge
 
     void Sound::Stop() const { ma_sound_stop(&m_Impl->Handle); }
 
+    void Sound::Resume() const { ma_sound_start(&m_Impl->Handle); }
+
+    void Sound::Seek(const f32 seconds) const
+    {
+        ma_uint32 sampleRate = 0;
+        if (ma_sound_get_data_format(&m_Impl->Handle, nullptr, nullptr, &sampleRate, nullptr, 0) != MA_SUCCESS ||
+            sampleRate == 0) return;
+
+        const f64 target = std::isfinite(seconds) ? std::max(static_cast<f64>(seconds), 0.0) : 0.0;
+        auto frame = static_cast<ma_uint64>(target * sampleRate);
+
+        ma_uint64 length = 0;
+        if (ma_sound_get_length_in_pcm_frames(&m_Impl->Handle, &length) == MA_SUCCESS && length > 0)
+            frame = std::min(frame, length);
+
+        ma_sound_seek_to_pcm_frame(&m_Impl->Handle, frame);
+    }
+
     bool Sound::IsPlaying() const { return ma_sound_is_playing(&m_Impl->Handle) == MA_TRUE; }
 
-    void Sound::SetVolume(const f32 volume) const { ma_sound_set_volume(&m_Impl->Handle, std::max(volume, 0.0f)); }
-    void Sound::SetPitch(const f32 pitch) const { ma_sound_set_pitch(&m_Impl->Handle, std::max(pitch, 0.01f)); }
-    void Sound::SetLooping(const bool looping) const { ma_sound_set_looping(&m_Impl->Handle, looping ? MA_TRUE : MA_FALSE); }
+    f32 Sound::GetCursor() const
+    {
+        float seconds = 0.0f;
+        return ma_sound_get_cursor_in_seconds(&m_Impl->Handle, &seconds) == MA_SUCCESS ? seconds : 0.0f;
+    }
+
+    f32 Sound::GetLength() const
+    {
+        float seconds = 0.0f;
+        return ma_sound_get_length_in_seconds(&m_Impl->Handle, &seconds) == MA_SUCCESS ? seconds : 0.0f;
+    }
+
+    void Sound::SetVolume(const f32 volume) const
+    {
+        ma_sound_set_volume(&m_Impl->Handle, std::max(volume, 0.0f));
+    }
+
+    void Sound::SetPitch(const f32 pitch) const
+    {
+        ma_sound_set_pitch(&m_Impl->Handle, std::max(pitch, 0.01f));
+    }
+
+    void Sound::SetLooping(const bool looping) const
+    {
+        ma_sound_set_looping(&m_Impl->Handle, looping ? MA_TRUE : MA_FALSE);
+    }
+
+    void Sound::SetPan(const f32 pan) const
+    {
+        ma_sound_set_pan(&m_Impl->Handle, std::isfinite(pan) ? std::clamp(pan, -1.0f, 1.0f) : 0.0f);
+    }
+
+    bool Sound::IsAtEnd() const { return ma_sound_at_end(&m_Impl->Handle) == MA_TRUE; }
 
     struct AudioEngine::Impl
     {
@@ -377,6 +425,14 @@ namespace ByteForge
             ma_sound_group_stop(&group);
         else
             ma_sound_group_start(&group);
+    }
+
+    void AudioEngine::SetBusVolume(const AudioBus bus, const f32 volume) const
+    {
+        if (!m_Impl) return;
+
+        ma_sound_group_set_volume(&m_Impl->Buses[BusIndex(bus)],
+                                  std::isfinite(volume) ? std::max(volume, 0.0f) : 1.0f);
     }
 
     Scope<Sound> AudioEngine::CreateSound(const fs::path& file, const AudioClipSettings& settings,

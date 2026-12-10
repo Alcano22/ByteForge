@@ -46,12 +46,12 @@ namespace ByteForge
             "tool_move.svg", "tool_rotate.svg", "tool_scale.svg",
             "component_transform.svg", "component_sprite.svg", "component_rigidbody_2d.svg",
             "component_box_collider_2d.svg", "component_circle_collider.svg", "component_audio_source.svg",
-            "component_camera.svg", "component_light_2d.svg", "component_mesh_renderer.svg", "component_light_3d.svg",
-            "component_rigidbody_3d.svg", "component_box_collider_3d.svg", "component_sphere_collider.svg",
-            "component_capsule_collider.svg", "component_convex_collider.svg", "component_mesh_collider.svg",
-            "component_character_controller.svg", "component_tilemap.svg", "component_tilemap_collider.svg",
-            "component_animator.svg", "component_canvas.svg", "component_image.svg", "component_button.svg",
-            "component_text.svg"
+            "component_audio_listener.svg", "component_camera.svg", "component_light_2d.svg",
+            "component_mesh_renderer.svg", "component_light_3d.svg", "component_rigidbody_3d.svg",
+            "component_box_collider_3d.svg", "component_sphere_collider.svg", "component_capsule_collider.svg",
+            "component_convex_collider.svg", "component_mesh_collider.svg", "component_character_controller.svg",
+            "component_tilemap.svg", "component_tilemap_collider.svg", "component_animator.svg",
+            "component_canvas.svg", "component_image.svg", "component_button.svg", "component_text.svg"
         };
 
         constexpr TextureSettings IconSettings{

@@ -38,6 +38,7 @@ namespace ByteForge
     class ScriptInstance;
     class InputActionSystem;
     struct MeshRendererComponent;
+    class AudioSystem;
 
     class BYTEFORGE_API Scene : NonCopyable
     {
@@ -102,6 +103,8 @@ namespace ByteForge
         void RebuildRuntimeBody(Entity entity);
 
         void MoveCharacter3D(Entity entity, const glm::vec3& displacement);
+
+        void PlayClipAtPoint(UUID clip, const glm::vec3& position, f32 volume = 1.0f);
 
         [[nodiscard]] ScriptInstance* FindScriptInstance(Entity entity, UUID entry) const;
 
@@ -183,6 +186,7 @@ namespace ByteForge
         Scope<Physics2DWorld> m_PhysicsWorld;
         Scope<Physics3DWorld> m_Physics3DWorld;
         Scope<ScriptRuntime> m_ScriptRuntime;
+        Scope<AudioSystem> m_AudioSystem;
 
         InputActionSystem* m_InputActions = nullptr;
 

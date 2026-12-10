@@ -17,7 +17,6 @@
 #include <Engine/Assets/AssetType.h>
 #include <Engine/Assets/Tileset.h>
 #include <Engine/Assets/Model.h>
-#include <Engine/Audio/AudioEngine.h>
 #include <Engine/ImGui/ImGuiWidgets.h>
 #include <Engine/Scripting/Visual/GraphSchema.h>
 #include <Engine/Scripting/Visual/ScriptGraphSerializer.h>
@@ -84,18 +83,7 @@ namespace ByteForge::EditorUI
 
         void DrawSpriteInspector(const AssetMetadata& metadata, EditorContext& context)
         {
-            constexpr f32 SpritePreviewSize = 128.0f;
-
             const Ref<Sprite> sprite = AssetManager::LoadSprite(metadata.Handle);
-
-            const ImVec2 min = ImGui::GetCursorScreenPos();
-            const ImVec2 max{ min.x + SpritePreviewSize, min.y + SpritePreviewSize };
-            ImGui::Dummy(ImVec2(SpritePreviewSize, SpritePreviewSize));
-
-            ImDrawList& drawList = *ImGui::GetWindowDrawList();
-            drawList.AddRectFilled(min, max, ImGui::GetColorU32(ImGuiCol_FrameBg));
-            if (sprite->GetTextureAsset()->GetState() == AssetLoadState::Loaded)
-                EditorUI::DrawSpriteImage(drawList, *sprite, min, max);
 
             ImGui::TextDisabled("Part of %s", ToUtf8(metadata.Path.filename()).c_str());
 
@@ -226,14 +214,6 @@ namespace ByteForge::EditorUI
                         font.GetGlyphSize(), font.GetDistanceRange());
             ImGui::Text("Ascender %.3f, descender %.3f, line height %.3f em",
                         metrics.Ascender, metrics.Descender, metrics.LineHeight);
-
-            if (!ImGui::TreeNodeEx("Atlas", ImGuiTreeNodeFlags_DefaultOpen)) return;
-
-            const f32 width = ImGui::GetContentRegionAvail().x;
-            const f32 height = width * static_cast<f32>(atlas->GetHeight()) / static_cast<f32>(atlas->GetWidth());
-            UI::Image(atlas, ImVec2(width, height));
-
-            ImGui::TreePop();
         }
 
         void DrawPhysicsMaterial2DInspector(const AssetMetadata& metadata)
@@ -290,10 +270,6 @@ namespace ByteForge::EditorUI
             if (ImGui::Checkbox("Stream", &settings.Stream))
                 AssetRegistry::SetSettings(metadata.Handle, settings);
             ImGui::SetItemTooltip("Decode while playing instead of loading the whole clip (use for music)");
-
-            ImGui::Spacing();
-            if (ImGui::Button("Preview"))
-                AudioEngine::Get().PlayOneShot(AssetRegistry::Resolve(metadata.Handle), AudioBus::Editor);
         }
 
         void DrawScriptGraphInspector(const AssetMetadata& metadata)
@@ -935,13 +911,6 @@ namespace ByteForge::EditorUI
                     const Ref<Texture2D>& texture = map->GetTexture();
                     ImGui::TextDisabled("%u x %u, loaded at %u x %u", source.x, source.y,
                                         texture->GetWidth(), texture->GetHeight());
-
-                    const f32 width = ImGui::GetContentRegionAvail().x;
-                    const ImVec2 size(width, width * 0.5f);
-                    const ImVec2 min = ImGui::GetCursorScreenPos();
-                    UI::DrawImage(*ImGui::GetWindowDrawList(), texture, min, ImVec2(min.x + size.x, min.y + size.y));
-                    ImGui::Dummy(size);
-                    ImGui::TextDisabled("Values above 1 show as white here");
                     break;
                 }
             }

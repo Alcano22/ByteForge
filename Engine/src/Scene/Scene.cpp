@@ -566,11 +566,12 @@ namespace ByteForge
 
         m_ScriptRuntime->Update(ts);
         DispatchControllerHits();
-        AudioSystem::Update(*this);
         AnimationSystem::Update(*this, ts.GetSeconds());
         m_PhysicsWorld->Step(ts.GetSeconds(), *this);
         if (m_Physics3DWorld)
             m_Physics3DWorld->Step(ts.GetSeconds(), *this);
+
+        m_AudioSystem->Update(ts.GetSeconds());
 
         FlushPendingDestroy();
         ApplyPendingSceneLoad();
@@ -817,8 +818,9 @@ namespace ByteForge
         if (Physics3DWorld* physics = UsePhysics3D())
             physics->EnsureBodiesCreated(*this);
 
-        AudioSystem::Start(*this);
-        AudioSystem::Update(*this);
+        m_AudioSystem = MakeScope<AudioSystem>(*this);
+        m_AudioSystem->Start();
+        m_AudioSystem->Update(0.0f);
 
         m_ScriptRuntime = MakeScope<ScriptRuntime>(*this);
         m_ScriptRuntime->Start();
@@ -831,7 +833,11 @@ namespace ByteForge
         m_ScriptRuntime->Stop();
         m_ScriptRuntime.reset();
 
-        AudioSystem::Stop(*this);
+        if (m_AudioSystem)
+        {
+            m_AudioSystem->Stop();
+            m_AudioSystem.reset();
+        }
 
         Input::ResetGamepadOutput();
     }
@@ -935,6 +941,14 @@ namespace ByteForge
             const f32 dt = m_Time.GetDeltaTime();
             m_Physics3DWorld->MoveCharacter(entity, displacement, dt > 0.0f ? dt : Physics3DWorld::FixedTimestep);
         }
+    }
+
+    void Scene::PlayClipAtPoint(const UUID clip, const glm::vec3& position, const f32 volume)
+    {
+        if (!m_AudioSystem)
+            throw LogicError("Scene::PlayClipAtPoint: the scene is not running");
+
+        m_AudioSystem->PlayClipAtPoint(clip, position, volume);
     }
 
     void Scene::DispatchControllerHits()

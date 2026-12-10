@@ -47,6 +47,7 @@ namespace ByteForge
         ComponentBoxCollider2D,
         ComponentCircleCollider,
         ComponentAudioSource,
+        ComponentAudioListener,
         ComponentCamera,
         ComponentLight2D,
         ComponentMeshRenderer,
