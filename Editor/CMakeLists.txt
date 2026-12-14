@@ -76,6 +76,8 @@ add_executable(Editor
         src/Editor/Previews/AudioClipPreview.cpp
         src/Editor/Previews/AssetPreviewArea.cpp
         src/Editor/Previews/MeshPreview.cpp
+        src/Editor/Previews/PreviewScene.cpp
+        src/Editor/Thumbnails/ThumbnailCache.cpp
         src/Editor/Viewport/ViewportCanvas.cpp
         src/Editor/Viewport/EditorCamera2D.cpp
         src/Editor/Viewport/EditorCamera3D.cpp

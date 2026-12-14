@@ -632,7 +632,7 @@ namespace ByteForge
         {
             if (isSprite && entry.Type == AssetType::Sprite)
                 sprite = GetSpritePreview(entry);
-            else if (!isSprite)
+            else
                 thumbnail = GetThumbnail(entry);
         }
 
@@ -669,7 +669,13 @@ namespace ByteForge
 
                 if (ImGui::MenuItem("Rename", "F2"))
                     BeginRename(entry);
+            }
 
+            if (entry.Handle && ThumbnailCache::Supports(entry.Type) && ImGui::MenuItem("Refresh Thumbnail"))
+                GetContext().Thumbnails.Refresh(*entry.Handle);
+
+            if (!isSprite)
+            {
                 ImGui::Separator();
                 if (ImGui::MenuItem("Delete", "Del"))
                     RequestDelete(entry);
@@ -1316,7 +1322,13 @@ namespace ByteForge
 
     Ref<Texture2D> AssetsPanel::GetThumbnail(Entry& entry)
     {
-        if (!entry.Handle || entry.Type != AssetType::Texture2D)
+        if (!entry.Handle)
+            return nullptr;
+
+        if (ThumbnailCache::Supports(entry.Type))
+            return GetContext().Thumbnails.Get(*entry.Handle);
+
+        if (entry.Type != AssetType::Texture2D)
             return nullptr;
 
         if (!entry.Texture)

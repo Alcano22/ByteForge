@@ -17,6 +17,7 @@
 #include "Editor/Commands/CommandHistory.h"
 #include "Editor/Tilemap/TileBrush.h"
 #include "Editor/Inspectors/AudioSourcePreview.h"
+#include "Editor/Thumbnails/ThumbnailCache.h"
 
 #include <Engine/Core/Core.h>
 #include <Engine/Core/Timestep.h>
@@ -88,6 +89,7 @@ namespace ByteForge
             UpdateScene(ts);
 
             AudioPreview.Update(IsEditing() ? SelectionContext.GetEntity() : Entity{});
+            Thumbnails.Update();
 
             for (const auto& [type, panel] : m_Panels)
             {
@@ -197,6 +199,7 @@ namespace ByteForge
         AudioSourcePreview AudioPreview;
         SceneState State = SceneState::Edit;
         EditorIcons Icons;
+        ThumbnailCache Thumbnails;
         EditorFonts Fonts;
         ScriptProject Scripts{ Project::GetActive().GetRoot() };
 

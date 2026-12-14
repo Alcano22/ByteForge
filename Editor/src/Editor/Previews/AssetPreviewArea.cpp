@@ -54,16 +54,16 @@ namespace ByteForge
 
         switch (metadata.Type)
         {
-            case AssetType::Texture2D:      DrawTexture(metadata);                break;
-            case AssetType::Sprite:         DrawSprite(metadata);                 break;
-            case AssetType::Font:           DrawFont(metadata);                   break;
-            case AssetType::EnvironmentMap: DrawEnvironmentMap(metadata);         break;
-            case AssetType::AudioClip:      m_Audio.Draw(metadata.Handle);        break;
-            case AssetType::Model:          m_Mesh.DrawModel(metadata.Handle);    break;
-            case AssetType::Mesh:           m_Mesh.DrawMesh(metadata.Handle);     break;
-            case AssetType::Material:       m_Mesh.DrawMaterial(metadata.Handle); break;
-            case AssetType::Prefab:         m_Mesh.DrawPrefab(metadata.Handle);   break;
-            default:
+            case AssetType::Texture2D:      DrawTexture(metadata);          break;
+            case AssetType::Sprite:         DrawSprite(metadata);           break;
+            case AssetType::Font:           DrawFont(metadata);             break;
+            case AssetType::EnvironmentMap: DrawEnvironmentMap(metadata);   break;
+            case AssetType::AudioClip:      m_Audio.Draw(metadata.Handle);  break;
+            case AssetType::Model:
+            case AssetType::Mesh:
+            case AssetType::Material:
+            case AssetType::Prefab:         m_Mesh.Draw(metadata);          break;
+            default:                                                        break;
         }
     }
 

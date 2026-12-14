@@ -6,6 +6,7 @@
 
 #include <glm/glm.hpp>
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -36,6 +37,7 @@ namespace ByteForge
         [[nodiscard]] virtual u32 GetHeight() const = 0;
 
         [[nodiscard]] virtual u32 ReadPixel(u32 attachment, u32 x, u32 y) const = 0;
+        [[nodiscard]] virtual std::vector<std::byte> ReadColor(u32 attachment) const = 0;
 
         [[nodiscard]] virtual Ref<Texture2D> GetColorTexture(u32 attachment,
                                                              TextureFilter filter = TextureFilter::Nearest) const = 0;

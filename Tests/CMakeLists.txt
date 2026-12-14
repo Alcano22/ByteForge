@@ -30,6 +30,7 @@ add_executable(ByteForgeTests
         src/Renderer/EnvironmentTests.cpp
         src/Renderer/ShadowCascadesTests.cpp
         src/Renderer/ShadowAtlasTests.cpp
+        src/Renderer/ImageEncoderTests.cpp
         src/Scripting/InputAPITests.cpp
         src/Scripting/MathAPITests.cpp
         src/Scripting/LogicAPITests.cpp

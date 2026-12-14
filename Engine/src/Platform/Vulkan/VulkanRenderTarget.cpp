@@ -43,8 +43,8 @@ namespace ByteForge
 
             const VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
                                           | VK_IMAGE_USAGE_SAMPLED_BIT
-                                          | (integer ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT
-                                                     : 0);
+                                          | VK_IMAGE_USAGE_TRANSFER_SRC_BIT
+                                          | (integer ? VK_IMAGE_USAGE_TRANSFER_DST_BIT : 0);
 
             ColorAttachment& attachment = m_Colors.emplace_back(ColorAttachment{
                 .Image = MakeScope<VulkanImage>(device, context.GetAllocator(), VulkanImageSpec{
@@ -194,6 +194,77 @@ namespace ByteForge
         u32 value = 0;
         m_ReadbackBuffer->GetData(&value, sizeof(value));
         return value;
+    }
+
+    std::vector<std::byte> VulkanRenderTarget::ReadColor(const u32 attachment) const
+    {
+        if (attachment >= m_Colors.size())
+            throw LogicError("RenderTarget::ReadColor: attachment {} is missing", attachment);
+
+        if (!m_Colors[attachment].Image)
+            throw LogicError("RenderTarget::ReadColor: borrowed targets cannot be read");
+
+        const VkFormat format = m_ColorFormats[attachment];
+        if (format != VK_FORMAT_R8G8B8A8_SRGB && format != VK_FORMAT_R8G8B8A8_UNORM)
+            throw LogicError("RenderTarget::ReadColor: only RGBA8 attachments can be read");
+
+        const VkImage image = m_Colors[attachment].Handle;
+        const VkDeviceSize size = static_cast<VkDeviceSize>(m_Spec.Width) * m_Spec.Height * 4;
+
+        VulkanContext& context = VulkanContext::Get();
+        const VulkanBuffer buffer(context.GetAllocator(), size, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                                  VulkanBufferMemory::Readback);
+        const VkBuffer handle = buffer.GetHandle();
+
+        context.GetUploader().SubmitAndWait([&](const VkCommandBuffer commandBuffer)
+        {
+            CmdImageBarrier(commandBuffer, image,
+                            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                            VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
+                            VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+
+            const VkBufferImageCopy region{
+                .bufferOffset     = 0,
+                .imageSubresource = {
+                    .aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT,
+                    .mipLevel       = 0,
+                    .baseArrayLayer = 0,
+                    .layerCount     = 1
+                },
+                .imageOffset      = { 0, 0, 0 },
+                .imageExtent      = { m_Spec.Width, m_Spec.Height, 1 }
+            };
+            vkCmdCopyImageToBuffer(commandBuffer, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, handle, 1, &region);
+
+            CmdImageBarrier(commandBuffer, image,
+                            VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                            VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_NONE,
+                            VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+
+            const VkBufferMemoryBarrier2 hostBarrier{
+                .sType               = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+                .srcStageMask        = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                .srcAccessMask       = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                .dstStageMask        = VK_PIPELINE_STAGE_2_HOST_BIT,
+                .dstAccessMask       = VK_ACCESS_2_HOST_READ_BIT,
+                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .buffer              = handle,
+                .offset              = 0,
+                .size                = VK_WHOLE_SIZE
+            };
+
+            const VkDependencyInfo dependency{
+                .sType                    = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+                .bufferMemoryBarrierCount = 1,
+                .pBufferMemoryBarriers    = &hostBarrier
+            };
+            vkCmdPipelineBarrier2(commandBuffer, &dependency);
+        });
+
+        std::vector<std::byte> pixels(static_cast<usize>(size));
+        buffer.GetData(pixels.data(), pixels.size());
+        return pixels;
     }
 
     Ref<Texture2D> VulkanRenderTarget::GetColorTexture(const u32 attachment, const TextureFilter filter) const

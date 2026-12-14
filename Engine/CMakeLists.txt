@@ -185,6 +185,7 @@ add_library(Engine SHARED
         src/Renderer/Renderer2D.cpp
         src/Renderer/OrthographicCamera.cpp
         src/Renderer/ImageDecoder.cpp
+        src/Renderer/ImageEncoder.cpp
         src/Renderer/RenderBackend.cpp
         src/Renderer/LineRenderer.cpp
         src/Renderer/PerspectiveCamera.cpp
@@ -202,6 +203,7 @@ add_library(Engine SHARED
         src/Renderer/ShadowAtlas.cpp
         src/Renderer/TemporalJitter.cpp
         src/Renderer/TexturePreviewRenderer.cpp
+        src/Renderer/ThumbnailRenderer.cpp
         src/Text/FontAtlas.cpp
         src/Text/FontAtlasFile.cpp
         src/Text/Font.cpp

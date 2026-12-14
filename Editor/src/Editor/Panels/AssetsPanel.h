@@ -107,7 +107,7 @@ namespace ByteForge
         void Select(const Entry& entry);
         void Activate(const Entry& entry);
 
-        [[nodiscard]] static Ref<Texture2D> GetThumbnail(Entry& entry);
+        [[nodiscard]] Ref<Texture2D> GetThumbnail(Entry& entry);
 
         [[nodiscard]] static const Sprite* GetSpritePreview(Entry& entry);
 
