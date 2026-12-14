@@ -4,9 +4,10 @@
 #include "Editor/Viewport/ViewportCanvas.h"
 
 #include <Engine/Assets/AssetMetadata.h>
+#include <Engine/Scene/UUID.h>
+#include <Engine/Scene/SceneRenderer.h>
 #include <Engine/Renderer/MeshPrimitives.h>
 #include <Engine/Renderer/PerspectiveCamera.h>
-#include <Engine/Scene/UUID.h>
 
 #include <glm/glm.hpp>
 
@@ -42,6 +43,7 @@ namespace ByteForge
 
         Scope<ViewportCanvas> m_Canvas;
         Scope<PreviewScene> m_Preview;
+        SceneRenderer m_SceneRenderer;
         PerspectiveCamera m_Camera{ PreviewScene::FieldOfView, 1.0f, 0.1f, 100.0f };
 
         UUID m_Key{ 0 };

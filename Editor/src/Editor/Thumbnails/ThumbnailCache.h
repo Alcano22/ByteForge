@@ -3,11 +3,11 @@
 #include "Editor/Previews/PreviewScene.h"
 
 #include <Engine/Assets/AssetMetadata.h>
+#include <Engine/Scene/UUID.h>
 #include <Engine/Renderer/ImageDecoder.h>
 #include <Engine/Renderer/RenderTarget.h>
 #include <Engine/Renderer/Texture2D.h>
 #include <Engine/Renderer/ThumbnailRenderer.h>
-#include <Engine/Scene/UUID.h>
 
 #include <cstddef>
 #include <deque>

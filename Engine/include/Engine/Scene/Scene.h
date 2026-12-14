@@ -5,10 +5,7 @@
 #include "Engine/Core/Random.h"
 #include "Engine/Core/Timestep.h"
 #include "Engine/Renderer/Camera.h"
-#include "Engine/Renderer/Renderer2D.h"
-#include "Engine/Renderer/MeshRenderer.h"
 #include "Engine/Renderer/Environment.h"
-#include "Engine/Renderer/Light3D.h"
 #include "Engine/Scene/UUID.h"
 #include "Engine/Scene/PhysicsLayers.h"
 #include "Engine/Scene/PhysicsQuery3D.h"
@@ -59,6 +56,7 @@ namespace ByteForge
 
         [[nodiscard]] Entity FindEntityByUUID(UUID uuid) const;
         [[nodiscard]] Entity FindEntityByPickingId(u32 pickingId);
+        [[nodiscard]] static u32 ToPickingId(entt::entity handle);
         [[nodiscard]] Entity GetPrimaryCamera();
 
         void SetParent(Entity child, Entity parent, bool keepWorldTransform = true, i32 index = -1);
@@ -72,19 +70,16 @@ namespace ByteForge
         [[nodiscard]] TransformComponent GetWorldTransform(Entity entity) const;
         void SetWorldTransform(Entity entity, const TransformComponent& world);
 
+        using WorldCache = std::unordered_map<entt::entity, TransformComponent>;
+        [[nodiscard]] const TransformComponent& GetCachedWorldTransform(entt::entity handle, WorldCache& cache) const;
+
+        [[nodiscard]] const entt::registry& GetRegistry() const { return m_Registry; }
+
         void OnUpdateRuntime(Timestep ts);
         void OnStepRuntime();
 
-        void PrepareRendering(MeshRenderer& meshes, const Camera& camera);
-
-        void RenderMeshes(MeshRenderer& meshes, const Camera& camera, bool drawSkybox = false);
-
         [[nodiscard]] EnvironmentSettings& GetEnvironment() { return m_Environment; }
         [[nodiscard]] const EnvironmentSettings& GetEnvironment() const { return m_Environment; }
-
-        void RenderSprites(Renderer2D& sprites, const Camera& camera);
-
-        [[nodiscard]] static Ref<Mesh> ResolveMesh(const MeshRendererComponent& component, MeshRenderer& meshes);
 
         void OnRuntimeStart();
         void OnRuntimeStop();
@@ -146,22 +141,6 @@ namespace ByteForge
 
         [[nodiscard]] Entity CopyEntityTree(Entity source, std::unordered_map<UUID, UUID>& remap);
 
-        [[nodiscard]] static u32 ToPickingId(entt::entity handle);
-
-        using WorldCache = std::unordered_map<entt::entity, TransformComponent>;
-        const TransformComponent& GetCachedWorldTransform(entt::entity handle, WorldCache& cache) const;
-
-        [[nodiscard]] std::vector<Light3D> CollectLights3D(WorldCache& worlds);
-
-        struct MeshMotion
-        {
-            glm::mat4 Current{ 1.0f };
-            glm::mat4 Previous{ 1.0f };
-            u64 Frame = 0;
-        };
-
-        [[nodiscard]] const glm::mat4& TrackMeshMotion(entt::entity handle, const glm::mat4& current, u64 frame);
-
         static void DispatchSensorEvent(Entity self, Entity other, bool entered);
         static void DispatchCollisionEvent(Entity self, Entity other, bool entered);
 
@@ -177,9 +156,6 @@ namespace ByteForge
         std::vector<UUID> m_RootOrder;
 
         EnvironmentSettings m_Environment;
-
-        std::unordered_map<entt::entity, MeshMotion> m_MeshMotion;
-        u64 m_MeshMotionFrame = std::numeric_limits<u64>::max();
 
         std::vector<UUID> m_PendingDestroy;
         std::optional<UUID> m_PendingSceneLoad;

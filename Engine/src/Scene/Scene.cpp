@@ -9,15 +9,12 @@
 #include "Engine/Scene/SceneSerializer.h"
 #include "Engine/Scene/SceneCamera.h"
 #include "Engine/Core/Log.h"
-#include "Engine/Math/Frustum.h"
 #include "Engine/Input/Input.h"
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/AssetManager.h"
-#include "Engine/Assets/Tileset.h"
 #include "Engine/Assets/Prefab.h"
 #include "Engine/Audio/AudioSystem.h"
 #include "Engine/Animation/AnimationSystem.h"
-#include "Engine/Renderer/Renderer.h"
 #include "Engine/Scripting/ScriptField.h"
 #include "Scripting/ScriptRuntime.h"
 
@@ -25,13 +22,9 @@
 #include <glm/gtc/matrix_inverse.hpp>
 
 #include <algorithm>
-#include <compare>
 #include <format>
 #include <fstream>
-#include <initializer_list>
-#include <limits>
 #include <optional>
-#include <stdexcept>
 #include <utility>
 #include <unordered_map>
 #include <variant>
@@ -62,22 +55,7 @@ namespace ByteForge
                 RemapSubtreeReferences(scene, child, remap);
         }
 
-        struct SpriteDrawItem
-        {
-            entt::entity Handle;
-            i32 Layer;
-            TransformComponent World;
-            f32 Depth = 0.0f;
-            bool IsTilemap = false;
-        };
-
         constexpr f32 MinScaleMagnitude = 1e-6f;
-
-        constexpr std::array<Light3D, 1> DefaultLights3D{{
-            { .Type = Light3DType::Directional, .Direction = { -0.4f, -1.0f, -0.3f } }
-        }};
-
-        constexpr f32 FlatThreshold = 0.9999f;
 
         f32 SafeDivide(const f32 value, const f32 divisor)
         {
@@ -117,131 +95,6 @@ namespace ByteForge
                 SafeDivide(world.Scale.z, parentWorld.Scale.z)
             };
             return local;
-        }
-
-        struct WorldRect
-        {
-            glm::vec2 Min{ 0.0f };
-            glm::vec2 Max{ 0.0f };
-        };
-
-        WorldRect GetVisibleRect(const Camera& camera, const f32 planeZ)
-        {
-            constexpr f32 Unbounded = 1e30f;
-
-            WorldRect rect{ glm::vec2(std::numeric_limits<f32>::max()), glm::vec2(std::numeric_limits<f32>::lowest()) };
-            for (const glm::vec2 corner : { glm::vec2(-1.0f, -1.0f), glm::vec2(1.0f, -1.0f),
-                                            glm::vec2(-1.0f, 1.0f), glm::vec2(1.0f, 1.0f) })
-            {
-                const std::optional<glm::vec3> hit = IntersectPlaneZ(NdcPointToRay(camera, corner), planeZ,
-                                                                     camera.IsPerspective());
-                if (!hit)
-                    return { glm::vec2(-Unbounded), glm::vec2(Unbounded) };
-
-                rect.Min = glm::min(rect.Min, glm::vec2(*hit));
-                rect.Max = glm::max(rect.Max, glm::vec2(*hit));
-            }
-            return rect;
-        }
-
-        struct ResolvedTile
-        {
-            Ref<Texture2D> Texture;
-            glm::vec2 UVMin{ 0.0f };
-            glm::vec2 UVMax{ 1.0f };
-        };
-
-        std::optional<ResolvedTile> ResolveTile(const TileRef& ref)
-        {
-            if (!ref.IsSet()) return std::nullopt;
-
-            const TileData* tile = AssetManager::LoadTileset(ref.Tileset)->FindTile(ref.Tile);
-            if (tile == nullptr) return std::nullopt;
-
-            AssetMetadata metadata;
-            if (!AssetRegistry::TryGetMetadata(tile->Sprite, metadata)) return std::nullopt;
-
-            const Ref<Sprite> sprite = AssetManager::LoadSprite(tile->Sprite);
-            return ResolvedTile{ sprite->GetTexture(), sprite->GetUVMin(), sprite->GetUVMax() };
-        }
-
-        void DrawTilemap(Renderer2D& renderer, const TilemapComponent& tilemap, const TransformComponent& world,
-                         const WorldRect& visible, const u32 pickingId)
-        {
-            if (tilemap.IsEmpty()) return;
-
-            const glm::mat4 worldMatrix = world.GetMatrix();
-            const glm::mat4 cellScale = glm::scale(glm::mat4(1.0f), glm::vec3(tilemap.CellSize, 1.0f));
-
-            glm::vec2 localMin(std::numeric_limits<f32>::lowest());
-            glm::vec2 localMax(std::numeric_limits<f32>::max());
-
-            if ((world.Rotation * glm::vec3(0.0f, 0.0f, 1.0f)).z > FlatThreshold)
-            {
-                const f32 angle = world.GetRotation2D();
-                const glm::vec2 scale = world.GetScale2D();
-                const f32 cosine = std::cos(angle);
-                const f32 sine = std::sin(angle);
-                const glm::vec2 origin(world.Position);
-
-                const auto toLocal = [&](const glm::vec2 point)
-                {
-                    const glm::vec2 offset = point - origin;
-                    const glm::vec2 unrotated{ cosine * offset.x + sine * offset.y, -sine * offset.x + cosine * offset.y };
-                    return glm::vec2(SafeDivide(unrotated.x, scale.x), SafeDivide(unrotated.y, scale.y));
-                };
-
-                localMin = glm::vec2(std::numeric_limits<f32>::max());
-                localMax = glm::vec2(std::numeric_limits<f32>::lowest());
-                for (const glm::vec2 corner : { visible.Min, glm::vec2(visible.Max.x, visible.Min.y),
-                                                glm::vec2(visible.Min.x, visible.Max.y), visible.Max })
-                {
-                    const glm::vec2 local = toLocal(corner);
-                    localMin = glm::min(localMin, local);
-                    localMax = glm::max(localMax, local);
-                }
-            }
-
-            const std::span<const TileRef> palette = tilemap.GetPalette();
-            std::vector<std::optional<ResolvedTile>> resolved;
-            resolved.reserve(palette.size());
-            for (const TileRef& ref : palette)
-                resolved.push_back(ResolveTile(ref));
-
-            const glm::vec2 chunkExtent = tilemap.CellSize * static_cast<f32>(TilemapChunk::Size);
-
-            for (const auto& [coord, chunk] : tilemap.GetChunks())
-            {
-                const glm::vec2 chunkMin = glm::vec2(coord) * chunkExtent;
-                const glm::vec2 chunkMax = chunkMin + chunkExtent;
-                if (chunkMax.x < localMin.x || chunkMin.x > localMax.x ||
-                    chunkMax.y < localMin.y || chunkMin.y > localMax.y)
-                    continue;
-
-                for (usize i = 0; i < TilemapChunk::CellCount; ++i)
-                {
-                    const u16 value = chunk.Cells[i];
-                    if (value == 0 || !resolved[value - 1]) continue;
-
-                    const ResolvedTile& tile = *resolved[value - 1];
-                    const glm::ivec2 cell = coord * TilemapChunk::Size + TilemapComponent::LocalCell(i);
-                    const glm::vec2 center = tilemap.GetCellCenter(cell);
-
-                    const glm::mat4 transform = glm::translate(worldMatrix, glm::vec3(center, 0.0f)) * cellScale;
-                    renderer.DrawQuad(transform, tile.Texture, tile.UVMin, tile.UVMax,
-                                      tilemap.Color, tilemap.Material, pickingId);
-                }
-            }
-        }
-
-        Ref<MaterialAsset> ResolveSubmeshMaterial(const MeshRendererComponent& meshRenderer,
-                                                  const std::span<const UUID> modelMaterials, const usize slot)
-        {
-            UUID handle = meshRenderer.GetMaterial(slot);
-            if (!handle.IsSet() && slot < modelMaterials.size())
-                handle = modelMaterials[slot];
-
-            return handle.IsSet() ? AssetManager::LoadMaterial(handle) : nullptr;
         }
     }
 
@@ -582,234 +435,6 @@ namespace ByteForge
         OnUpdateRuntime(Timestep(Physics2DWorld::FixedTimestep));
     }
 
-    std::vector<Light3D> Scene::CollectLights3D(WorldCache& worlds)
-    {
-        std::vector<Light3D> lights;
-        for (const auto handle : m_Registry.view<TransformComponent, Light3DComponent>())
-        {
-            const auto& light = m_Registry.get<Light3DComponent>(handle);
-            const TransformComponent& world = GetCachedWorldTransform(handle, worlds);
-
-            lights.push_back({
-                .Id               = static_cast<u64>(m_Registry.get<UUIDComponent>(handle).ID),
-                .Type             = light.Type,
-                .Position         = world.Position,
-                .Direction        = world.Rotation * glm::vec3(0.0f, 0.0f, -1.0f),
-                .Color            = light.Color,
-                .Intensity        = light.Intensity,
-                .Range            = light.Range,
-                .InnerAngle       = light.InnerAngle,
-                .OuterAngle       = light.OuterAngle,
-                .CastShadows      = light.CastShadows,
-                .ShadowStrength   = light.ShadowStrength,
-                .ShadowDepthBias  = light.ShadowDepthBias,
-                .ShadowNormalBias = light.ShadowNormalBias
-            });
-        }
-        return lights;
-    }
-
-    void Scene::PrepareRendering(MeshRenderer& meshes, const Camera& camera)
-    {
-        meshes.PrepareEnvironment(m_Environment);
-
-        WorldCache worlds;
-        const std::vector<Light3D> lights = CollectLights3D(worlds);
-
-        std::vector<ShadowCaster> casters;
-        for (const auto handle : m_Registry.view<TransformComponent, MeshRendererComponent>())
-        {
-            const auto& meshRenderer = m_Registry.get<MeshRendererComponent>(handle);
-            if (!meshRenderer.CastShadows) continue;
-
-            const Ref<Mesh> mesh = ResolveMesh(meshRenderer, meshes);
-            if (!mesh) continue;
-
-            const glm::mat4 model = GetCachedWorldTransform(handle, worlds).GetMatrix();
-            const AABB bounds = TransformBounds({ .Min = mesh->GetBoundsMin(), .Max = mesh->GetBoundsMax() }, model);
-
-            const std::span<const UUID> modelMaterials = meshRenderer.Mesh.IsSet()
-                                                       ? AssetManager::GetMeshMaterials(meshRenderer.Mesh)
-                                                       : std::span<const UUID>{};
-
-            for (usize slot = 0; slot < mesh->GetSubmeshes().size(); ++slot)
-            {
-                casters.push_back({
-                    .Geometry  = mesh,
-                    .Submesh   = slot,
-                    .Material  = ResolveSubmeshMaterial(meshRenderer, modelMaterials, slot),
-                    .Transform = model,
-                    .Bounds    = bounds
-                });
-            }
-        }
-
-        meshes.RenderShadows(camera, lights.empty() ? std::span<const Light3D>(DefaultLights3D)
-                                                    : std::span<const Light3D>(lights), casters);
-    }
-
-    const glm::mat4& Scene::TrackMeshMotion(const entt::entity handle, const glm::mat4& current, const u64 frame)
-    {
-        const auto [it, added] = m_MeshMotion.try_emplace(handle, MeshMotion{
-            .Current  = current,
-            .Previous = current,
-            .Frame    = frame
-        });
-
-        MeshMotion& motion = it->second;
-        if (!added && motion.Frame != frame)
-        {
-            motion.Previous = motion.Current;
-            motion.Current = current;
-            motion.Frame = frame;
-        }
-
-        return motion.Previous;
-    }
-
-    void Scene::RenderMeshes(MeshRenderer& meshes, const Camera& camera, const bool drawSkybox)
-    {
-        const auto meshView = m_Registry.view<TransformComponent, MeshRendererComponent>();
-
-        WorldCache worlds;
-        worlds.reserve(meshView.size_hint());
-        const std::vector<Light3D> lights = CollectLights3D(worlds);
-
-        meshes.BeginScene(camera, lights.empty() ? std::span<const Light3D>(DefaultLights3D)
-                                                 : std::span<const Light3D>(lights), m_Environment);
-        if (drawSkybox)
-            meshes.DrawSkybox();
-
-        const u64 frame = Renderer::GetFrameNumber();
-        if (frame != m_MeshMotionFrame)
-        {
-            std::erase_if(m_MeshMotion, [frame](const auto& entry) { return entry.second.Frame + 1 < frame; });
-            m_MeshMotionFrame = frame;
-        }
-
-        const Frustum frustum = Frustum::FromViewProjection(camera.GetViewProjection());
-
-        for (const auto handle : meshView)
-        {
-            const auto& meshRenderer = meshView.get<MeshRendererComponent>(handle);
-
-            const Ref<Mesh> mesh = ResolveMesh(meshRenderer, meshes);
-            if (!mesh) continue;
-
-            const glm::mat4 model = GetCachedWorldTransform(handle, worlds).GetMatrix();
-
-            const glm::mat4& previous = TrackMeshMotion(handle, model, frame);
-
-            const AABB bounds{ .Min = mesh->GetBoundsMin(), .Max = mesh->GetBoundsMax() };
-            if (!frustum.Intersects(TransformBounds(bounds, model))) continue;
-
-            const u32 pickingId = ToPickingId(handle);
-
-            const std::span<const UUID> modelMaterials = meshRenderer.Mesh.IsSet()
-                                                       ? AssetManager::GetMeshMaterials(meshRenderer.Mesh)
-                                                       : std::span<const UUID>{};
-
-            for (usize slot = 0; slot < mesh->GetSubmeshes().size(); ++slot)
-            {
-                meshes.DrawSubmesh(mesh, slot, model, ResolveSubmeshMaterial(meshRenderer, modelMaterials, slot),
-                                   meshRenderer.Color, pickingId, meshRenderer.ReceiveShadows, previous);
-            }
-        }
-        meshes.EndScene();
-    }
-
-    void Scene::RenderSprites(Renderer2D& sprites, const Camera& camera)
-    {
-        std::vector<Light2D> lights;
-        for (const auto handle : m_Registry.view<TransformComponent, Light2DComponent>())
-        {
-            const auto& light = m_Registry.get<Light2DComponent>(handle);
-            const TransformComponent world = GetWorldTransform(Entity(handle, this));
-            const bool spot = light.Type == Light2DType::Spot;
-            const f32 angle = world.GetRotation2D();
-
-            lights.push_back({
-                .Global      = light.Type == Light2DType::Global,
-                .Position    = glm::vec2(world.Position),
-                .Direction   = { std::cos(angle), std::sin(angle) },
-                .Color       = light.Color,
-                .Intensity   = light.Intensity,
-                .Radius      = light.Radius,
-                .InnerRadius = light.InnerRadius,
-                .OuterAngle  = spot ? light.OuterAngle : Light2D::FullCircle,
-                .InnerAngle  = spot ? light.InnerAngle : Light2D::FullCircle
-            });
-        }
-
-        const auto view = m_Registry.view<TransformComponent, SpriteRendererComponent>();
-        const auto tilemaps = m_Registry.view<TransformComponent, TilemapComponent>();
-
-        WorldCache worlds;
-        worlds.reserve(view.size_hint() + tilemaps.size_hint());
-
-        sprites.BeginScene(camera, lights);
-
-        const glm::vec3 eye = camera.GetPosition();
-        const glm::vec3 forward = camera.GetForward();
-        const auto depthOf = [&eye, &forward](const TransformComponent& world)
-        {
-            return glm::dot(world.Position - eye, forward);
-        };
-
-        std::vector<SpriteDrawItem> queue;
-        queue.reserve(view.size_hint() + tilemaps.size_hint());
-        for (const auto handle : view)
-        {
-            const auto& spriteRenderer = view.get<SpriteRendererComponent>(handle);
-            const TransformComponent& world = GetCachedWorldTransform(handle, worlds);
-            queue.push_back({ handle, spriteRenderer.SortingLayer, world, depthOf(world) });
-        }
-
-        for (const auto handle : tilemaps)
-        {
-            const auto& tilemap = tilemaps.get<TilemapComponent>(handle);
-            const TransformComponent& world = GetCachedWorldTransform(handle, worlds);
-            queue.push_back({ handle, tilemap.SortingLayer, world, depthOf(world), true });
-        }
-
-        std::ranges::stable_sort(queue, [](const SpriteDrawItem& a, const SpriteDrawItem& b)
-        {
-            if (a.Layer != b.Layer)
-                return a.Layer < b.Layer;
-
-            return std::strong_order(b.Depth, a.Depth) < 0;
-        });
-
-        for (const SpriteDrawItem& item : queue)
-        {
-            const u32 pickingId = ToPickingId(item.Handle);
-
-            if (item.IsTilemap)
-            {
-                DrawTilemap(sprites, tilemaps.get<TilemapComponent>(item.Handle), item.World,
-                            GetVisibleRect(camera, item.World.Position.z), pickingId);
-                continue;
-            }
-
-            const auto& spriteRenderer = view.get<SpriteRendererComponent>(item.Handle);
-
-            const Ref<Sprite>& sprite = spriteRenderer.Sprite;
-            const Ref<Texture2D>& texture = sprite ? sprite->GetTexture() : sprites.GetWhiteTexture();
-            const glm::vec2 uvMin = sprite ? sprite->GetUVMin() : glm::vec2(0.0f);
-            const glm::vec2 uvMax = sprite ? sprite->GetUVMax() : glm::vec2(1.0f);
-
-            sprites.DrawQuad(spriteRenderer.GetWorldMatrix(item.World), texture, uvMin, uvMax,
-                             spriteRenderer.Color, spriteRenderer.Material, pickingId);
-        }
-
-        sprites.EndScene();
-    }
-
-    Ref<Mesh> Scene::ResolveMesh(const MeshRendererComponent& component, MeshRenderer& meshes)
-    {
-        return component.Mesh.IsSet() ? AssetManager::LoadMesh(component.Mesh) : meshes.GetPrimitive(component.Shape);
-    }
-
     void Scene::OnRuntimeStart()
     {
         if (m_ScriptRuntime) return;
@@ -994,7 +619,6 @@ namespace ByteForge
         m_EntityByUUID.clear();
         m_RootOrder.clear();
         m_Environment = {};
-        m_MeshMotion.clear();
         ResetPhysicsWorld();
     }
 

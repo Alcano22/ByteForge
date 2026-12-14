@@ -1,12 +1,13 @@
 #include "Editor/Thumbnails/ThumbnailCache.h"
 #include "Editor/EditorPaths.h"
 
-#include <Engine/Assets/AssetManager.h>
-#include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Core/FileSystem.h>
 #include <Engine/Core/JobSystem.h>
 #include <Engine/Core/Log.h>
 #include <Engine/Core/Utf8.h>
+#include <Engine/Assets/AssetManager.h>
+#include <Engine/Assets/AssetRegistry.h>
+#include <Engine/Scene/SceneRenderer.h>
 #include <Engine/Renderer/ImageEncoder.h>
 #include <Engine/Renderer/PerspectiveCamera.h>
 
@@ -312,9 +313,11 @@ namespace ByteForge
         m_Job->Preview->PlaceCamera(camera, PreviewScene::DefaultYaw, PreviewScene::DefaultPitch, 1.0f, 1.0f);
 
         Scene& scene = m_Job->Preview->GetScene();
+
+        SceneRenderer sceneRenderer;
         m_Job->Readback = m_Renderer->Render(
-            [&](MeshRenderer& meshes) { scene.PrepareRendering(meshes, camera); },
-            [&](MeshRenderer& meshes) { scene.RenderMeshes(meshes, camera, false); });
+            [&](MeshRenderer& meshes) { sceneRenderer.PrepareRendering(scene, meshes, camera); },
+            [&](MeshRenderer& meshes) { sceneRenderer.RenderMeshes(scene, meshes, camera, false); });
     }
 
     void ThumbnailCache::FinishJob()

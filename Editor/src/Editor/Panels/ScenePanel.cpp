@@ -250,11 +250,11 @@ namespace ByteForge
         m_Canvas.Render(tonemap,
             [&](MeshRenderer& meshes)
             {
-                scene->PrepareRendering(meshes, camera);
+                m_SceneRenderer.PrepareRendering(*scene, meshes, camera);
             },
             [&](MeshRenderer& meshes)
             {
-                scene->RenderMeshes(meshes, camera, view3D);
+                m_SceneRenderer.RenderMeshes(*scene, meshes, camera, view3D);
             },
             [&](Renderer2D& sprites, LineRenderer& lines)
             {
@@ -265,7 +265,7 @@ namespace ByteForge
                     SceneGizmos::DrawGrid(lines, m_Camera);
                 lines.EndScene();
 
-                scene->RenderSprites(sprites, camera);
+                m_SceneRenderer.RenderSprites(*scene, sprites, camera);
 
                 if (m_ShowUI && !view3D)
                     SceneUI::Render(*scene, m_Canvas.GetUIRenderer(), m_UIFrame, m_Camera);
@@ -537,7 +537,7 @@ namespace ByteForge
 
                 if (const auto* meshRenderer = entity.TryGetComponent<MeshRendererComponent>())
                 {
-                    if (const Ref<Mesh> mesh = Scene::ResolveMesh(*meshRenderer, meshes))
+                    if (const Ref<Mesh> mesh = SceneRenderer::ResolveMesh(*meshRenderer, meshes))
                         include(world.GetMatrix(), mesh->GetBoundsMin(), mesh->GetBoundsMax());
                 }
 
@@ -636,7 +636,7 @@ namespace ByteForge
 
             if (const auto* meshRenderer = entity.TryGetComponent<MeshRendererComponent>())
             {
-                if (const Ref<Mesh> mesh = Scene::ResolveMesh(*meshRenderer, meshes))
+                if (const Ref<Mesh> mesh = SceneRenderer::ResolveMesh(*meshRenderer, meshes))
                 {
                     m_Outline.AddMesh(mesh, world.GetMatrix());
                     collected = true;
@@ -658,7 +658,7 @@ namespace ByteForge
         {
             scene.Each<MeshRendererComponent>([&](const Entity entity, MeshRendererComponent& component)
             {
-                if (const Ref<Mesh> mesh = Scene::ResolveMesh(component, meshes))
+                if (const Ref<Mesh> mesh = SceneRenderer::ResolveMesh(component, meshes))
                     m_Outline.AddOccluder(mesh, entity.GetWorldTransform().GetMatrix());
             });
         }

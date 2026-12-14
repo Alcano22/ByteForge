@@ -108,6 +108,7 @@ add_library(Engine SHARED
         src/Input/DualSenseTriggerEffect.cpp
         src/Scene/Scene.cpp
         src/Scene/SceneSerializer.cpp
+        src/Scene/SceneRenderer.cpp
         src/Scene/Physics2DWorld.cpp
         src/Scene/Physics3DWorld.cpp
         src/Scene/TilemapEditing.cpp

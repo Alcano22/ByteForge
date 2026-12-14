@@ -3,6 +3,8 @@
 #include "Editor/EditorPanel.h"
 #include "Editor/Viewport/ViewportCanvas.h"
 
+#include <Engine/Scene/SceneRenderer.h>
+
 namespace ByteForge
 {
     class GamePanel : public EditorPanel
@@ -21,6 +23,7 @@ namespace ByteForge
 
     private:
         ViewportCanvas m_Canvas;
+        SceneRenderer m_SceneRenderer;
 
         bool m_MouseCaptured = false;
     };

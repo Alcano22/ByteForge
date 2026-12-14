@@ -66,15 +66,15 @@ namespace ByteForge
         m_Canvas.Render(settings.Tonemap,
             [&](MeshRenderer& meshes)
             {
-                scene->PrepareRendering(meshes, camera);
+                m_SceneRenderer.PrepareRendering(*scene, meshes, camera);
             },
             [&](MeshRenderer& meshes)
             {
-                scene->RenderMeshes(meshes, camera, settings.Background == CameraBackground::Skybox);
+                m_SceneRenderer.RenderMeshes(*scene, meshes, camera, settings.Background == CameraBackground::Skybox);
             },
             [&](Renderer2D& sprites, LineRenderer&)
             {
-                scene->RenderSprites(sprites, camera);
+                m_SceneRenderer.RenderSprites(*scene, sprites, camera);
                 GameUI::Render(*scene, m_Canvas.GetUIRenderer(), size);
             });
     }

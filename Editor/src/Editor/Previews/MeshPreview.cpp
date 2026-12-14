@@ -161,8 +161,8 @@ namespace ByteForge
 
         Scene& scene = m_Preview->GetScene();
         m_Canvas->Render(TonemapSettings{},
-            [&](MeshRenderer& meshes) { scene.PrepareRendering(meshes, m_Camera); },
-            [&](MeshRenderer& meshes) { scene.RenderMeshes(meshes, m_Camera, true); },
+            [&](MeshRenderer& meshes) { m_SceneRenderer.PrepareRendering(scene, meshes, m_Camera); },
+            [&](MeshRenderer& meshes) { m_SceneRenderer.RenderMeshes(scene, meshes, m_Camera, true); },
             [](Renderer2D&, LineRenderer&) {});
 
         m_RenderedKey = m_Key;

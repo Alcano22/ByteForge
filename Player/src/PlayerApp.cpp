@@ -1,27 +1,28 @@
 #include "SplashScreen.h"
 
-#include <Engine/Assets/AssetRegistry.h>
-#include <Engine/Assets/AssetManager.h>
-#include <Engine/Assets/Prefab.h>
-#include <Engine/Assets/Pak.h>
 #include <Engine/Core/Application.h>
 #include <Engine/Core/EntryPoint.h>
 #include <Engine/Core/Layer.h>
 #include <Engine/Core/Log.h>
 #include <Engine/Core/Platform.h>
+#include <Engine/Assets/AssetRegistry.h>
+#include <Engine/Assets/AssetManager.h>
+#include <Engine/Assets/Prefab.h>
+#include <Engine/Assets/Pak.h>
 #include <Engine/Input/Input.h>
 #include <Engine/Input/InputActionSystem.h>
-#include <Engine/Project/ProjectSettings.h>
+#include <Engine/Scene/Entity.h>
+#include <Engine/Scene/Scene.h>
+#include <Engine/Scene/SceneCamera.h>
+#include <Engine/Scene/SceneSerializer.h>
+#include <Engine/Scene/SceneRenderer.h>
 #include <Engine/Renderer/Renderer.h>
 #include <Engine/Renderer/Renderer2D.h>
 #include <Engine/Renderer/MeshRenderer.h>
 #include <Engine/Renderer/UIRenderer.h>
 #include <Engine/Renderer/ShaderLibrary.h>
 #include <Engine/Renderer/TonemapRenderer.h>
-#include <Engine/Scene/Entity.h>
-#include <Engine/Scene/Scene.h>
-#include <Engine/Scene/SceneCamera.h>
-#include <Engine/Scene/SceneSerializer.h>
+#include <Engine/Project/ProjectSettings.h>
 #include <Engine/UI/GameUI.h>
 #include <Engine/Scripting/ScriptEngine.h>
 
@@ -161,17 +162,18 @@ namespace ByteForge
             m_Tonemap->Resize({ view.Rect.Width, view.Rect.Height });
             m_MeshRenderer->SetTemporalJitter(settings.Tonemap.AntiAliasing == AntiAliasingMode::TAA,
                                               { view.Rect.Width, view.Rect.Height });
-            m_Scene.PrepareRendering(*m_MeshRenderer, camera);
+            m_SceneRenderer.PrepareRendering(m_Scene, *m_MeshRenderer, camera);
 
             m_MeshRenderer->SetSceneTarget(m_Tonemap->GetSceneTarget());
             if (m_MeshRenderer->BeginDepthPrepass({ view.Rect.Width, view.Rect.Height }))
             {
-                m_Scene.RenderMeshes(*m_MeshRenderer, camera);
+                m_SceneRenderer.RenderMeshes(m_Scene, *m_MeshRenderer, camera);
                 m_MeshRenderer->EndDepthPrepass();
             }
 
             Renderer::BeginRenderTarget(m_Tonemap->GetSceneTarget());
-            m_Scene.RenderMeshes(*m_MeshRenderer, camera, settings.Background == CameraBackground::Skybox);
+            m_SceneRenderer.RenderMeshes(m_Scene, *m_MeshRenderer, camera,
+                                         settings.Background == CameraBackground::Skybox);
             Renderer::EndRenderTarget();
 
             m_Tonemap->SetLensDirt(AssetManager::GetLoadedTexture2D(settings.Tonemap.Bloom.LensDirt));
@@ -179,7 +181,7 @@ namespace ByteForge
 
             Renderer::SetViewport(view.Rect);
             m_Tonemap->Draw(settings.Tonemap);
-            m_Scene.RenderSprites(*m_Renderer, camera);
+            m_SceneRenderer.RenderSprites(m_Scene, *m_Renderer, camera);
 
             GameUI::Render(m_Scene, *m_UIRenderer,
                            glm::vec2(static_cast<f32>(view.Rect.Width), static_cast<f32>(view.Rect.Height)));
@@ -326,6 +328,7 @@ namespace ByteForge
         Scene m_Scene;
         Scope<Renderer2D> m_Renderer;
         Scope<MeshRenderer> m_MeshRenderer;
+        SceneRenderer m_SceneRenderer;
         Scope<TonemapRenderer> m_Tonemap;
         Scope<UIRenderer> m_UIRenderer;
         Scope<SplashScreen> m_Splash;

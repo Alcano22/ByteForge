@@ -9,8 +9,9 @@
 #include "Editor/Viewport/ViewportCanvas.h"
 #include "Editor/Tilemap/TileBrush.h"
 
-#include <Engine/Scene/Components.h>
 #include <Engine/Scene/UUID.h>
+#include <Engine/Scene/Components.h>
+#include <Engine/Scene/SceneRenderer.h>
 #include <Engine/Renderer/OutlineRenderer.h>
 
 #include <nlohmann/json.hpp>
@@ -104,6 +105,7 @@ namespace ByteForge
         };
 
         ViewportCanvas m_Canvas;
+        SceneRenderer m_SceneRenderer;
         EditorCamera2D m_Camera;
         bool m_Panning = false;
 
