@@ -4,6 +4,7 @@
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Scene.h"
+#include "Engine/Scene/SceneRuntime.h"
 #include "Engine/Scene/RaycastHit3D.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Assets/AssetManager.h"
@@ -935,13 +936,13 @@ namespace ByteForge
             }
         }
 
-        m_Impl->Characters[entity.m_Handle] = character;
+        m_Impl->Characters[entity.GetHandle()] = character;
         controller.m_RuntimeWorld = this;
     }
 
     void Physics3DWorld::MoveCharacter(const Entity entity, const glm::vec3& displacement, const f32 deltaTime)
     {
-        const auto it = m_Impl->Characters.find(entity.m_Handle);
+        const auto it = m_Impl->Characters.find(entity.GetHandle());
         if (it == m_Impl->Characters.end()) return;
 
         JPH::CharacterVirtual& character = *it->second;
@@ -1022,7 +1023,7 @@ namespace ByteForge
 
     void Physics3DWorld::TeleportCharacter(const Entity entity, const glm::vec3& position)
     {
-        if (const auto it = m_Impl->Characters.find(entity.m_Handle); it != m_Impl->Characters.end())
+        if (const auto it = m_Impl->Characters.find(entity.GetHandle()); it != m_Impl->Characters.end())
         {
             it->second->SetPosition(ToJolt(position));
             it->second->SetLinearVelocity(JPH::Vec3::sZero());
@@ -1034,7 +1035,7 @@ namespace ByteForge
         auto* controller = entity.TryGetComponent<CharacterController3DComponent>();
         if (controller == nullptr) return;
 
-        m_Impl->Characters.erase(entity.m_Handle);
+        m_Impl->Characters.erase(entity.GetHandle());
         controller->m_RuntimeWorld = nullptr;
         controller->m_RuntimeFailed = false;
         CreateCharacter(entity);
@@ -1171,9 +1172,9 @@ namespace ByteForge
             if (!self.IsValid() || !other.IsValid()) continue;
 
             if (key.Sensor)
-                Scene::DispatchSensorEvent(self, other, now > 0);
+                SceneRuntime::DispatchSensorEvent(self, other, now > 0);
             else
-                Scene::DispatchCollisionEvent(self, other, now > 0);
+                SceneRuntime::DispatchCollisionEvent(self, other, now > 0);
         }
     }
 

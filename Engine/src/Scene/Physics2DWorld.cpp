@@ -3,6 +3,7 @@
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Scene.h"
+#include "Engine/Scene/SceneRuntime.h"
 #include "Engine/Scene/RaycastHit2D.h"
 #include "Engine/Scene/TilemapCollision.h"
 
@@ -14,6 +15,8 @@
 #include <span>
 #include <utility>
 #include <vector>
+
+#include "Engine/Scene/SceneRuntime.h"
 
 namespace ByteForge
 {
@@ -146,7 +149,7 @@ namespace ByteForge
         bodyDef.rotation = b2MakeRot(transform.GetRotation2D());
         bodyDef.fixedRotation = rigidbody.FixedRotation;
         bodyDef.gravityScale = rigidbody.GravityScale;
-        bodyDef.userData = PackEntity(entity.m_Handle);
+        bodyDef.userData = PackEntity(entity.GetHandle());
 
         const b2BodyId body = b2CreateBody(m_World, &bodyDef);
         rigidbody.m_RuntimeBodyId = b2StoreBodyId(body);
@@ -363,8 +366,8 @@ namespace ByteForge
 
             if (!sensorEntity.IsValid() || !visitorEntity.IsValid()) continue;
 
-            scene.DispatchSensorEvent(sensorEntity, visitorEntity, true);
-            scene.DispatchSensorEvent(visitorEntity, sensorEntity, true);
+            SceneRuntime::DispatchSensorEvent(sensorEntity, visitorEntity, true);
+            SceneRuntime::DispatchSensorEvent(visitorEntity, sensorEntity, true);
         }
 
         for (i32 i = 0; i < events.endCount; ++i)
@@ -375,8 +378,8 @@ namespace ByteForge
 
             if (!sensorEntity.IsValid() || !visitorEntity.IsValid()) continue;
 
-            scene.DispatchSensorEvent(sensorEntity, visitorEntity, false);
-            scene.DispatchSensorEvent(visitorEntity, sensorEntity, false);
+            SceneRuntime::DispatchSensorEvent(sensorEntity, visitorEntity, false);
+            SceneRuntime::DispatchSensorEvent(visitorEntity, sensorEntity, false);
         }
     }
 
@@ -392,8 +395,8 @@ namespace ByteForge
 
             if (!entityA.IsValid() || !entityB.IsValid()) continue;
 
-            scene.DispatchCollisionEvent(entityA, entityB, true);
-            scene.DispatchCollisionEvent(entityB, entityA, true);
+            SceneRuntime::DispatchCollisionEvent(entityA, entityB, true);
+            SceneRuntime::DispatchCollisionEvent(entityB, entityA, true);
         }
 
         for (i32 i = 0; i < events.endCount; ++i)
@@ -404,8 +407,8 @@ namespace ByteForge
 
             if (!entityA.IsValid() || !entityB.IsValid()) continue;
 
-            scene.DispatchCollisionEvent(entityA, entityB, false);
-            scene.DispatchCollisionEvent(entityB, entityA, false);
+            SceneRuntime::DispatchCollisionEvent(entityA, entityB, false);
+            SceneRuntime::DispatchCollisionEvent(entityB, entityA, false);
         }
     }
 }

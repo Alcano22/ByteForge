@@ -4,6 +4,7 @@
 #include "Engine/Audio/AudioEngine.h"
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/Scene.h"
+#include "Engine/Scene/SceneRuntime.h"
 #include "Engine/Scripting/API/ScriptAPI.h"
 
 #include <algorithm>
@@ -130,10 +131,12 @@ namespace ByteForge
                                   const glm::vec3& position, const f32 volume)
         {
             RequireClip(clip, "Audio.PlayClipAtPoint");
-            if (context.ActiveScene == nullptr || !context.ActiveScene->IsRunning())
+
+            SceneRuntime* runtime = context.ActiveScene != nullptr ? context.ActiveScene->GetRuntime() : nullptr;
+            if (runtime == nullptr)
                 throw ScriptError("Audio.PlayClipAtPoint needs a running scene");
 
-            context.ActiveScene->PlayClipAtPoint(clip.Handle, position, std::max(RequireFinite(volume), 0.0f));
+            runtime->PlayClipAtPoint(clip.Handle, position, std::max(RequireFinite(volume), 0.0f));
         }
     }
 

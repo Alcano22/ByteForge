@@ -11,6 +11,7 @@
 #include "Engine/Scene/RaycastHit2D.h"
 #include "Engine/Scene/SceneCamera.h"
 #include "Engine/Scene/ScenePhysics.h"
+#include "Engine/Scene/SceneRuntime.h"
 #include "Engine/Scripting/API/ScriptAPI.h"
 
 #include <algorithm>
@@ -34,6 +35,15 @@ namespace ByteForge
                 throw ScriptError("No scene is running");
 
             return *context.ActiveScene;
+        }
+
+        SceneRuntime& RequireRuntime(const ScriptCallContext& context)
+        {
+            SceneRuntime* runtime = RequireScene(context).GetRuntime();
+            if (runtime == nullptr)
+                throw ScriptError("The scene is not running");
+
+            return *runtime;
         }
 
         TransformComponent GetWorld(const ScriptCallContext& context, const EntityRef entity)
@@ -86,7 +96,7 @@ namespace ByteForge
         void EntityDestroy(const ScriptCallContext& context, const EntityRef entity)
         {
             const Entity target = context.Resolve(entity);
-            RequireScene(context).QueueDestroyEntity(target.GetUUID());
+            RequireRuntime(context).QueueDestroyEntity(target.GetUUID());
         }
 
         EntityRef EntityGetParent(const ScriptCallContext& context, const EntityRef entity)
@@ -159,7 +169,7 @@ namespace ByteForge
             if (!scene.IsSet())
                 throw ScriptError("Scene.Load needs a scene");
 
-            RequireScene(context).RequestSceneLoad(scene.Handle);
+            RequireRuntime(context).RequestSceneLoad(scene.Handle);
         }
 
         void SceneLoadByName(const ScriptCallContext& context, const std::string& name)
@@ -168,7 +178,7 @@ namespace ByteForge
             {
                 if (ToUtf8(metadata.Path.stem()) != name && ToGenericUtf8(metadata.Path) != name) continue;
 
-                RequireScene(context).RequestSceneLoad(metadata.Handle);
+                RequireRuntime(context).RequestSceneLoad(metadata.Handle);
                 return;
             }
 

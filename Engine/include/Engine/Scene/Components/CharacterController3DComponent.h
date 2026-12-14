@@ -12,6 +12,7 @@
 namespace ByteForge
 {
     class Physics3DWorld;
+    class SceneRuntime;
 
     namespace CollisionFlags3D
     {
@@ -85,7 +86,7 @@ namespace ByteForge
 
     private:
         friend class Physics3DWorld;
-        friend class Scene;
+        friend class SceneRuntime;
 
         Physics3DWorld* m_RuntimeWorld = nullptr;
         bool m_RuntimeFailed = false;

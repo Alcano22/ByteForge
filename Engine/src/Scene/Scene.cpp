@@ -4,27 +4,16 @@
 #include "Engine/Scene/ComponentRegistry.h"
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Physics2DWorld.h"
-#include "Engine/Scene/RaycastHit2D.h"
-#include "Engine/Scene/RaycastHit3D.h"
 #include "Engine/Scene/SceneSerializer.h"
-#include "Engine/Scene/SceneCamera.h"
+#include "Engine/Scene/SceneRuntime.h"
 #include "Engine/Core/Log.h"
-#include "Engine/Input/Input.h"
 #include "Engine/Assets/AssetRegistry.h"
-#include "Engine/Assets/AssetManager.h"
 #include "Engine/Assets/Prefab.h"
-#include "Engine/Audio/AudioSystem.h"
-#include "Engine/Animation/AnimationSystem.h"
 #include "Engine/Scripting/ScriptField.h"
-#include "Scripting/ScriptRuntime.h"
 
 #include <nlohmann/json.hpp>
-#include <glm/gtc/matrix_inverse.hpp>
 
 #include <algorithm>
-#include <format>
-#include <fstream>
-#include <optional>
 #include <utility>
 #include <unordered_map>
 #include <variant>
@@ -141,18 +130,6 @@ namespace ByteForge
         }
 
         m_Registry.destroy(entity.m_Handle);
-    }
-
-    void Scene::QueueDestroyEntity(const UUID uuid) { m_PendingDestroy.push_back(uuid); }
-
-    void Scene::FlushPendingDestroy()
-    {
-        const std::vector<UUID> pending = std::exchange(m_PendingDestroy, {});
-        for (const UUID uuid : pending)
-        {
-            if (const Entity entity = FindEntityByUUID(uuid); entity.IsValid())
-                DestroyEntity(entity);
-        }
     }
 
     Entity Scene::DuplicateEntity(const Entity source)
@@ -365,17 +342,10 @@ namespace ByteForge
     {
         OnRuntimeStart();
 
-        m_Physics->EnsureBodiesCreated();
+        m_Runtime->Update(ts);
 
-        m_ScriptRuntime->Update(ts);
-        DispatchControllerHits();
-        AnimationSystem::Update(*this, ts.GetSeconds());
-        m_Physics->Step(ts.GetSeconds());
-
-        m_AudioSystem->Update(ts.GetSeconds());
-
-        FlushPendingDestroy();
-        ApplyPendingSceneLoad();
+        if (const std::optional<UUID> next = m_Runtime->TakePendingSceneLoad())
+            LoadSceneAtRuntime(*next);
     }
 
     void Scene::OnStepRuntime()
@@ -385,43 +355,22 @@ namespace ByteForge
 
     void Scene::OnRuntimeStart()
     {
-        if (m_ScriptRuntime) return;
+        if (m_Runtime) return;
 
-        m_Physics->EnsureBodiesCreated();
-
-        m_AudioSystem = MakeScope<AudioSystem>(*this);
-        m_AudioSystem->Start();
-        m_AudioSystem->Update(0.0f);
-
-        m_ScriptRuntime = MakeScope<ScriptRuntime>(*this);
-        m_ScriptRuntime->Start();
+        m_Runtime = MakeScope<SceneRuntime>(*this, m_Registry);
+        m_Runtime->Start();
     }
 
     void Scene::OnRuntimeStop()
     {
-        if (!m_ScriptRuntime) return;
+        if (!m_Runtime) return;
 
-        m_ScriptRuntime->Stop();
-        m_ScriptRuntime.reset();
-
-        if (m_AudioSystem)
-        {
-            m_AudioSystem->Stop();
-            m_AudioSystem.reset();
-        }
-
-        Input::ResetGamepadOutput();
+        m_Runtime->Stop();
+        m_Runtime.reset();
     }
 
-    void Scene::RequestSceneLoad(const UUID sceneAsset) { m_PendingSceneLoad = sceneAsset; }
-
-    void Scene::ApplyPendingSceneLoad()
+    void Scene::LoadSceneAtRuntime(const UUID handle)
     {
-        if (!m_PendingSceneLoad) return;
-
-        const UUID handle = *m_PendingSceneLoad;
-        m_PendingSceneLoad.reset();
-
         AssetMetadata metadata;
         if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Scene)
         {
@@ -458,77 +407,14 @@ namespace ByteForge
         CORE_INFO("Loaded scene '{}'", name);
     }
 
-    void Scene::PlayClipAtPoint(const UUID clip, const glm::vec3& position, const f32 volume)
-    {
-        if (!m_AudioSystem)
-            throw LogicError("Scene::PlayClipAtPoint: the scene is not running");
-
-        m_AudioSystem->PlayClipAtPoint(clip, position, volume);
-    }
-
-    void Scene::DispatchControllerHits()
-    {
-        if (!m_ScriptRuntime) return;
-
-        std::vector<entt::entity> controllers;
-        for (const entt::entity handle : m_Registry.view<CharacterController3DComponent>())
-            controllers.push_back(handle);
-
-        for (const entt::entity handle : controllers)
-        {
-            auto* controller = m_Registry.try_get<CharacterController3DComponent>(handle);
-            if (controller == nullptr || controller->m_PendingHits.empty()) continue;
-
-            const std::vector<ControllerHit3D> hits = std::exchange(controller->m_PendingHits, {});
-            for (const ControllerHit3D& hit : hits)
-            {
-                const Entity other = FindEntityByUUID(hit.Collider);
-                if (!other.IsValid()) continue;
-
-                controller = m_Registry.valid(handle) ? m_Registry.try_get<CharacterController3DComponent>(handle)
-                                                      : nullptr;
-                if (controller == nullptr || !m_ScriptRuntime) break;
-
-                controller->m_CurrentHit = hit;
-                m_ScriptRuntime->DispatchContact(handle, ContactEvent::ControllerHit, other);
-            }
-        }
-    }
-
-    ScriptInstance* Scene::FindScriptInstance(const Entity entity, const UUID entry) const
-    {
-        return m_ScriptRuntime ? m_ScriptRuntime->FindInstance(entity.m_Handle, entry) : nullptr;
-    }
-
     void Scene::Clear()
     {
         OnRuntimeStop();
 
-        m_PendingDestroy.clear();
         m_Registry.clear();
         m_EntityByUUID.clear();
         m_RootOrder.clear();
         m_Environment = {};
         m_Physics->Reset();
-    }
-
-    void Scene::DispatchSensorEvent(const Entity self, const Entity other, const bool entered)
-    {
-        Scene& scene = self.GetScene();
-        if (scene.m_ScriptRuntime)
-        {
-            scene.m_ScriptRuntime->DispatchContact(self.m_Handle,
-                entered ? ContactEvent::SensorEnter : ContactEvent::SensorExit, other);
-        }
-    }
-
-    void Scene::DispatchCollisionEvent(const Entity self, const Entity other, const bool entered)
-    {
-        Scene& scene = self.GetScene();
-        if (scene.m_ScriptRuntime)
-        {
-            scene.m_ScriptRuntime->DispatchContact(self.m_Handle,
-                entered ? ContactEvent::CollisionEnter : ContactEvent::CollisionExit, other);
-        }
     }
 }

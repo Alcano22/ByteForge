@@ -32,15 +32,15 @@ namespace ByteForge
         }
     }
 
-    ScriptRuntime::ScriptRuntime(Scene& scene)
-        : m_Scene(scene)
+    ScriptRuntime::ScriptRuntime(Scene& scene, entt::registry& registry)
+        : m_Scene(scene), m_Registry(registry)
     {
-        m_Scene.m_Registry.on_destroy<ScriptComponent>().connect<&ScriptRuntime::OnComponentDestroyed>(*this);
+        m_Registry.on_destroy<ScriptComponent>().connect<&ScriptRuntime::OnComponentDestroyed>(*this);
     }
 
     ScriptRuntime::~ScriptRuntime()
     {
-        m_Scene.m_Registry.on_destroy<ScriptComponent>().disconnect<&ScriptRuntime::OnComponentDestroyed>(*this);
+        m_Registry.on_destroy<ScriptComponent>().disconnect<&ScriptRuntime::OnComponentDestroyed>(*this);
     }
 
     void ScriptRuntime::Start()
@@ -83,8 +83,8 @@ namespace ByteForge
 
         for (const Entity button : GameUI::UpdatePointer(m_Scene))
         {
-            if (const auto it = m_Scene.m_EntityByUUID.find(button.GetUUID()); it != m_Scene.m_EntityByUUID.end())
-                DispatchUIEvent(it->second, UIEvent::Click);
+            if (button.IsValid())
+                DispatchUIEvent(button.GetHandle(), UIEvent::Click);
         }
 
         for (const auto& [handle, entry] : CollectKeys())
@@ -131,7 +131,7 @@ namespace ByteForge
     {
         std::vector<ScriptKey> keys;
 
-        const entt::registry& registry = m_Scene.m_Registry;
+        const entt::registry& registry = m_Registry;
         for (const auto handle : registry.view<ScriptComponent>())
         {
             for (const ScriptEntry& entry : registry.get<ScriptComponent>(handle).Scripts)
@@ -143,7 +143,7 @@ namespace ByteForge
 
     std::vector<UUID> ScriptRuntime::CollectEntries(const entt::entity handle) const
     {
-        const entt::registry& registry = m_Scene.m_Registry;
+        const entt::registry& registry = m_Registry;
         if (!registry.valid(handle))
             return {};
 
@@ -161,7 +161,7 @@ namespace ByteForge
 
     void ScriptRuntime::Sync()
     {
-        entt::registry& registry = m_Scene.m_Registry;
+        entt::registry& registry = m_Registry;
 
         std::vector<ScriptKey> stale;
         for (const auto& [handle, instances] : m_Instances)
@@ -235,7 +235,7 @@ namespace ByteForge
         Instance* instance = FindMutable(handle, entryId);
         if (instance == nullptr || instance->Failed || !instance->Script) return;
 
-        const entt::registry& registry = m_Scene.m_Registry;
+        const entt::registry& registry = m_Registry;
         const auto* component = registry.valid(handle) ? registry.try_get<ScriptComponent>(handle) : nullptr;
         const ScriptEntry* entry = component != nullptr ? component->Find(entryId) : nullptr;
         if (entry == nullptr) return;

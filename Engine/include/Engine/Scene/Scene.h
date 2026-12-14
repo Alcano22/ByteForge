@@ -4,18 +4,12 @@
 #include "Engine/Core/NonCopyable.h"
 #include "Engine/Core/Random.h"
 #include "Engine/Core/Timestep.h"
-#include "Engine/Renderer/Camera.h"
 #include "Engine/Renderer/Environment.h"
 #include "Engine/Scene/UUID.h"
 #include "Engine/Scene/SceneTime.h"
 
 #include <entt/entt.hpp>
-#include <glm/glm.hpp>
-#include <glm/gtc/quaternion.hpp>
 
-#include <cstdint>
-#include <limits>
-#include <optional>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -25,12 +19,9 @@ namespace ByteForge
 {
     class Entity;
     struct TransformComponent;
-    class ScriptRuntime;
-    class ScriptInstance;
     class InputActionSystem;
-    struct MeshRendererComponent;
-    class AudioSystem;
     class ScenePhysics;
+    class SceneRuntime;
 
     class BYTEFORGE_API Scene : NonCopyable
     {
@@ -42,7 +33,6 @@ namespace ByteForge
         Entity CreateEntityWithUUID(UUID uuid, const std::string& name = std::string());
 
         void DestroyEntity(Entity entity);
-        void QueueDestroyEntity(UUID uuid);
 
         Entity DuplicateEntity(Entity source);
         Entity CopySubtree(Entity source);
@@ -79,8 +69,6 @@ namespace ByteForge
         void OnRuntimeStart();
         void OnRuntimeStop();
 
-        void RequestSceneLoad(UUID sceneAsset);
-
         [[nodiscard]] InputActionSystem* GetInputActions() const { return m_InputActions; }
         void SetInputActions(InputActionSystem* actions) { m_InputActions = actions; }
 
@@ -88,14 +76,13 @@ namespace ByteForge
         [[nodiscard]] const SceneTime& GetTime() const { return m_Time; }
         [[nodiscard]] Random& GetRandom() { return m_Random; }
 
-        void PlayClipAtPoint(UUID clip, const glm::vec3& position, f32 volume = 1.0f);
-
         [[nodiscard]] ScenePhysics& GetPhysics() { return *m_Physics; }
         [[nodiscard]] const ScenePhysics& GetPhysics() const { return *m_Physics; }
 
-        [[nodiscard]] ScriptInstance* FindScriptInstance(Entity entity, UUID entry) const;
+        [[nodiscard]] bool IsRunning() const { return m_Runtime != nullptr; }
 
-        [[nodiscard]] bool IsRunning() const { return m_ScriptRuntime != nullptr; }
+        [[nodiscard]] SceneRuntime* GetRuntime() { return m_Runtime.get(); }
+        [[nodiscard]] const SceneRuntime* GetRuntime() const { return m_Runtime.get(); }
 
         template<typename... Components, typename Func>
         void Each(Func func)
@@ -110,21 +97,12 @@ namespace ByteForge
         void Clear();
 
     private:
-        void FlushPendingDestroy();
-        void ApplyPendingSceneLoad();
-
-        void DispatchControllerHits();
+        void LoadSceneAtRuntime(UUID handle);
 
         [[nodiscard]] Entity CopyEntityTree(Entity source, std::unordered_map<UUID, UUID>& remap);
 
-        static void DispatchSensorEvent(Entity self, Entity other, bool entered);
-        static void DispatchCollisionEvent(Entity self, Entity other, bool entered);
-
     private:
         friend class Entity;
-        friend class Physics2DWorld;
-        friend class Physics3DWorld;
-        friend class ScriptRuntime;
 
         entt::registry m_Registry;
         std::unordered_map<UUID, entt::entity> m_EntityByUUID;
@@ -133,11 +111,8 @@ namespace ByteForge
 
         EnvironmentSettings m_Environment;
 
-        std::vector<UUID> m_PendingDestroy;
-        std::optional<UUID> m_PendingSceneLoad;
         Scope<ScenePhysics> m_Physics;
-        Scope<ScriptRuntime> m_ScriptRuntime;
-        Scope<AudioSystem> m_AudioSystem;
+        Scope<SceneRuntime> m_Runtime;
 
         InputActionSystem* m_InputActions = nullptr;
 

@@ -18,7 +18,7 @@ namespace ByteForge
     class ScriptRuntime
     {
     public:
-        explicit ScriptRuntime(Scene& scene);
+        explicit ScriptRuntime(Scene& scene, entt::registry& registry);
         ~ScriptRuntime();
 
         ScriptRuntime(const ScriptRuntime&) = delete;
@@ -68,6 +68,7 @@ namespace ByteForge
 
     private:
         Scene& m_Scene;
+        entt::registry& m_Registry;
         std::unordered_map<entt::entity, std::vector<Instance>> m_Instances;
 
         std::vector<Instance> m_Released;
