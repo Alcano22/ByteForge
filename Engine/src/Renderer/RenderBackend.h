@@ -41,6 +41,7 @@ namespace ByteForge
         [[nodiscard]] virtual Ref<Shader> CreateShader(const ShaderSource& source) = 0;
 
         [[nodiscard]] virtual ShaderBinaries CompileShader(const ShaderSource& source) = 0;
+        [[nodiscard]] virtual const std::string& GetShaderCompilerIdentity() const = 0;
 
         [[nodiscard]] virtual Ref<Pipeline> CreatePipeline(const PipelineSpec& spec) = 0;
 

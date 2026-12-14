@@ -12,6 +12,7 @@
 #include <Engine/Project/ProjectSettings.h>
 #include <Engine/Project/RecentProjects.h>
 #include <Engine/Renderer/MeshRenderer.h>
+#include <Engine/Renderer/ShaderCache.h>
 
 #include <imgui.h>
 
@@ -115,6 +116,8 @@ ByteForge::Application* ByteForge::CreateApplication()
 
     if (const Result<> recorded = RecentProjects::Touch(Project::GetActive()); !recorded)
         APP_WARN("Cannot update the recent projects list: {}", recorded.error());
+
+    ShaderCache::Enable(Platform::GetUserCacheDirectory() / "Shaders");
 
     const WindowSettings windowSettings = WindowSettings::Load();
 

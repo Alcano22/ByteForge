@@ -141,16 +141,18 @@ namespace ByteForge
             entry.MissingOnDisk = false;
         }
 
-        if (metadata.Type == AssetType::Material)
+        if (metadata.Type != AssetType::Material) return;
+
+        if (const std::optional<UUID> model = PreviewScene::FindModel(metadata);
+            model && !AssetManager::IsModelLoaded(*model)) return;
+
+        const u64 revision = AssetManager::LoadMaterial(handle)->GetRevision();
+        if (entry.MaterialRevision && *entry.MaterialRevision != revision)
         {
-            const u64 revision = AssetManager::LoadMaterial(handle)->GetRevision();
-            if (entry.MaterialRevision && *entry.MaterialRevision != revision)
-            {
-                entry.ForceRender = true;
-                entry.Ready = false;
-            }
-            entry.MaterialRevision = revision;
+            entry.ForceRender = true;
+            entry.Ready = false;
         }
+        entry.MaterialRevision = revision;
     }
 
     void ThumbnailCache::Enqueue(const UUID handle, Entry& entry)
@@ -262,11 +264,24 @@ namespace ByteForge
 
     void ThumbnailCache::StartJob(const UUID handle, Entry& entry)
     {
+        AssetMetadata metadata;
+        const bool known = AssetRegistry::TryGetMetadata(handle, metadata);
+
+        if (known)
+        {
+            if (const std::optional<UUID> model = PreviewScene::FindModel(metadata);
+                model && !AssetManager::IsModelLoaded(*model))
+            {
+                AssetManager::PrefetchModel(*model);
+                m_Queue.push_back(handle);
+                return;
+            }
+        }
+
         entry.ForceRender = false;
 
-        AssetMetadata metadata;
         Result<Scope<PreviewScene>> preview = Unexpected("the asset is missing");
-        if (AssetRegistry::TryGetMetadata(handle, metadata))
+        if (known)
             preview = PreviewScene::Create(metadata);
 
         if (!preview || (*preview)->IsEmpty())

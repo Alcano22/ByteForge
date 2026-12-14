@@ -51,6 +51,18 @@ namespace ByteForge::Platform
         return directory;
     }
 
+    const fs::path& GetUserCacheDirectory()
+    {
+        static const fs::path directory = []
+        {
+            if (std::optional<fs::path> overridden = GetEnvironmentPath("BYTEFORGE_CACHE_DIR"))
+                return *overridden;
+
+            return Detail::QueryUserCacheDirectory() / "ByteForge";
+        }();
+        return directory;
+    }
+
     std::optional<fs::path> GetEnvironmentPath(const char* name)
     {
 #ifdef _WIN32

@@ -1,6 +1,7 @@
 #include "Editor/Previews/PreviewScene.h"
 
 #include <Engine/Assets/AssetManager.h>
+#include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Assets/Model.h>
 #include <Engine/Assets/Prefab.h>
 #include <Engine/Math/AABB.h>
@@ -29,6 +30,22 @@ namespace ByteForge
             default:
                 return false;
         }
+    }
+
+    std::optional<UUID> PreviewScene::FindModel(const AssetMetadata& metadata)
+    {
+        if (metadata.Type == AssetType::Model)
+            return metadata.Handle;
+
+        if (metadata.Type != AssetType::Mesh && metadata.Type != AssetType::Material)
+            return std::nullopt;
+
+        AssetMetadata parent;
+        if (!metadata.Parent.IsSet() || !AssetRegistry::TryGetMetadata(metadata.Parent, parent) ||
+            parent.Type != AssetType::Model)
+            return std::nullopt;
+
+        return metadata.Parent;
     }
 
     Result<Scope<PreviewScene>> PreviewScene::Create(const AssetMetadata& metadata, const PrimitiveShape materialShape)

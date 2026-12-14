@@ -7,6 +7,7 @@
 #include "Platform/Vulkan/VulkanIndexBuffer.h"
 #include "Platform/Vulkan/VulkanUniformBuffer.h"
 #include "Platform/Vulkan/VulkanShaderProgram.h"
+#include "Platform/Vulkan/VulkanShaderCompiler.h"
 #include "Platform/Vulkan/VulkanPipeline.h"
 #include "Platform/Vulkan/VulkanMaterial.h"
 #include "Platform/Vulkan/VulkanTexture2D.h"
@@ -53,6 +54,8 @@ namespace ByteForge
     {
         return VulkanShaderProgram::Compile(source);
     }
+
+    const std::string& VulkanContext::GetShaderCompilerIdentity() const { return VulkanShaderCompiler::GetIdentity(); }
 
     Ref<Pipeline> VulkanContext::CreatePipeline(const PipelineSpec& spec)
     {

@@ -46,6 +46,12 @@ namespace ByteForge
             std::string Error;
         };
 
+        struct PendingModel
+        {
+            AssetMetadata Metadata;
+            std::future<Result<ModelData>> Data;
+        };
+
         std::unordered_map<UUID, Ref<TextureAsset>> s_Assets;
         std::unordered_map<UUID, Ref<Sprite>> s_Sprites;
         std::unordered_map<UUID, std::future<DecodedTexture>> s_Pending;
@@ -61,6 +67,7 @@ namespace ByteForge
         std::unordered_map<UUID, Ref<TilesetAsset>> s_Tilesets;
         std::unordered_map<UUID, Ref<FontAsset>> s_Fonts;
         std::unordered_map<UUID, Ref<const ModelData>> s_Models;
+        std::unordered_map<UUID, PendingModel> s_PendingModels;
         std::unordered_map<UUID, Ref<Mesh>> s_Meshes;
         std::unordered_map<UUID, std::vector<UUID>> s_MeshMaterials;
         u64 s_MeshMaterialsRevision = 0;
@@ -458,6 +465,21 @@ namespace ByteForge
             AssetRegistry::SetSettings(metadata.Handle, std::move(settings));
         }
 
+        Ref<const ModelData> StoreModel(const UUID handle, const AssetMetadata& metadata, Result<ModelData> parsed)
+        {
+            ModelData data;
+            if (parsed)
+            {
+                data = std::move(*parsed);
+                ConfigureModelTextures(metadata, data);
+            } else
+                CORE_ERROR("AssetManager: cannot load '{}': {}", ToGenericUtf8(metadata.Path), parsed.error());
+
+            auto model = MakeRef<const ModelData>(std::move(data));
+            s_Models.insert_or_assign(handle, model);
+            return model;
+        }
+
         std::string MakeFileStem(const std::string_view name, const std::string_view fallback = "Material")
         {
             std::string stem;
@@ -711,21 +733,40 @@ namespace ByteForge
         if (const auto it = s_Models.find(handle); it != s_Models.end())
             return it->second;
 
-        ModelData data;
+        if (const auto it = s_PendingModels.find(handle); it != s_PendingModels.end())
+        {
+            PendingModel pending = std::move(it->second);
+            s_PendingModels.erase(it);
+            return StoreModel(handle, pending.Metadata, pending.Data.get());
+        }
+
         AssetMetadata metadata;
         if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Model)
-            CORE_WARN("AssetManager: model {} is missing", static_cast<u64>(handle));
-        else if (Result<ModelData> parsed = ReadModel(metadata))
         {
-            data = std::move(*parsed);
-            ConfigureModelTextures(metadata, data);
-        } else
-            CORE_ERROR("AssetManager: cannot load '{}': {}", ToGenericUtf8(metadata.Path), parsed.error());
+            CORE_WARN("AssetManager: model {} is missing", static_cast<u64>(handle));
 
-        auto model = MakeRef<const ModelData>(std::move(data));
-        s_Models.emplace(handle, model);
-        return model;
+            auto empty = MakeRef<const ModelData>();
+            s_Models.emplace(handle, empty);
+            return empty;
+        }
+
+        return StoreModel(handle, metadata, ReadModel(metadata));
     }
+
+    void AssetManager::PrefetchModel(const UUID handle)
+    {
+        if (s_Models.contains(handle) || s_PendingModels.contains(handle)) return;
+
+        AssetMetadata metadata;
+        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Model) return;
+
+        s_PendingModels.emplace(handle, PendingModel{
+            .Metadata = metadata,
+            .Data     = JobSystem::Submit([metadata] { return ReadModel(metadata); })
+        });
+    }
+
+    bool AssetManager::IsModelLoaded(const UUID handle) { return s_Models.contains(handle); }
 
     Ref<Mesh> AssetManager::LoadMesh(const UUID handle)
     {
@@ -1525,6 +1566,7 @@ namespace ByteForge
 
         if (metadata.Type == AssetType::Model)
         {
+            s_PendingModels.erase(handle);
             s_Models.erase(handle);
             s_MeshMaterials.clear();
             for (const UUID child : AssetRegistry::GetSubAssets(handle))
@@ -1732,6 +1774,20 @@ namespace ByteForge
 
             ++asset.m_Revision;
         }
+
+        for (auto it = s_PendingModels.begin(); it != s_PendingModels.end();)
+        {
+            if (it->second.Data.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            {
+                ++it;
+                continue;
+            }
+
+            const UUID handle = it->first;
+            PendingModel pending = std::move(it->second);
+            it = s_PendingModels.erase(it);
+            StoreModel(handle, pending.Metadata, pending.Data.get());
+        }
     }
 
     void AssetManager::Clear()
@@ -1753,6 +1809,7 @@ namespace ByteForge
         s_Fonts.clear();
         s_Meshes.clear();
         s_MeshMaterials.clear();
+        s_PendingModels.clear();
         s_Models.clear();
         s_PendingEnvironments.clear();
         s_EnvironmentMaps.clear();

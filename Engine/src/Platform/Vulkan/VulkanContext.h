@@ -45,6 +45,7 @@ namespace ByteForge
         [[nodiscard]] Ref<Shader> CreateShader(const ShaderSource& source) override;
 
         [[nodiscard]] ShaderBinaries CompileShader(const ShaderSource& source) override;
+        [[nodiscard]] const std::string& GetShaderCompilerIdentity() const override;
 
         [[nodiscard]] Ref<Pipeline> CreatePipeline(const PipelineSpec& spec) override;
 

@@ -8,6 +8,7 @@
 
 #include <glm/glm.hpp>
 
+#include <optional>
 #include <vector>
 
 namespace ByteForge
@@ -26,6 +27,8 @@ namespace ByteForge
         };
 
         [[nodiscard]] static bool Supports(AssetType type);
+
+        [[nodiscard]] static std::optional<UUID> FindModel(const AssetMetadata& metadata);
 
         [[nodiscard]] static Result<Scope<PreviewScene>> Create(const AssetMetadata& metadata,
                                                                 PrimitiveShape materialShape = PrimitiveShape::Sphere);

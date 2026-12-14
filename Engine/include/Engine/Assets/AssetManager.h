@@ -98,6 +98,8 @@ namespace ByteForge
         [[nodiscard]] static Ref<FontAsset> LoadFont(UUID handle);
 
         [[nodiscard]] static Ref<const ModelData> LoadModel(UUID handle);
+        static void PrefetchModel(UUID handle);
+        [[nodiscard]] static bool IsModelLoaded(UUID handle);
         [[nodiscard]] static Ref<Mesh> LoadMesh(UUID handle);
         [[nodiscard]] static Ref<const ModelMeshData> LoadMeshData(UUID handle);
 

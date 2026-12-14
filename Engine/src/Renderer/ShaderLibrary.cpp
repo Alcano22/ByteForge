@@ -1,9 +1,10 @@
 #include "Engine/Renderer/ShaderLibrary.h"
-#include "Engine/Assets/Pak.h"
-#include "Engine/Core/Log.h"
+#include "Engine/Renderer/ShaderCache.h"
 #include "Renderer/BuiltInShaders.h"
 #include "Renderer/RenderBackend.h"
 #include "Renderer/ShaderSource.h"
+#include "Engine/Assets/Pak.h"
+#include "Engine/Core/Log.h"
 
 #include <algorithm>
 #include <array>
@@ -100,7 +101,7 @@ namespace ByteForge
             ShaderBinaries binaries;
             try
             {
-                binaries = RenderBackend::Get().CompileShader(source);
+                binaries = ShaderCache::GetOrCompile(source);
             } catch (const std::exception& e)
             {
                 return Unexpected(e.what());

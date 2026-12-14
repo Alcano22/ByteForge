@@ -194,6 +194,7 @@ add_library(Engine SHARED
         src/Renderer/MeshTangents.cpp
         src/Renderer/MeshRenderer.cpp
         src/Renderer/ShaderLibrary.cpp
+        src/Renderer/ShaderCache.cpp
         src/Renderer/Light2D.cpp
         src/Renderer/Light3D.cpp
         src/Renderer/OutlineRenderer.cpp

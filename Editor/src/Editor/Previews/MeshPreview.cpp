@@ -37,6 +37,16 @@ namespace ByteForge
     {
         m_DrawnFrame = ImGui::GetFrameCount();
 
+        if (const std::optional<UUID> model = PreviewScene::FindModel(metadata);
+            model && !AssetManager::IsModelLoaded(*model))
+        {
+            AssetManager::PrefetchModel(*model);
+            m_Preview.reset();
+            m_Key = UUID(0);
+            ImGui::TextDisabled("Loading the model...");
+            return;
+        }
+
         const bool material = metadata.Type == AssetType::Material;
         m_Content = 0;
 

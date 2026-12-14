@@ -80,6 +80,14 @@ namespace ByteForge::Platform::Detail
     }
 
     fs::path QueryUserDataDirectory() { return QueryUserConfigDirectory(); }
+
+    fs::path QueryUserCacheDirectory()
+    {
+        if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0')
+            return fs::path(home) / "Library" / "Caches";
+
+        return QueryExecutablePath().parent_path() / "UserData" / "Cache";
+    }
 }
 
 namespace ByteForge::Platform

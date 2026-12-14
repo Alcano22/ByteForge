@@ -4,6 +4,7 @@
 #include "Engine/Core/FileSystem.h"
 #include "Engine/Core/StringUtils.h"
 #include "Engine/Renderer/ShaderLibrary.h"
+#include "Engine/Renderer/ShaderCache.h"
 #include "Renderer/BuiltInShaders.h"
 #include "Renderer/RenderBackend.h"
 #include "Renderer/ShaderSource.h"
@@ -769,7 +770,7 @@ BYTEFORGE_SURFACE(MySurface)
             ShaderBinaries binaries;
             try
             {
-                binaries = RenderBackend::Get().CompileShader({
+                binaries = ShaderCache::GetOrCompile(ShaderSource{
                     .Path               = source,
                     .Code               = code,
                     .Defines            = defines,
