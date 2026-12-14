@@ -76,6 +76,7 @@ add_executable(ByteForgeTests
         src/Assets/ShaderAssetTests.cpp
         src/Assets/DirectoryWatcherTests.cpp
         src/Assets/AssetSyncTests.cpp
+        src/Assets/AnimationClipAssetTests.cpp
         src/Project/ProjectTests.cpp
         src/Project/ProjectSettingsTests.cpp
         src/Project/RecentProjectsTests.cpp

@@ -1,6 +1,7 @@
 #include "Engine/Assets/AssetManager.h"
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Prefab.h"
+#include "Assets/DocumentStore.h"
 #include "Engine/Core/JobSystem.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/FileSystem.h"
@@ -57,7 +58,7 @@ namespace ByteForge
         std::unordered_map<UUID, std::future<DecodedTexture>> s_Pending;
         std::unordered_map<UUID, Ref<PhysicsMaterial2DAsset>> s_PhysicsMaterials2D;
         std::unordered_map<UUID, Ref<PhysicsMaterial3DAsset>> s_PhysicsMaterials3D;
-        std::unordered_map<UUID, Ref<AnimationClipAsset>> s_AnimationClips;
+        DocumentStore<AnimationClipAsset> s_AnimationClips;
         std::unordered_map<UUID, Ref<AnimatorControllerAsset>> s_AnimatorControllers;
         std::unordered_map<UUID, Ref<InputActionsAsset>> s_InputActions;
         std::unordered_map<UUID, Ref<MaterialAsset>> s_Materials;
@@ -280,15 +281,6 @@ namespace ByteForge
             };
 
             return WriteJsonFile(path, data);
-        }
-
-        Result<AnimationClipData> ReadAnimationClip(const UUID handle)
-        {
-            const Result<nlohmann::json> data = AssetRegistry::ReadJson(handle);
-            if (!data)
-                return Unexpected(data.error());
-
-            return ParseAnimationClip(*data);
         }
 
         Result<AnimatorControllerData> ReadAnimatorController(const UUID handle)
@@ -1163,58 +1155,22 @@ namespace ByteForge
 
     Ref<AnimationClipAsset> AssetManager::LoadAnimationClip(const UUID handle)
     {
-        if (const auto it = s_AnimationClips.find(handle); it != s_AnimationClips.end())
-            return it->second;
-
-        AnimationClipData data;
-
-        AssetMetadata metadata;
-        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::AnimationClip)
-            CORE_ERROR("AssetManager: {} is not a known animation clip", static_cast<u64>(handle));
-        else if (auto parsed = ReadAnimationClip(handle))
-            data = std::move(*parsed);
-        else
-            CORE_ERROR("AssetManager: cannot load '{}': {}", ToGenericUtf8(metadata.Path), parsed.error());
-
-        auto asset = MakeRef<AnimationClipAsset>(handle, std::move(data));
-        s_AnimationClips.emplace(handle, asset);
-        return asset;
+        return s_AnimationClips.Load(handle);
     }
 
     void AssetManager::SetAnimationClip(const UUID handle, AnimationClipData clip)
     {
-        LoadAnimationClip(handle)->SetData(std::move(clip));
+        s_AnimationClips.Set(handle, std::move(clip));
     }
 
     bool AssetManager::SaveAnimationClip(const UUID handle)
     {
-        const auto it = s_AnimationClips.find(handle);
-        AssetMetadata metadata;
-        if (it == s_AnimationClips.end() || !AssetRegistry::TryGetMetadata(handle, metadata))
-            return false;
-
-        const fs::path path = AssetRegistry::GetAssetRoot() / metadata.Path;
-        if (const auto written = WriteJsonFile(path, SerializeAnimationClip(it->second->GetData())); !written)
-        {
-            CORE_ERROR("AssetManager: cannot save '{}': {}", ToGenericUtf8(metadata.Path), written.error());
-            return false;
-        }
-
-        return true;
+        return s_AnimationClips.Save(handle);
     }
 
     Result<UUID> AssetManager::CreateAnimationClip(const fs::path& relativePath)
     {
-        const fs::path path = AssetRegistry::GetAssetRoot() / relativePath;
-
-        std::error_code error;
-        if (fs::exists(path, error))
-            return Unexpected("'{}' already exists", ToGenericUtf8(relativePath));
-
-        if (const auto written = WriteJsonFile(path, SerializeAnimationClip(AnimationClipData{})); !written)
-            return Unexpected(written.error());
-
-        return AssetRegistry::Import(relativePath);
+        return DocumentStore<AnimationClipAsset>::Create(relativePath);
     }
 
     Ref<AnimatorControllerAsset> AssetManager::LoadAnimatorController(const UUID handle)
@@ -1619,13 +1575,7 @@ namespace ByteForge
                 CORE_ERROR("AssetManager: cannot reload '{}': {}", ToGenericUtf8(metadata.Path), material.error());
         }
 
-        if (const auto it = s_AnimationClips.find(handle); it != s_AnimationClips.end())
-        {
-            if (auto clip = ReadAnimationClip(handle))
-                it->second->SetData(std::move(*clip));
-            else
-                CORE_ERROR("AssetManager: cannot reload '{}': {}", ToGenericUtf8(metadata.Path), clip.error());
-        }
+        s_AnimationClips.Reload(handle, metadata);
 
         if (const auto it = s_AnimatorControllers.find(handle); it != s_AnimatorControllers.end())
         {
@@ -1797,7 +1747,7 @@ namespace ByteForge
         s_Sprites.clear();
         s_PhysicsMaterials2D.clear();
         s_PhysicsMaterials3D.clear();
-        s_AnimationClips.clear();
+        s_AnimationClips.Clear();
         s_AnimatorControllers.clear();
         s_InputActions.clear();
         s_Materials.clear();

@@ -61,6 +61,7 @@ namespace ByteForge
 
     private:
         friend class AssetManager;
+        template<typename> friend class DocumentStore;
 
         UUID m_Handle;
         AnimationClipData m_Data;
