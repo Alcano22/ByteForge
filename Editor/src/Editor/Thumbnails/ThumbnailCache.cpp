@@ -4,14 +4,15 @@
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Core/FileSystem.h>
+#include <Engine/Core/JobSystem.h>
 #include <Engine/Core/Log.h>
 #include <Engine/Core/Utf8.h>
-#include <Engine/Renderer/ImageDecoder.h>
 #include <Engine/Renderer/ImageEncoder.h>
 #include <Engine/Renderer/PerspectiveCamera.h>
 
 #include <imgui.h>
 
+#include <chrono>
 #include <format>
 #include <string>
 #include <system_error>
@@ -24,9 +25,9 @@ namespace ByteForge
     {
         constexpr u64 ThumbnailVersion = 2;
 
-        constexpr f64 RecheckInterval  = 1.0;
-        constexpr f64 MaxTextureWait   = 10.0;
-        constexpr u32 MaxLoadsPerFrame = 8;
+        constexpr f64 RecheckInterval = 1.0;
+        constexpr f64 MaxTextureWait  = 10.0;
+        constexpr usize MaxDiskLoads  = 8;
 
         class StampHasher
         {
@@ -74,6 +75,12 @@ namespace ByteForge
             return hasher.Get();
         }
 
+        bool HasThumbnailSize(const DecodedImage& image)
+        {
+            return image.Width == ThumbnailCache::Size && image.Height == ThumbnailCache::Size &&
+                   image.Pixels.size() == static_cast<usize>(ThumbnailCache::Size) * ThumbnailCache::Size * 4;
+        }
+
         Ref<Texture2D> CreateTexture(const std::span<const std::byte> pixels)
         {
             return Texture2D::Create(ThumbnailCache::Size, ThumbnailCache::Size, pixels, {
@@ -112,53 +119,9 @@ namespace ByteForge
 
     void ThumbnailCache::Update()
     {
-        if (m_Job)
-        {
-            if (m_Job->Rendered)
-                FinishJob();
-            else if (m_Job->Preview->IsReady() || ImGui::GetTime() - m_Job->StartedAt >= MaxTextureWait)
-            {
-                RenderJob();
-                return;
-            }
-        }
-
-        const i32 frame = ImGui::GetFrameCount();
-        u32 work = 0;
-
-        while (!m_Queue.empty() && work < MaxLoadsPerFrame)
-        {
-            const UUID handle = m_Queue.front();
-            const auto it = m_Entries.find(handle);
-            if (it == m_Entries.end())
-            {
-                m_Queue.pop_front();
-                continue;
-            }
-
-            Entry& entry = it->second;
-
-            if (entry.Ready || entry.RequestedFrame < frame - 1)
-            {
-                entry.Queued = false;
-                m_Queue.pop_front();
-                continue;
-            }
-
-            if (!entry.ForceRender && LoadFromDisk(handle, entry))
-            {
-                entry.Queued = false;
-                m_Queue.pop_front();
-                ++work;
-                continue;
-            }
-
-            if (m_Job) break;
-
-            m_Queue.pop_front();
-            StartJob(handle, entry);
-            ++work;
-        }
+        PollDiskLoads();
+        AdvanceJob();
+        ProcessQueue();
     }
 
     void ThumbnailCache::Check(const UUID handle, Entry& entry)
@@ -175,6 +138,7 @@ namespace ByteForge
         {
             entry.Stamp = stamp;
             entry.Ready = false;
+            entry.MissingOnDisk = false;
         }
 
         if (metadata.Type == AssetType::Material)
@@ -197,20 +161,103 @@ namespace ByteForge
         m_Queue.push_back(handle);
     }
 
-    bool ThumbnailCache::LoadFromDisk(const UUID handle, Entry& entry) const
+    void ThumbnailCache::PollDiskLoads()
     {
-        const fs::path file = GetFile(handle, entry.Stamp);
+        std::erase_if(m_DiskLoads, [this](DiskLoad& load)
+        {
+            if (load.Image.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+                return false;
 
-        std::error_code error;
-        if (!fs::exists(file, error)) return false;
+            const Result<DecodedImage> image = load.Image.get();
 
-        const Result<DecodedImage> image = DecodeImage(file);
-        if (!image || image->Width != Size || image->Height != Size ||
-            image->Pixels.size() != static_cast<usize>(Size) * Size * 4) return false;
+            const auto it = m_Entries.find(load.Handle);
+            if (it == m_Entries.end()) return true;
 
-        entry.Texture = CreateTexture(image->Pixels);
-        entry.Ready = true;
-        return true;
+            Entry& entry = it->second;
+            entry.Queued = false;
+
+            if (entry.Stamp != load.Stamp || entry.ForceRender) return true;
+
+            if (image && HasThumbnailSize(*image))
+            {
+                entry.Texture = CreateTexture(image->Pixels);
+                entry.Ready = true;
+            } else
+            {
+                entry.MissingOnDisk = true;
+                Enqueue(load.Handle, entry);
+            }
+            return true;
+        });
+    }
+
+    void ThumbnailCache::AdvanceJob()
+    {
+        if (!m_Job) return;
+
+        if (!m_Job->Readback)
+        {
+            if (m_Job->Preview->IsReady() || ImGui::GetTime() - m_Job->StartedAt >= MaxTextureWait)
+                RenderJob();
+            return;
+        }
+
+        if (m_Job->Readback->IsReady())
+            FinishJob();
+    }
+
+    void ThumbnailCache::ProcessQueue()
+    {
+        const i32 frame = ImGui::GetFrameCount();
+
+        for (usize remaining = m_Queue.size(); remaining > 0; --remaining)
+        {
+            const UUID handle = m_Queue.front();
+            m_Queue.pop_front();
+
+            const auto it = m_Entries.find(handle);
+            if (it == m_Entries.end()) continue;
+
+            Entry& entry = it->second;
+
+            if (entry.Ready || entry.RequestedFrame < frame - 1)
+            {
+                entry.Queued = false;
+                continue;
+            }
+
+            if (!entry.ForceRender && !entry.MissingOnDisk)
+            {
+                if (m_DiskLoads.size() < MaxDiskLoads)
+                    StartDiskLoad(handle, entry);
+                else
+                    m_Queue.push_back(handle);
+                continue;
+            }
+
+            if (m_Job)
+                m_Queue.push_back(handle);
+            else
+                StartJob(handle, entry);
+        }
+    }
+
+    void ThumbnailCache::StartDiskLoad(const UUID handle, Entry& entry)
+    {
+        const fs::path file = GetFile(GetDirectory(), handle, entry.Stamp);
+
+        m_DiskLoads.push_back({
+            .Handle = handle,
+            .Stamp  = entry.Stamp,
+            .Image  = JobSystem::Submit([file]() -> Result<DecodedImage>
+            {
+                std::error_code error;
+                if (!fs::exists(file, error))
+                    return Unexpected("no thumbnail on disk");
+
+                return DecodeImage(file);
+            })
+        });
     }
 
     void ThumbnailCache::StartJob(const UUID handle, Entry& entry)
@@ -230,7 +277,6 @@ namespace ByteForge
             return;
         }
 
-        entry.Queued = true;
         m_Job = Job{
             .Handle    = handle,
             .Stamp     = entry.Stamp,
@@ -251,11 +297,9 @@ namespace ByteForge
         m_Job->Preview->PlaceCamera(camera, PreviewScene::DefaultYaw, PreviewScene::DefaultPitch, 1.0f, 1.0f);
 
         Scene& scene = m_Job->Preview->GetScene();
-        m_Renderer->Render(
+        m_Job->Readback = m_Renderer->Render(
             [&](MeshRenderer& meshes) { scene.PrepareRendering(meshes, camera); },
             [&](MeshRenderer& meshes) { scene.RenderMeshes(meshes, camera, false); });
-
-        m_Job->Rendered = true;
     }
 
     void ThumbnailCache::FinishJob()
@@ -263,7 +307,7 @@ namespace ByteForge
         const Job job = std::move(*m_Job);
         m_Job.reset();
 
-        const std::vector<std::byte> pixels = m_Renderer->ReadPixels();
+        std::vector<std::byte> pixels = job.Readback->GetPixels();
 
         const auto it = m_Entries.find(job.Handle);
         if (it == m_Entries.end()) return;
@@ -275,36 +319,41 @@ namespace ByteForge
 
         entry.Texture = CreateTexture(pixels);
         entry.Ready = true;
-        Save(job.Handle, job.Stamp, pixels);
+
+        SaveInBackground(GetDirectory(), job.Handle, job.Stamp, std::move(pixels));
     }
 
-    void ThumbnailCache::Save(const UUID handle, const u64 stamp, std::span<const std::byte> pixels)
+    void ThumbnailCache::SaveInBackground(const fs::path& directory, const UUID handle, const u64 stamp,
+                                          std::vector<std::byte> pixels)
     {
-        const fs::path directory = GetDirectory();
-
-        std::error_code error;
-        fs::create_directories(directory, error);
-
-        const std::string prefix = std::format("{:016x}_", static_cast<u64>(handle));
-        for (auto it = fs::directory_iterator(directory, error); !error && it != fs::directory_iterator();
-             it.increment(error))
+        JobSystem::Submit([directory, handle, stamp, pixels = std::move(pixels)]
         {
-            if (ToUtf8(it->path().filename()).starts_with(prefix))
+            const fs::path file = GetFile(directory, handle, stamp);
+
+            std::error_code error;
+            fs::create_directories(directory, error);
+
+            const std::string prefix = std::format("{:016x}_", static_cast<u64>(handle));
+            for (auto it = fs::directory_iterator(directory, error); !error && it != fs::directory_iterator();
+                 it.increment(error))
             {
-                std::error_code ignored;
-                fs::remove(it->path(), ignored);
+                if (it->path() != file && ToUtf8(it->path().filename()).starts_with(prefix))
+                {
+                    std::error_code ignored;
+                    fs::remove(it->path(), ignored);
+                }
             }
-        }
 
-        const Result<std::vector<std::byte>> png = EncodePng(Size, Size, pixels);
-        if (!png)
-        {
-            APP_WARN("Cannot encode a thumbnail: {}", png.error());
-            return;
-        }
+            const Result<std::vector<std::byte>> png = EncodePng(Size, Size, pixels);
+            if (!png)
+            {
+                APP_WARN("Cannot encode a thumbnail: {}", png.error());
+                return;
+            }
 
-        if (const Result<> written = WriteFileAtomic(GetFile(handle, stamp), *png); !written)
-            APP_WARN("Cannot save a thumbnail: {}", written.error());
+            if (const Result<> written = WriteFileAtomic(file, *png); !written)
+                APP_WARN("Cannot save a thumbnail: {}", written.error());
+        });
     }
 
     fs::path ThumbnailCache::GetDirectory()
@@ -312,8 +361,8 @@ namespace ByteForge
         return GetStateDirectory() / "Cache" / "Thumbnails";
     }
 
-    fs::path ThumbnailCache::GetFile(const UUID handle, const u64 stamp)
+    fs::path ThumbnailCache::GetFile(const fs::path& directory, const UUID handle, const u64 stamp)
     {
-        return GetDirectory() / std::format("{:016x}_{:016x}.png", static_cast<u64>(handle), stamp);
+        return directory / std::format("{:016x}_{:016x}.png", static_cast<u64>(handle), stamp);
     }
 }

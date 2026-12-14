@@ -8,9 +8,7 @@
 #include "Engine/Renderer/RenderTarget.h"
 #include "Engine/Renderer/TonemapRenderer.h"
 
-#include <cstddef>
 #include <functional>
-#include <vector>
 
 namespace ByteForge
 {
@@ -21,9 +19,7 @@ namespace ByteForge
 
         explicit ThumbnailRenderer(u32 size);
 
-        void Render(const MeshCallback& prepare, const MeshCallback& draw);
-
-        [[nodiscard]] std::vector<std::byte> ReadPixels() const;
+        [[nodiscard]] Ref<ColorReadback> Render(const MeshCallback& prepare, const MeshCallback& draw);
 
         [[nodiscard]] u32 GetSize() const { return m_Size; }
 

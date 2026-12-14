@@ -52,6 +52,7 @@ namespace ByteForge
         [[nodiscard]] u32 GetCurrentFrameIndex() const { return m_CurrentFrame; }
         [[nodiscard]] VkCommandBuffer GetCurrentCommandBuffer() const { return m_CurrentCommandBuffer; }
         [[nodiscard]] bool IsFrameSkipped() const { return m_FrameSkipped; }
+        [[nodiscard]] bool IsInPass() const { return m_ActivePass != Pass::None; }
 
     private:
         enum class Pass { None, Swapchain, Target, ImGui };

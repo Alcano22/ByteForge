@@ -76,8 +76,11 @@ namespace ByteForge
         m_FullscreenTriangle = MeshPrimitives::CreateFullscreenTriangle();
     }
 
-    void ThumbnailRenderer::Render(const MeshCallback& prepare, const MeshCallback& draw)
+    Ref<ColorReadback> ThumbnailRenderer::Render(const MeshCallback& prepare, const MeshCallback& draw)
     {
+        if (Renderer::IsFrameSkipped())
+            return nullptr;
+
         const TonemapSettings settings = MakeSettings();
         const Ref<RenderTarget>& scene = m_Tonemap->GetSceneTarget();
         const glm::uvec2 sceneSize{ scene->GetWidth(), scene->GetHeight() };
@@ -105,7 +108,7 @@ namespace ByteForge
         Renderer::BeginRenderTarget(m_Output);
         Renderer::Submit(m_Compose, m_FullscreenTriangle);
         Renderer::EndRenderTarget();
-    }
 
-    std::vector<std::byte> ThumbnailRenderer::ReadPixels() const { return m_Output->ReadColor(0); }
+        return m_Output->RequestReadColor(0);
+    }
 }
