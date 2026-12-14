@@ -14,6 +14,7 @@ add_executable(ByteForgeTests
         src/Scene/UUIDTests.cpp
         src/Scene/TransformTests.cpp
         src/Scene/SceneTests.cpp
+        src/Scene/SceneRuntimeTests.cpp
         src/Scene/SpriteRendererTests.cpp
         src/Scene/Light2DTests.cpp
         src/Scene/Light3DTests.cpp
