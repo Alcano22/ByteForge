@@ -1,9 +1,9 @@
 #include "Engine/Scene/Scene.h"
+#include "Engine/Scene/ScenePhysics.h"
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/ComponentRegistry.h"
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Physics2DWorld.h"
-#include "Engine/Scene/Physics3DWorld.h"
 #include "Engine/Scene/RaycastHit2D.h"
 #include "Engine/Scene/RaycastHit3D.h"
 #include "Engine/Scene/SceneSerializer.h"
@@ -98,22 +98,10 @@ namespace ByteForge
         }
     }
 
-    Scene::Scene() { ResetPhysicsWorld(); }
+    Scene::Scene()
+        : m_Physics(MakeScope<ScenePhysics>(*this, m_Registry)) {}
 
-    Scene::~Scene()
-    {
-        OnRuntimeStop();
-
-        m_Registry.on_destroy<Rigidbody2DComponent>()
-                  .disconnect<&Physics2DWorld::OnRigidbodyDestroyed>(*m_PhysicsWorld);
-        if (m_Physics3DWorld)
-        {
-            m_Registry.on_destroy<Rigidbody3DComponent>()
-                      .disconnect<&Physics3DWorld::OnRigidbodyDestroyed>(*m_Physics3DWorld);
-            m_Registry.on_destroy<CharacterController3DComponent>()
-                      .disconnect<&Physics3DWorld::OnCharacterDestroyed>(*m_Physics3DWorld);
-        }
-    }
+    Scene::~Scene() { OnRuntimeStop(); }
 
     Entity Scene::CreateEntity(const std::string& name) { return CreateEntityWithUUID(UUID(), name); }
 
@@ -354,42 +342,6 @@ namespace ByteForge
         local = parent.IsValid() ? MakeLocalTransform(GetWorldTransform(parent), world) : world;
     }
 
-    void Scene::ResetPhysicsWorld()
-    {
-        auto destroyed = m_Registry.on_destroy<Rigidbody2DComponent>();
-        if (m_PhysicsWorld)
-            destroyed.disconnect<&Physics2DWorld::OnRigidbodyDestroyed>(*m_PhysicsWorld);
-
-        m_PhysicsWorld = MakeScope<Physics2DWorld>();
-        destroyed.connect<&Physics2DWorld::OnRigidbodyDestroyed>(*m_PhysicsWorld);
-
-        if (m_Physics3DWorld)
-        {
-            m_Registry.on_destroy<Rigidbody3DComponent>()
-                      .disconnect<&Physics3DWorld::OnRigidbodyDestroyed>(*m_Physics3DWorld);
-            m_Registry.on_destroy<CharacterController3DComponent>()
-                      .disconnect<&Physics3DWorld::OnCharacterDestroyed>(*m_Physics3DWorld);
-            m_Physics3DWorld.reset();
-        }
-    }
-
-    Physics3DWorld* Scene::UsePhysics3D()
-    {
-        if (!m_Physics3DWorld)
-        {
-            if (m_Registry.view<Rigidbody3DComponent>().empty() &&
-                m_Registry.view<CharacterController3DComponent>().empty())
-                return nullptr;
-
-            m_Physics3DWorld = MakeScope<Physics3DWorld>();
-            m_Registry.on_destroy<Rigidbody3DComponent>()
-                      .connect<&Physics3DWorld::OnRigidbodyDestroyed>(*m_Physics3DWorld);
-            m_Registry.on_destroy<CharacterController3DComponent>()
-                      .connect<&Physics3DWorld::OnCharacterDestroyed>(*m_Physics3DWorld);
-        }
-        return m_Physics3DWorld.get();
-    }
-
     u32 Scene::ToPickingId(const entt::entity handle)
     {
         return static_cast<u32>(entt::to_integral(handle)) + 1u;
@@ -413,16 +365,12 @@ namespace ByteForge
     {
         OnRuntimeStart();
 
-        m_PhysicsWorld->EnsureBodiesCreated(*this);
-        if (Physics3DWorld* physics = UsePhysics3D())
-            physics->EnsureBodiesCreated(*this);
+        m_Physics->EnsureBodiesCreated();
 
         m_ScriptRuntime->Update(ts);
         DispatchControllerHits();
         AnimationSystem::Update(*this, ts.GetSeconds());
-        m_PhysicsWorld->Step(ts.GetSeconds(), *this);
-        if (m_Physics3DWorld)
-            m_Physics3DWorld->Step(ts.GetSeconds(), *this);
+        m_Physics->Step(ts.GetSeconds());
 
         m_AudioSystem->Update(ts.GetSeconds());
 
@@ -439,9 +387,7 @@ namespace ByteForge
     {
         if (m_ScriptRuntime) return;
 
-        m_PhysicsWorld->EnsureBodiesCreated(*this);
-        if (Physics3DWorld* physics = UsePhysics3D())
-            physics->EnsureBodiesCreated(*this);
+        m_Physics->EnsureBodiesCreated();
 
         m_AudioSystem = MakeScope<AudioSystem>(*this);
         m_AudioSystem->Start();
@@ -512,62 +458,6 @@ namespace ByteForge
         CORE_INFO("Loaded scene '{}'", name);
     }
 
-    void Scene::EnsureRuntimeBody(const Entity entity)
-    {
-        if (m_PhysicsWorld)
-            m_PhysicsWorld->EnsureBodyCreated(entity);
-
-        if (entity.HasComponent<Rigidbody3DComponent>() || entity.HasComponent<CharacterController3DComponent>())
-        {
-            if (Physics3DWorld* physics = UsePhysics3D())
-                physics->EnsureBodyCreated(entity);
-        }
-    }
-
-    void Scene::SyncRuntimeBodies(const Entity root)
-    {
-        const TransformComponent world = root.GetWorldTransform();
-
-        if (const auto* rigidbody = root.TryGetComponent<Rigidbody2DComponent>();
-            rigidbody != nullptr && rigidbody->HasRuntimeBody())
-        {
-            rigidbody->Teleport({ world.Position.x, world.Position.y }, world.GetRotation2D());
-        }
-
-        if (const auto* rigidbody = root.TryGetComponent<Rigidbody3DComponent>();
-            rigidbody != nullptr && rigidbody->HasRuntimeBody())
-        {
-            rigidbody->Teleport(world.Position, world.Rotation);
-        }
-
-        if (m_Physics3DWorld && root.HasComponent<CharacterController3DComponent>())
-            m_Physics3DWorld->TeleportCharacter(root, world.Position);
-
-        for (const Entity child : GetChildren(root))
-            SyncRuntimeBodies(child);
-    }
-
-    void Scene::RebuildRuntimeBody(const Entity entity)
-    {
-        if (m_PhysicsWorld)
-            m_PhysicsWorld->RebuildBody(entity);
-        if (m_Physics3DWorld)
-        {
-            m_Physics3DWorld->RebuildBody(entity);
-            m_Physics3DWorld->RebuildCharacter(entity);
-        }
-    }
-
-    void Scene::MoveCharacter3D(const Entity entity, const glm::vec3& displacement)
-    {
-        EnsureRuntimeBody(entity);
-        if (m_Physics3DWorld)
-        {
-            const f32 dt = m_Time.GetDeltaTime();
-            m_Physics3DWorld->MoveCharacter(entity, displacement, dt > 0.0f ? dt : Physics3DWorld::FixedTimestep);
-        }
-    }
-
     void Scene::PlayClipAtPoint(const UUID clip, const glm::vec3& position, const f32 volume)
     {
         if (!m_AudioSystem)
@@ -619,7 +509,7 @@ namespace ByteForge
         m_EntityByUUID.clear();
         m_RootOrder.clear();
         m_Environment = {};
-        ResetPhysicsWorld();
+        m_Physics->Reset();
     }
 
     void Scene::DispatchSensorEvent(const Entity self, const Entity other, const bool entered)
@@ -640,41 +530,5 @@ namespace ByteForge
             scene.m_ScriptRuntime->DispatchContact(self.m_Handle,
                 entered ? ContactEvent::CollisionEnter : ContactEvent::CollisionExit, other);
         }
-    }
-
-    RaycastHit2D Scene::Raycast2D(const glm::vec2& origin, const glm::vec2& direction,
-                                  const f32 maxDistance, const u32 layerMask) const
-    {
-        return m_PhysicsWorld->Raycast2D(origin, direction, maxDistance, *this, layerMask);
-    }
-
-    RaycastHit3D Scene::Raycast3D(const glm::vec3& origin, const glm::vec3& direction,
-                                  const f32 maxDistance, const QueryFilter3D& filter) const
-    {
-        return m_Physics3DWorld ? m_Physics3DWorld->Raycast(origin, direction, maxDistance, *this, filter)
-                                : RaycastHit3D{};
-    }
-
-    std::vector<RaycastHit3D> Scene::RaycastAll3D(const glm::vec3& origin, const glm::vec3& direction,
-                                                  const f32 maxDistance, const QueryFilter3D& filter) const
-    {
-        return m_Physics3DWorld ? m_Physics3DWorld->RaycastAll(origin, direction, maxDistance, *this, filter)
-                                : std::vector<RaycastHit3D>{};
-    }
-
-    RaycastHit3D Scene::ShapeCast3D(const QueryShape3D& shape, const glm::vec3& origin, const glm::quat& rotation,
-                                    const glm::vec3& direction, const f32 maxDistance,
-                                    const QueryFilter3D& filter) const
-    {
-        return m_Physics3DWorld
-             ? m_Physics3DWorld->ShapeCast(shape, origin, rotation, direction, maxDistance, *this, filter)
-             : RaycastHit3D{};
-    }
-
-    std::vector<Entity> Scene::Overlap3D(const QueryShape3D& shape, const glm::vec3& position,
-                                         const glm::quat& rotation, const QueryFilter3D& filter) const
-    {
-        return m_Physics3DWorld ? m_Physics3DWorld->Overlap(shape, position, rotation, *this, filter)
-                                : std::vector<Entity>{};
     }
 }

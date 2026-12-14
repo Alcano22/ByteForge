@@ -6,6 +6,7 @@
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
 #include <Engine/Scene/SceneSerializer.h>
+#include <Engine/Scene/ScenePhysics.h>
 #include <Engine/Scene/Physics3DWorld.h>
 #include <Engine/Scene/RaycastHit3D.h>
 
@@ -400,15 +401,15 @@ TEST_CASE("Character controller 3D stands on the floor and stops at walls", "[sc
     player.GetComponent<TransformComponent>().Position = { 0.0f, 3.0f, 0.0f };
     player.AddComponent<CharacterController3DComponent>();
 
-    scene.EnsureRuntimeBody(floor);
-    scene.EnsureRuntimeBody(wall);
+    scene.GetPhysics().EnsureRuntimeBody(floor);
+    scene.GetPhysics().EnsureRuntimeBody(wall);
 
     constexpr f32 dt = Physics3DWorld::FixedTimestep;
     f32 fall = 0.0f;
     const auto step = [&](const glm::vec3& walk)
     {
         fall -= 9.81f * dt;
-        scene.MoveCharacter3D(player, glm::vec3(walk.x, fall, walk.z) * dt);
+        scene.GetPhysics().MoveCharacter3D(player, glm::vec3(walk.x, fall, walk.z) * dt);
         if (player.GetComponent<CharacterController3DComponent>().IsGrounded())
             fall = 0.0f;
     };

@@ -3,6 +3,7 @@
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
+#include <Engine/Scene/ScenePhysics.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -32,8 +33,8 @@ namespace
             Ball.AddComponent<Rigidbody3DComponent>().Type = Rigidbody3DComponent::BodyType::Dynamic;
             Ball.AddComponent<SphereCollider3DComponent>();
 
-            World.EnsureRuntimeBody(Floor);
-            World.EnsureRuntimeBody(Ball);
+            World.GetPhysics().EnsureRuntimeBody(Floor);
+            World.GetPhysics().EnsureRuntimeBody(Ball);
         }
 
         [[nodiscard]] ScriptCallContext Context() { return ScriptCallContext{ &World }; }

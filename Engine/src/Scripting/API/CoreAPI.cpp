@@ -10,6 +10,7 @@
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/RaycastHit2D.h"
 #include "Engine/Scene/SceneCamera.h"
+#include "Engine/Scene/ScenePhysics.h"
 #include "Engine/Scripting/API/ScriptAPI.h"
 
 #include <algorithm>
@@ -176,7 +177,7 @@ namespace ByteForge
 
         void TeleportBodyToTransform(const ScriptCallContext& context, const EntityRef entity)
         {
-            RequireScene(context).SyncRuntimeBodies(context.Resolve(entity));
+            RequireScene(context).GetPhysics().SyncRuntimeBodies(context.Resolve(entity));
         }
 
         glm::vec3 TransformGetPosition(const ScriptCallContext& context, const EntityRef entity)
@@ -375,7 +376,7 @@ namespace ByteForge
 
         Rigidbody2DComponent& RequireBody(const ScriptCallContext& context, const EntityRef entity)
         {
-            RequireScene(context).EnsureRuntimeBody(context.Resolve(entity));
+            RequireScene(context).GetPhysics().EnsureRuntimeBody(context.Resolve(entity));
             return context.Require<Rigidbody2DComponent>(entity);
         }
 
@@ -404,7 +405,8 @@ namespace ByteForge
         RaycastHit2D CastRay(const ScriptCallContext& context, const glm::vec2& origin, const glm::vec2& direction,
                              const f32 maxDistance, const i32 layerMask)
         {
-            return RequireScene(context).Raycast2D(origin, direction, maxDistance, static_cast<u32>(layerMask));
+            return RequireScene(context).GetPhysics().Raycast2D(origin, direction, maxDistance,
+                                                                static_cast<u32>(layerMask));
         }
 
         EntityRef PhysicsRaycast(const ScriptCallContext& context, const glm::vec2& origin,

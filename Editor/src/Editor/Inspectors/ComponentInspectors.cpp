@@ -9,6 +9,7 @@
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/TilemapCollision.h>
 #include <Engine/Scene/SceneCamera.h>
+#include <Engine/Scene/ScenePhysics.h>
 #include <Engine/Scene/ColliderGeometry3D.h>
 #include <Engine/Scene/Collider3DQueries.h>
 
@@ -78,7 +79,7 @@ namespace ByteForge
             changed |= ImGui::DragFloat3("Scale", glm::value_ptr(transform.Scale), 0.1f);
 
             if (changed && entity.GetScene().IsRunning())
-                entity.GetScene().SyncRuntimeBodies(entity);
+                entity.GetScene().GetPhysics().SyncRuntimeBodies(entity);
         }
 
         void DrawSpriteRenderer(SpriteRendererComponent& spriteRenderer, Entity, EditorContext& context)
@@ -446,7 +447,7 @@ namespace ByteForge
             changed |= EditPhysicsMaterial("Material", rigidbody.Material, context.SelectionContext, "None (default)");
 
             if (changed && rigidbody.HasRuntimeBody())
-                entity.GetScene().RebuildRuntimeBody(entity);
+                entity.GetScene().GetPhysics().RebuildRuntimeBody(entity);
         }
 
         void DrawBoxCollider2D(BoxCollider2DComponent& collider, const Entity entity, EditorContext& context)
@@ -457,7 +458,7 @@ namespace ByteForge
                                             context.SelectionContext);
 
             if (changed && entity.GetScene().IsRunning())
-                entity.GetScene().RebuildRuntimeBody(entity);
+                entity.GetScene().GetPhysics().RebuildRuntimeBody(entity);
         }
 
         void DrawCircleCollider2D(CircleCollider2DComponent& collider, const Entity entity, EditorContext& context)
@@ -468,7 +469,7 @@ namespace ByteForge
                                             context.SelectionContext);
 
             if (changed && entity.GetScene().IsRunning())
-                entity.GetScene().RebuildRuntimeBody(entity);
+                entity.GetScene().GetPhysics().RebuildRuntimeBody(entity);
         }
 
         void DrawTilemapCollider2D(TilemapCollider2DComponent& collider, const Entity entity, EditorContext& context)
@@ -476,7 +477,7 @@ namespace ByteForge
             const bool changed = DrawColliderSettings(collider.Density, collider.IsSensor,
                                                       collider.Material, context.SelectionContext);
             if (changed && entity.GetScene().IsRunning())
-                entity.GetScene().RebuildRuntimeBody(entity);
+                entity.GetScene().GetPhysics().RebuildRuntimeBody(entity);
 
             ImGui::Spacing();
 
@@ -533,7 +534,7 @@ namespace ByteForge
         void RebuildWhileRunning(const Entity entity, const bool changed)
         {
             if (changed && entity.GetScene().IsRunning())
-                entity.GetScene().RebuildRuntimeBody(entity);
+                entity.GetScene().GetPhysics().RebuildRuntimeBody(entity);
         }
 
         void DrawRigidbody3DHint(const Entity entity)

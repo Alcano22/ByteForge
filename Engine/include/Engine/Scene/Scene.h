@@ -7,8 +7,6 @@
 #include "Engine/Renderer/Camera.h"
 #include "Engine/Renderer/Environment.h"
 #include "Engine/Scene/UUID.h"
-#include "Engine/Scene/PhysicsLayers.h"
-#include "Engine/Scene/PhysicsQuery3D.h"
 #include "Engine/Scene/SceneTime.h"
 
 #include <entt/entt.hpp>
@@ -26,16 +24,13 @@
 namespace ByteForge
 {
     class Entity;
-    class Physics2DWorld;
-    class Physics3DWorld;
-    struct RaycastHit2D;
-    struct RaycastHit3D;
     struct TransformComponent;
     class ScriptRuntime;
     class ScriptInstance;
     class InputActionSystem;
     struct MeshRendererComponent;
     class AudioSystem;
+    class ScenePhysics;
 
     class BYTEFORGE_API Scene : NonCopyable
     {
@@ -93,30 +88,14 @@ namespace ByteForge
         [[nodiscard]] const SceneTime& GetTime() const { return m_Time; }
         [[nodiscard]] Random& GetRandom() { return m_Random; }
 
-        void EnsureRuntimeBody(Entity entity);
-        void SyncRuntimeBodies(Entity root);
-        void RebuildRuntimeBody(Entity entity);
-
-        void MoveCharacter3D(Entity entity, const glm::vec3& displacement);
-
         void PlayClipAtPoint(UUID clip, const glm::vec3& position, f32 volume = 1.0f);
+
+        [[nodiscard]] ScenePhysics& GetPhysics() { return *m_Physics; }
+        [[nodiscard]] const ScenePhysics& GetPhysics() const { return *m_Physics; }
 
         [[nodiscard]] ScriptInstance* FindScriptInstance(Entity entity, UUID entry) const;
 
         [[nodiscard]] bool IsRunning() const { return m_ScriptRuntime != nullptr; }
-
-        [[nodiscard]] RaycastHit2D Raycast2D(const glm::vec2& origin, const glm::vec2& direction,
-                                             f32 maxDistance, u32 layerMask = PhysicsLayers::AllLayers) const;
-
-        [[nodiscard]] RaycastHit3D Raycast3D(const glm::vec3& origin, const glm::vec3& direction, f32 maxDistance,
-                                             const QueryFilter3D& filter = {}) const;
-        [[nodiscard]] std::vector<RaycastHit3D> RaycastAll3D(const glm::vec3& origin, const glm::vec3& direction,
-                                                             f32 maxDistance, const QueryFilter3D& filter = {}) const;
-        [[nodiscard]] RaycastHit3D ShapeCast3D(const QueryShape3D& shape, const glm::vec3& origin,
-                                               const glm::quat& rotation, const glm::vec3& direction, f32 maxDistance,
-                                               const QueryFilter3D& filter = {}) const;
-        [[nodiscard]] std::vector<Entity> Overlap3D(const QueryShape3D& shape, const glm::vec3& position,
-                                                    const glm::quat& rotation, const QueryFilter3D& filter = {}) const;
 
         template<typename... Components, typename Func>
         void Each(Func func)
@@ -131,9 +110,6 @@ namespace ByteForge
         void Clear();
 
     private:
-        void ResetPhysicsWorld();
-        Physics3DWorld* UsePhysics3D();
-
         void FlushPendingDestroy();
         void ApplyPendingSceneLoad();
 
@@ -159,8 +135,7 @@ namespace ByteForge
 
         std::vector<UUID> m_PendingDestroy;
         std::optional<UUID> m_PendingSceneLoad;
-        Scope<Physics2DWorld> m_PhysicsWorld;
-        Scope<Physics3DWorld> m_Physics3DWorld;
+        Scope<ScenePhysics> m_Physics;
         Scope<ScriptRuntime> m_ScriptRuntime;
         Scope<AudioSystem> m_AudioSystem;
 
