@@ -5,7 +5,7 @@
 <h1 align="center">ByteForge</h1>
 
 <p align="center">
-  A 2D game engine written in C++23 on Vulkan, with its own editor, C# and visual scripting, and a launcher.
+  A 2D and 3D game engine written in C++23 on Vulkan, with its own editor, C# and visual scripting, and a launcher.
 </p>
 
 <p align="center">
@@ -22,7 +22,7 @@
 
 ## What it is
 
-ByteForge is a lightweight, Unity-like engine for 2D games. It covers the whole path from an empty
+ByteForge is a lightweight, Unity-like engine for 2D and 3D games. It covers the whole path from an empty
 project to a shipped game: you create a project in the **Hub**, build scenes in the **Editor**, script
 them in **C#** or with **visual script graphs**, and export a standalone game for Windows or Linux.
 
@@ -32,14 +32,21 @@ It is a solo project and still before 1.0, so expect APIs to move.
 
 **Rendering**
 - Vulkan renderer behind a thin backend abstraction, HLSL shaders compiled with DXC
-- Batched sprites with materials, sprite sheets and 2D lights
+- 2D: batched sprites with materials, sprite sheets, tilemaps and 2D lights
+- 3D: physically based materials (metallic/roughness) with image-based lighting from environment maps
+- Directional, point and spot lights with cascaded and atlas-packed shadow maps
+- Post-processing: HDR tonemapping, bloom with lens dirt, ambient occlusion, FXAA and TAA
+- glTF model import with generated tangents (MikkTSpace)
 - MSDF text with rich-text tags, fonts prebuilt into atlases at build and export time
 
 **Scene and gameplay**
 - Entity-component scene on EnTT with parent-child hierarchy
 - Prefabs with per-instance overrides that follow changes to the prefab
-- 2D physics on Box2D with a fixed timestep
-- Animation clips and animator controllers, audio on miniaudio
+- 2D physics on Box2D: boxes, circles and tilemap colliders
+- 3D physics on Jolt: box, sphere, capsule, convex hull and mesh colliders, a character controller,
+  raycasts, shape casts and overlap queries
+- Animation clips and animator controllers
+- Audio on miniaudio, with spatial sound in 3D
 - Game UI: canvases, rect transforms, images, buttons and text
 
 **Input**
@@ -54,7 +61,10 @@ It is a solo project and still before 1.0, so expect APIs to move.
 
 **Editor**
 - Docking ImGui editor with scene, game, hierarchy, inspector, assets and console panels
-- Undo and redo, play mode, sprite editor, animation and input action editors
+- 2D and 3D scene views with transform gizmos, selection outlines and debug views for shadows,
+  ambient occlusion and motion vectors
+- Undo and redo, play mode, sprite editor, tilemap painting, animation and input action editors
+- Live previews and thumbnails for models, materials, textures and audio
 - Export to a standalone game with all assets packed into one archive
 
 **Hub**
@@ -139,14 +149,13 @@ On Fedora, `sudo dnf install steam-devices` provides the udev rules.
 
 ## Status
 
-ByteForge is in active development. The next steps on the way to 1.0 are tilemaps, particles,
-more physics shapes and joints, more UI controls, and stable script APIs.
-<!-- TODO: link a roadmap or the GitHub milestones -->
+ByteForge is in active development. The next steps on the way to 1.0 are particles, physics joints,
+more UI controls, and stable script APIs.
 
 ## License
 
 ByteForge is released under the [MIT License](LICENSE).
 
 It ships the [Inter](https://rsms.me/inter/) font under the SIL Open Font License, and builds on
-open-source libraries with their own licenses, among them GLFW, SDL, Box2D, EnTT, Dear ImGui, spdlog,
-miniaudio, msdfgen and Qt.
+open-source libraries with their own licenses, among them GLFW, SDL, Box2D, Jolt Physics, EnTT,
+Dear ImGui, fastgltf, spdlog, miniaudio, msdfgen and Qt.
