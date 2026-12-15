@@ -170,11 +170,11 @@ namespace ByteForge
         return DocumentStore<TAsset>::Create(relativePath);
     }
 
-#define BYTEFORGE_INSTANTIATE_DOCUMENT_ASSET(TAsset)                     \
-    template Ref<TAsset> AssetManager::Load<TAsset>(UUID);               \
-    template void AssetManager::Set<TAsset>(UUID, TAsset::DataType);     \
-    template bool AssetManager::Save<TAsset>(UUID);                      \
-    template Result<UUID> AssetManager::Create<TAsset>(const fs::path&);
+#define BYTEFORGE_INSTANTIATE_DOCUMENT_ASSET(TAsset)                                   \
+    template BYTEFORGE_API Ref<TAsset> AssetManager::Load<TAsset>(UUID);               \
+    template BYTEFORGE_API void AssetManager::Set<TAsset>(UUID, TAsset::DataType);     \
+    template BYTEFORGE_API bool AssetManager::Save<TAsset>(UUID);                      \
+    template BYTEFORGE_API Result<UUID> AssetManager::Create<TAsset>(const fs::path&);
 
     BYTEFORGE_DOCUMENT_ASSETS(BYTEFORGE_INSTANTIATE_DOCUMENT_ASSET)
 

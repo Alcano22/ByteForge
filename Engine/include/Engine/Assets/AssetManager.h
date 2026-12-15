@@ -99,4 +99,14 @@ namespace ByteForge
     private:
         static void RefreshSprite(Sprite& sprite);
     };
+
+#define BYTEFORGE_DECLARE_DOCUMENT_ASSET(TAsset)                                              \
+    extern template BYTEFORGE_API Ref<TAsset> AssetManager::Load<TAsset>(UUID);               \
+    extern template BYTEFORGE_API void AssetManager::Set<TAsset>(UUID, TAsset::DataType);     \
+    extern template BYTEFORGE_API bool AssetManager::Save<TAsset>(UUID);                      \
+    extern template BYTEFORGE_API Result<UUID> AssetManager::Create<TAsset>(const fs::path&);
+
+    BYTEFORGE_DOCUMENT_ASSETS(BYTEFORGE_DECLARE_DOCUMENT_ASSET)
+
+#undef BYTEFORGE_DECLARE_DOCUMENT_ASSET
 }
