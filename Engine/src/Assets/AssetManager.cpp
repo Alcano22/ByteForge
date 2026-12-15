@@ -30,18 +30,18 @@
 
 namespace ByteForge
 {
+    std::vector<Scope<AssetStore>>& AssetStores::Stores()
+    {
+        static std::vector<Scope<AssetStore>> stores;
+        return stores;
+    }
+
+    using AssetStores::Async;
+    using AssetStores::Documents;
+    using AssetStores::ForEachStore;
+
     namespace
     {
-        std::vector<Scope<AssetStore>>& AssetStores::Stores()
-        {
-            static std::vector<Scope<AssetStore>> stores;
-            return stores;
-        }
-
-        using AssetStores::Async;
-        using AssetStores::Documents;
-        using AssetStores::ForEachStore;
-
         struct PendingModel
         {
             AssetMetadata Metadata;
