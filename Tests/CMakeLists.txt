@@ -32,6 +32,7 @@ add_executable(ByteForgeTests
         src/Renderer/ShadowCascadesTests.cpp
         src/Renderer/ShadowAtlasTests.cpp
         src/Renderer/ImageEncoderTests.cpp
+        src/Renderer/MaterialSetTests.cpp
         src/Scripting/InputAPITests.cpp
         src/Scripting/MathAPITests.cpp
         src/Scripting/LogicAPITests.cpp
@@ -96,6 +97,7 @@ target_include_directories(ByteForgeTests PRIVATE src ${CMAKE_SOURCE_DIR}/Engine
 
 target_compile_definitions(ByteForgeTests PRIVATE
         BYTEFORGE_TEST_FONT="${CMAKE_SOURCE_DIR}/Engine/resources/fonts/inter_regular.ttf"
+        BYTEFORGE_SHADER_DIR="${CMAKE_SOURCE_DIR}/Engine/resources/shaders"
 )
 
 target_link_libraries(ByteForgeTests PRIVATE
