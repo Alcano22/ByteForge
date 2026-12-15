@@ -60,7 +60,7 @@ namespace ByteForge
         void RebuildIndex();
 
     private:
-        friend class AssetManager;
+        template<typename> friend class DocumentStore;
 
         UUID m_Handle;
         TilesetData m_Data;

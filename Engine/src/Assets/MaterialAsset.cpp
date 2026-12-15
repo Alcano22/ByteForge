@@ -1,4 +1,5 @@
 #include "Engine/Assets/MaterialAsset.h"
+#include "Engine/Assets/AssetManager.h"
 
 #include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
@@ -213,6 +214,25 @@ namespace ByteForge
     {
         const auto it = m_Textures.find(handle);
         return it != m_Textures.end() ? it->second.get() : nullptr;
+    }
+
+    void MaterialAsset::SetData(MaterialData data)
+    {
+        m_Data = std::move(data);
+        ++m_Revision;
+    }
+
+    void MaterialAsset::ResolveDependencies()
+    {
+        m_Shader = m_Data.Shader.IsSet() ? AssetManager::LoadShader(m_Data.Shader) : nullptr;
+
+        m_Textures.clear();
+        for (const auto& [name, value] : m_Data.Parameters)
+        {
+            const auto* texture = std::get_if<MaterialTexture>(&value);
+            if (texture != nullptr && texture->Handle.IsSet())
+                m_Textures.try_emplace(texture->Handle, AssetManager::LoadTexture2D(texture->Handle));
+        }
     }
 
     Result<MaterialData> ParseMaterial(const nlohmann::json& data)

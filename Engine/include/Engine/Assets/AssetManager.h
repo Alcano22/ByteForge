@@ -117,7 +117,5 @@ namespace ByteForge
         static void FinishFontLoads();
 
         static void RefreshSprite(Sprite& sprite);
-
-        static void ResolveMaterial(MaterialAsset& material);
     };
 }

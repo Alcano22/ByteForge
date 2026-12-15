@@ -56,16 +56,16 @@ namespace ByteForge
         std::unordered_map<UUID, Ref<TextureAsset>> s_Assets;
         std::unordered_map<UUID, Ref<Sprite>> s_Sprites;
         std::unordered_map<UUID, std::future<DecodedTexture>> s_Pending;
-        std::unordered_map<UUID, Ref<PhysicsMaterial2DAsset>> s_PhysicsMaterials2D;
-        std::unordered_map<UUID, Ref<PhysicsMaterial3DAsset>> s_PhysicsMaterials3D;
+        DocumentStore<PhysicsMaterial2DAsset> s_PhysicsMaterials2D;
+        DocumentStore<PhysicsMaterial3DAsset> s_PhysicsMaterials3D;
         DocumentStore<AnimationClipAsset> s_AnimationClips;
-        std::unordered_map<UUID, Ref<AnimatorControllerAsset>> s_AnimatorControllers;
-        std::unordered_map<UUID, Ref<InputActionsAsset>> s_InputActions;
-        std::unordered_map<UUID, Ref<MaterialAsset>> s_Materials;
+        DocumentStore<AnimatorControllerAsset> s_AnimatorControllers;
+        DocumentStore<InputActionsAsset> s_InputActions;
+        DocumentStore<MaterialAsset> s_Materials;
+        DocumentStore<TilesetAsset> s_Tilesets;
         std::unordered_map<UUID, Ref<ShaderAsset>> s_Shaders;
         Ref<MaterialAsset> s_DefaultSpriteMaterial;
         Ref<MaterialAsset> s_DefaultMeshMaterial;
-        std::unordered_map<UUID, Ref<TilesetAsset>> s_Tilesets;
         std::unordered_map<UUID, Ref<FontAsset>> s_Fonts;
         std::unordered_map<UUID, Ref<const ModelData>> s_Models;
         std::unordered_map<UUID, PendingModel> s_PendingModels;
@@ -209,107 +209,6 @@ namespace ByteForge
             }));
         }
 
-        Result<PhysicsMaterial2D> ReadPhysicsMaterial2D(const UUID handle)
-        {
-            const Result<nlohmann::json> data = AssetRegistry::ReadJson(handle);
-            if (!data)
-                return Unexpected(data.error());
-
-            if (!data->is_object())
-                return Unexpected("expected a JSON object");
-
-            try
-            {
-                PhysicsMaterial2D material;
-                material.Friction = data->value("friction", material.Friction);
-                material.Bounciness = data->value("bounciness", material.Bounciness);
-                return material;
-            } catch (const nlohmann::json::exception& e)
-            {
-                return Unexpected(e.what());
-            }
-        }
-
-        Result<> WritePhysicsMaterial2D(const fs::path& path, const PhysicsMaterial2D material)
-        {
-            const nlohmann::json data{
-                { "friction",   material.Friction   },
-                { "bounciness", material.Bounciness }
-            };
-
-            return WriteJsonFile(path, data);
-        }
-
-        PhysicsCombine ReadCombine(const nlohmann::json& data, const char* key)
-        {
-            return magic_enum::enum_cast<PhysicsCombine>(data.value(key, std::string("Average")))
-                .value_or(PhysicsCombine::Average);
-        }
-
-        Result<PhysicsMaterial3D> ReadPhysicsMaterial3D(const UUID handle)
-        {
-            const Result<nlohmann::json> data = AssetRegistry::ReadJson(handle);
-            if (!data)
-                return Unexpected(data.error());
-
-            if (!data->is_object())
-                return Unexpected("expected a JSON object");
-
-            try
-            {
-                PhysicsMaterial3D material;
-                const f32 friction = data->value("friction", material.Friction);
-                const f32 bounciness = data->value("bounciness", material.Bounciness);
-                material.Friction = std::isfinite(friction) ? std::max(friction, 0.0f) : material.Friction;
-                material.Bounciness = std::isfinite(bounciness) ? std::clamp(bounciness, 0.0f, 1.0f) : material.Bounciness;
-                material.FrictionCombine = ReadCombine(*data, "frictionCombine");
-                material.BounceCombine = ReadCombine(*data, "bounceCombine");
-                return material;
-            } catch (const nlohmann::json::exception& e)
-            {
-                return Unexpected(e.what());
-            }
-        }
-
-        Result<> WritePhysicsMaterial3D(const fs::path& path, const PhysicsMaterial3D& material)
-        {
-            const nlohmann::json data{
-                { "friction",        material.Friction                                            },
-                { "bounciness",      material.Bounciness                                          },
-                { "frictionCombine", std::string(magic_enum::enum_name(material.FrictionCombine)) },
-                { "bounceCombine",   std::string(magic_enum::enum_name(material.BounceCombine))   }
-            };
-
-            return WriteJsonFile(path, data);
-        }
-
-        Result<AnimatorControllerData> ReadAnimatorController(const UUID handle)
-        {
-            const Result<nlohmann::json> data = AssetRegistry::ReadJson(handle);
-            if (!data)
-                return Unexpected(data.error());
-
-            return ParseAnimatorController(*data);
-        }
-
-        Result<InputActionsData> ReadInputActions(const UUID handle)
-        {
-            const Result<nlohmann::json> data = AssetRegistry::ReadJson(handle);
-            if (!data)
-                return Unexpected(data.error());
-
-            return ParseInputActions(*data);
-        }
-
-        Result<MaterialData> ReadMaterial(const UUID handle)
-        {
-            const Result<nlohmann::json> data = AssetRegistry::ReadJson(handle);
-            if (!data)
-                return Unexpected(data.error());
-
-            return ParseMaterial(*data);
-        }
-
         void CompileShader(ShaderAsset& asset, const AssetMetadata& metadata)
         {
             const Result<std::vector<std::byte>> bytes = AssetRegistry::Read(asset.GetHandle());
@@ -330,15 +229,6 @@ namespace ByteForge
                 CORE_ERROR("Shader '{}' cannot be used:\n{}", ToGenericUtf8(metadata.Path), result.Error);
 
             asset.ApplyCompileResult(std::move(result));
-        }
-
-        Result<TilesetData> ReadTileset(const UUID handle)
-        {
-            const Result<nlohmann::json> data = AssetRegistry::ReadJson(handle);
-            if (!data)
-                return Unexpected(data.error());
-
-            return ParseTileset(*data);
         }
 
         Result<ModelData> ReadModel(const AssetMetadata& metadata)
@@ -524,6 +414,11 @@ namespace ByteForge
                 path = folder / PathFromUtf8(std::format("{} {}{}", stem, i, extension));
             return path;
         }
+    }
+
+    MaterialData DocumentAssetTraits<MaterialAsset>::ReadSubAsset(const AssetMetadata& metadata)
+    {
+        return ReadModelMaterial(metadata);
     }
 
     Ref<TextureAsset> AssetManager::LoadTexture2D(const UUID handle)
@@ -1018,122 +913,15 @@ namespace ByteForge
         return asset;
     }
 
-    Ref<PhysicsMaterial2DAsset> AssetManager::LoadPhysicsMaterial2D(const UUID handle)
-    {
-        if (const auto it = s_PhysicsMaterials2D.find(handle); it != s_PhysicsMaterials2D.end())
-            return it->second;
+    Ref<PhysicsMaterial2DAsset> AssetManager::LoadPhysicsMaterial2D(const UUID handle) { return s_PhysicsMaterials2D.Load(handle); }
+    void AssetManager::SetPhysicsMaterial2D(const UUID handle, const PhysicsMaterial2D& material) { s_PhysicsMaterials2D.Set(handle, material); }
+    bool AssetManager::SavePhysicsMaterial2D(const UUID handle) { return s_PhysicsMaterials2D.Save(handle); }
+    Result<UUID> AssetManager::CreatePhysicsMaterial2D(const fs::path& relativePath) { return DocumentStore<PhysicsMaterial2DAsset>::Create(relativePath); }
 
-        auto asset = MakeRef<PhysicsMaterial2DAsset>(handle, PhysicsMaterial2D{});
-        s_PhysicsMaterials2D.emplace(handle, asset);
-
-        AssetMetadata metadata;
-        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::PhysicsMaterial2D)
-        {
-            CORE_ERROR("AssetManager: {} is not a known physics material", static_cast<u64>(handle));
-            return asset;
-        }
-
-        if (auto material = ReadPhysicsMaterial2D(handle))
-            asset->m_Material = *material;
-        else
-            CORE_ERROR("AssetManager: cannot load '{}': {}", ToGenericUtf8(metadata.Path), material.error());
-
-        return asset;
-    }
-
-    void AssetManager::SetPhysicsMaterial2D(const UUID handle, const PhysicsMaterial2D& material)
-    {
-        LoadPhysicsMaterial2D(handle)->m_Material = material;
-    }
-
-    bool AssetManager::SavePhysicsMaterial2D(const UUID handle)
-    {
-        const auto it = s_PhysicsMaterials2D.find(handle);
-        AssetMetadata metadata;
-        if (it == s_PhysicsMaterials2D.end() || !AssetRegistry::TryGetMetadata(handle, metadata))
-            return false;
-
-        const fs::path path = AssetRegistry::GetAssetRoot() / metadata.Path;
-        if (const auto written = WritePhysicsMaterial2D(path, it->second->m_Material); !written)
-        {
-            CORE_ERROR("AssetManager: cannot save '{}': {}", ToGenericUtf8(metadata.Path), written.error());
-            return false;
-        }
-
-        return true;
-    }
-
-    Result<UUID> AssetManager::CreatePhysicsMaterial2D(const fs::path& relativePath)
-    {
-        const fs::path path = AssetRegistry::GetAssetRoot() / relativePath;
-
-        std::error_code error;
-        if (fs::exists(path, error))
-            return Unexpected("'{}' already exists", ToGenericUtf8(relativePath));
-
-        if (const auto written = WritePhysicsMaterial2D(path, PhysicsMaterial2D{}); !written)
-            return Unexpected(written.error());
-
-        return AssetRegistry::Import(relativePath);
-    }
-
-    Ref<PhysicsMaterial3DAsset> AssetManager::LoadPhysicsMaterial3D(const UUID handle)
-    {
-        if (const auto it = s_PhysicsMaterials3D.find(handle); it != s_PhysicsMaterials3D.end())
-            return it->second;
-
-        auto asset = MakeRef<PhysicsMaterial3DAsset>(handle, PhysicsMaterial3D{});
-        s_PhysicsMaterials3D.emplace(handle, asset);
-
-        AssetMetadata metadata;
-        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::PhysicsMaterial3D)
-        {
-            CORE_ERROR("AssetManager: {} is not a known 3D physics material", static_cast<u64>(handle));
-            return asset;
-        }
-
-        if (auto material = ReadPhysicsMaterial3D(handle))
-            asset->m_Material = *material;
-        else
-            CORE_ERROR("AssetManager: cannot load '{}': {}", ToGenericUtf8(metadata.Path), material.error());
-
-        return asset;
-    }
-
-    void AssetManager::SetPhysicsMaterial3D(const UUID handle, const PhysicsMaterial3D& material)
-    {
-        LoadPhysicsMaterial3D(handle)->m_Material = material;
-    }
-
-    bool AssetManager::SavePhysicsMaterial3D(const UUID handle)
-    {
-        const auto it = s_PhysicsMaterials3D.find(handle);
-        AssetMetadata metadata;
-        if (it == s_PhysicsMaterials3D.end() || !AssetRegistry::TryGetMetadata(handle, metadata))
-            return false;
-
-        const fs::path path = AssetRegistry::GetAssetRoot() / metadata.Path;
-        if (const auto written = WritePhysicsMaterial3D(path, it->second->m_Material); !written)
-        {
-            CORE_ERROR("AssetManager: cannot save '{}': {}", ToGenericUtf8(metadata.Path), written.error());
-            return false;
-        }
-        return true;
-    }
-
-    Result<UUID> AssetManager::CreatePhysicsMaterial3D(const fs::path& relativePath)
-    {
-        const fs::path path = AssetRegistry::GetAssetRoot() / relativePath;
-
-        std::error_code error;
-        if (fs::exists(path, error))
-            return Unexpected("'{}' already exists", ToGenericUtf8(relativePath));
-
-        if (const auto written = WritePhysicsMaterial3D(path, PhysicsMaterial3D{}); !written)
-            return Unexpected(written.error());
-
-        return AssetRegistry::Import(relativePath);
-    }
+    Ref<PhysicsMaterial3DAsset> AssetManager::LoadPhysicsMaterial3D(const UUID handle) { return s_PhysicsMaterials3D.Load(handle); }
+    void AssetManager::SetPhysicsMaterial3D(const UUID handle, const PhysicsMaterial3D& material) { s_PhysicsMaterials3D.Set(handle, material); }
+    bool AssetManager::SavePhysicsMaterial3D(const UUID handle) { return s_PhysicsMaterials3D.Save(handle); }
+    Result<UUID> AssetManager::CreatePhysicsMaterial3D(const fs::path& relativePath) { return DocumentStore<PhysicsMaterial3DAsset>::Create(relativePath); }
 
     Result<UUID> AssetManager::CreateScriptGraph(const fs::path& relativePath)
     {
@@ -1153,206 +941,25 @@ namespace ByteForge
         return AssetRegistry::Import(relativePath);
     }
 
-    Ref<AnimationClipAsset> AssetManager::LoadAnimationClip(const UUID handle)
-    {
-        return s_AnimationClips.Load(handle);
-    }
+    Ref<AnimationClipAsset> AssetManager::LoadAnimationClip(const UUID handle) { return s_AnimationClips.Load(handle); }
+    void AssetManager::SetAnimationClip(const UUID handle, AnimationClipData clip) { s_AnimationClips.Set(handle, std::move(clip)); }
+    bool AssetManager::SaveAnimationClip(const UUID handle) { return s_AnimationClips.Save(handle); }
+    Result<UUID> AssetManager::CreateAnimationClip(const fs::path& relativePath) { return DocumentStore<AnimationClipAsset>::Create(relativePath); }
 
-    void AssetManager::SetAnimationClip(const UUID handle, AnimationClipData clip)
-    {
-        s_AnimationClips.Set(handle, std::move(clip));
-    }
+    Ref<AnimatorControllerAsset> AssetManager::LoadAnimatorController(const UUID handle) { return s_AnimatorControllers.Load(handle); }
+    void AssetManager::SetAnimatorController(const UUID handle, AnimatorControllerData controller) { s_AnimatorControllers.Set(handle, std::move(controller)); }
+    bool AssetManager::SaveAnimatorController(const UUID handle) { return s_AnimatorControllers.Save(handle); }
+    Result<UUID> AssetManager::CreateAnimatorController(const fs::path& relativePath) { return DocumentStore<AnimatorControllerAsset>::Create(relativePath); }
 
-    bool AssetManager::SaveAnimationClip(const UUID handle)
-    {
-        return s_AnimationClips.Save(handle);
-    }
+    Ref<InputActionsAsset> AssetManager::LoadInputActions(const UUID handle) { return s_InputActions.Load(handle); }
+    void AssetManager::SetInputActions(const UUID handle, InputActionsData data) { s_InputActions.Set(handle, std::move(data)); }
+    bool AssetManager::SaveInputActions(const UUID handle) { return s_InputActions.Save(handle); }
+    Result<UUID> AssetManager::CreateInputActions(const fs::path& relativePath) { return DocumentStore<InputActionsAsset>::Create(relativePath); }
 
-    Result<UUID> AssetManager::CreateAnimationClip(const fs::path& relativePath)
-    {
-        return DocumentStore<AnimationClipAsset>::Create(relativePath);
-    }
-
-    Ref<AnimatorControllerAsset> AssetManager::LoadAnimatorController(const UUID handle)
-    {
-        if (const auto it = s_AnimatorControllers.find(handle); it != s_AnimatorControllers.end())
-            return it->second;
-
-        AnimatorControllerData data;
-
-        AssetMetadata metadata;
-        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::AnimatorController)
-            CORE_ERROR("AssetManager: {} is not a known animator controller", static_cast<u64>(handle));
-        else if (auto parsed = ReadAnimatorController(handle))
-            data = std::move(*parsed);
-        else
-            CORE_ERROR("AssetManager: cannot load '{}': {}", ToGenericUtf8(metadata.Path), parsed.error());
-
-        auto asset = MakeRef<AnimatorControllerAsset>(handle, std::move(data));
-        s_AnimatorControllers.emplace(handle, asset);
-        return asset;
-    }
-
-    void AssetManager::SetAnimatorController(const UUID handle, AnimatorControllerData controller)
-    {
-        LoadAnimatorController(handle)->SetData(std::move(controller));
-    }
-
-    bool AssetManager::SaveAnimatorController(const UUID handle)
-    {
-        const auto it = s_AnimatorControllers.find(handle);
-        AssetMetadata metadata;
-        if (it == s_AnimatorControllers.end() || !AssetRegistry::TryGetMetadata(handle, metadata))
-            return false;
-
-        const fs::path path = AssetRegistry::GetAssetRoot() / metadata.Path;
-        if (const auto written = WriteJsonFile(path, SerializeAnimatorController(it->second->GetData())); !written)
-        {
-            CORE_ERROR("AssetManager: cannot save '{}': {}", ToGenericUtf8(metadata.Path), written.error());
-            return false;
-        }
-
-        return true;
-    }
-
-    Result<UUID> AssetManager::CreateAnimatorController(const fs::path& relativePath)
-    {
-        const fs::path path = AssetRegistry::GetAssetRoot() / relativePath;
-
-        std::error_code error;
-        if (fs::exists(path, error))
-            return Unexpected("'{}' already exists", ToGenericUtf8(relativePath));
-
-        if (const auto written = WriteJsonFile(path, SerializeAnimatorController(AnimatorControllerData{})); !written)
-            return Unexpected(written.error());
-
-        return AssetRegistry::Import(relativePath);
-    }
-
-    Ref<InputActionsAsset> AssetManager::LoadInputActions(const UUID handle)
-    {
-        if (const auto it = s_InputActions.find(handle); it != s_InputActions.end())
-            return it->second;
-
-        InputActionsData data;
-
-        AssetMetadata metadata;
-        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::InputActions)
-            CORE_ERROR("AssetManager: {} is not a known input actions asset", static_cast<u64>(handle));
-        else if (auto parsed = ReadInputActions(handle))
-            data = std::move(*parsed);
-        else
-            CORE_ERROR("AssetManager: cannot load '{}': {}", ToGenericUtf8(metadata.Path), parsed.error());
-
-        auto asset = MakeRef<InputActionsAsset>(handle, std::move(data));
-        s_InputActions.emplace(handle, asset);
-        return asset;
-    }
-
-    void AssetManager::SetInputActions(const UUID handle, InputActionsData data)
-    {
-        LoadInputActions(handle)->m_Data = std::move(data);
-    }
-
-    bool AssetManager::SaveInputActions(const UUID handle)
-    {
-        const auto it = s_InputActions.find(handle);
-        AssetMetadata metadata;
-        if (it == s_InputActions.end() || !AssetRegistry::TryGetMetadata(handle, metadata))
-            return false;
-
-        const InputActionsData& data = it->second->GetData();
-        if (const Result<> valid = ValidateInputActions(data); !valid)
-        {
-            CORE_ERROR("AssetManager: cannot save '{}': {}", ToGenericUtf8(metadata.Path), valid.error());
-            return false;
-        }
-
-        const fs::path path = AssetRegistry::GetAssetRoot() / metadata.Path;
-        if (const auto written = WriteJsonFile(path, SerializeInputActions(data)); !written)
-        {
-            CORE_ERROR("AssetManager: cannot save '{}': {}", ToGenericUtf8(metadata.Path), written.error());
-            return false;
-        }
-
-        return true;
-    }
-
-    Result<UUID> AssetManager::CreateInputActions(const fs::path& relativePath)
-    {
-        const fs::path path = AssetRegistry::GetAssetRoot() / relativePath;
-
-        std::error_code error;
-        if (fs::exists(path, error))
-            return Unexpected("'{}' already exists", ToGenericUtf8(relativePath));
-
-        if (const auto written = WriteJsonFile(path, SerializeInputActions(MakeDefaultInputActions())); !written)
-            return Unexpected(written.error());
-
-        return AssetRegistry::Import(relativePath);
-    }
-
-    Ref<MaterialAsset> AssetManager::LoadMaterial(const UUID handle)
-    {
-        if (const auto it = s_Materials.find(handle); it != s_Materials.end())
-            return it->second;
-
-        MaterialData data;
-
-        AssetMetadata metadata;
-        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Material)
-            CORE_ERROR("AssetManager: {} is not a known material", static_cast<u64>(handle));
-        else if (metadata.IsSubAsset())
-            data = ReadModelMaterial(metadata);
-        else if (auto parsed = ReadMaterial(handle))
-            data = std::move(*parsed);
-        else
-            CORE_ERROR("AssetManager: cannot load '{}': {}", ToGenericUtf8(metadata.Path), parsed.error());
-
-        auto asset = MakeRef<MaterialAsset>(handle, std::move(data));
-        s_Materials.emplace(handle, asset);
-
-        ResolveMaterial(*asset);
-        return asset;
-    }
-
-    void AssetManager::SetMaterial(const UUID handle, MaterialData data)
-    {
-        const Ref<MaterialAsset> material = LoadMaterial(handle);
-        material->SetData(std::move(data));
-        ResolveMaterial(*material);
-    }
-
-    bool AssetManager::SaveMaterial(const UUID handle)
-    {
-        const auto it = s_Materials.find(handle);
-        AssetMetadata metadata;
-        if (it == s_Materials.end() || !AssetRegistry::TryGetMetadata(handle, metadata))
-            return false;
-
-        const fs::path path = AssetRegistry::GetAssetRoot() / metadata.Path;
-        if (const auto written = WriteJsonFile(path, SerializeMaterial(it->second->GetData())); !written)
-        {
-            CORE_ERROR("AssetManager: cannot save '{}': {}", ToGenericUtf8(metadata.Path), written.error());
-            return false;
-        }
-
-        return true;
-    }
-
-    Result<UUID> AssetManager::CreateMaterial(const fs::path& relativePath)
-    {
-        const fs::path path = AssetRegistry::GetAssetRoot() / relativePath;
-
-        std::error_code error;
-        if (fs::exists(path, error))
-            return Unexpected("'{}' already exists", ToGenericUtf8(relativePath));
-
-        if (const auto written = WriteJsonFile(path, SerializeMaterial(MaterialData{})); !written)
-            return Unexpected(written.error());
-
-        return AssetRegistry::Import(relativePath);
-    }
+    Ref<MaterialAsset> AssetManager::LoadMaterial(const UUID handle) { return s_Materials.Load(handle); }
+    void AssetManager::SetMaterial(const UUID handle, MaterialData data) { s_Materials.Set(handle, std::move(data)); }
+    bool AssetManager::SaveMaterial(const UUID handle) { return s_Materials.Save(handle); }
+    Result<UUID> AssetManager::CreateMaterial(const fs::path& relativePath) { return DocumentStore<MaterialAsset>::Create(relativePath); }
 
     const Ref<MaterialAsset>& AssetManager::GetDefaultMaterial(const ShaderDomain domain)
     {
@@ -1364,23 +971,9 @@ namespace ByteForge
             material = MakeRef<MaterialAsset>(UUID(0), MaterialData{
                 .Shader = mesh ? MeshStandardShaderId : SpriteUnlitShaderId
             });
-            ResolveMaterial(*material);
+            material->ResolveDependencies();
         }
         return material;
-    }
-
-    void AssetManager::ResolveMaterial(MaterialAsset& material)
-    {
-        const MaterialData& data = material.m_Data;
-        material.m_Shader = data.Shader.IsSet() ? LoadShader(data.Shader) : nullptr;
-
-        material.m_Textures.clear();
-        for (const auto& [name, value] : data.Parameters)
-        {
-            const auto* texture = std::get_if<MaterialTexture>(&value);
-            if (texture != nullptr && texture->Handle.IsSet())
-                material.m_Textures.try_emplace(texture->Handle, LoadTexture2D(texture->Handle));
-        }
     }
 
     Ref<ShaderAsset> AssetManager::LoadShader(const UUID handle)
@@ -1425,68 +1018,10 @@ namespace ByteForge
         return AssetRegistry::Import(relativePath);
     }
 
-    Ref<TilesetAsset> AssetManager::LoadTileset(const UUID handle)
-    {
-        if (const auto it = s_Tilesets.find(handle); it != s_Tilesets.end())
-            return it->second;
-
-        TilesetData data;
-
-        AssetMetadata metadata;
-        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Tileset)
-            CORE_ERROR("AssetManager: {} is not a known tileset", static_cast<u64>(handle));
-        else if (auto parsed = ReadTileset(handle))
-            data = std::move(*parsed);
-        else
-            CORE_ERROR("AssetManager: cannot load '{}': {}", ToGenericUtf8(metadata.Path), parsed.error());
-
-        auto asset = MakeRef<TilesetAsset>(handle, std::move(data));
-        s_Tilesets.emplace(handle, asset);
-        return asset;
-    }
-
-    void AssetManager::SetTileset(const UUID handle, TilesetData data)
-    {
-        LoadTileset(handle)->SetData(std::move(data));
-    }
-
-    bool AssetManager::SaveTileset(const UUID handle)
-    {
-        const auto it = s_Tilesets.find(handle);
-        AssetMetadata metadata;
-        if (it == s_Tilesets.end() || !AssetRegistry::TryGetMetadata(handle, metadata))
-            return false;
-
-        const TilesetData& data = it->second->GetData();
-        if (const Result<> valid = ValidateTileset(data); !valid)
-        {
-            CORE_ERROR("AssetManager: cannot save '{}': {}", ToGenericUtf8(metadata.Path), valid.error());
-            return false;
-        }
-
-        const fs::path path = AssetRegistry::GetAssetRoot() / metadata.Path;
-        if (const auto written = WriteJsonFile(path, SerializeTileset(data)); !written)
-        {
-            CORE_ERROR("AssetManager: cannot save '{}': {}", ToGenericUtf8(metadata.Path), written.error());
-            return false;
-        }
-
-        return true;
-    }
-
-    Result<UUID> AssetManager::CreateTileset(const fs::path& relativePath)
-    {
-        const fs::path path = AssetRegistry::GetAssetRoot() / relativePath;
-
-        std::error_code error;
-        if (fs::exists(path, error))
-            return Unexpected("'{}' already exists", ToGenericUtf8(relativePath));
-
-        if (const auto written = WriteJsonFile(path, SerializeTileset(TilesetData{})); !written)
-            return Unexpected(written.error());
-
-        return AssetRegistry::Import(relativePath);
-    }
+    Ref<TilesetAsset> AssetManager::LoadTileset(const UUID handle) { return s_Tilesets.Load(handle); }
+    void AssetManager::SetTileset(const UUID handle, TilesetData data) { s_Tilesets.Set(handle, std::move(data)); }
+    bool AssetManager::SaveTileset(const UUID handle) { return s_Tilesets.Save(handle); }
+    Result<UUID> AssetManager::CreateTileset(const fs::path& relativePath) { return DocumentStore<TilesetAsset>::Create(relativePath); }
 
     Result<UUID> AssetManager::CreateScene(const fs::path& relativePath)
     {
@@ -1532,11 +1067,7 @@ namespace ByteForge
                 AssetMetadata childMetadata;
                 if (!AssetRegistry::TryGetMetadata(child, childMetadata)) continue;
 
-                if (const auto it = s_Materials.find(child); it != s_Materials.end())
-                {
-                    it->second->SetData(ReadModelMaterial(childMetadata));
-                    ResolveMaterial(*it->second);
-                }
+                s_Materials.Reload(child, childMetadata);
 
                 if (s_Assets.contains(child))
                     RequestLoad(child, childMetadata);
@@ -1559,57 +1090,13 @@ namespace ByteForge
         if (s_EnvironmentMaps.contains(handle))
             RequestEnvironmentLoad(handle, metadata);
 
-        if (const auto it = s_PhysicsMaterials2D.find(handle); it != s_PhysicsMaterials2D.end())
-        {
-            if (auto material = ReadPhysicsMaterial2D(handle))
-                it->second->m_Material = *material;
-            else
-                CORE_ERROR("AssetManager: cannot reload '{}': {}", ToGenericUtf8(metadata.Path), material.error());
-        }
-
-        if (const auto it = s_PhysicsMaterials3D.find(handle); it != s_PhysicsMaterials3D.end())
-        {
-            if (auto material = ReadPhysicsMaterial3D(handle))
-                it->second->m_Material = *material;
-            else
-                CORE_ERROR("AssetManager: cannot reload '{}': {}", ToGenericUtf8(metadata.Path), material.error());
-        }
-
+        s_PhysicsMaterials2D.Reload(handle, metadata);
+        s_PhysicsMaterials3D.Reload(handle, metadata);
         s_AnimationClips.Reload(handle, metadata);
-
-        if (const auto it = s_AnimatorControllers.find(handle); it != s_AnimatorControllers.end())
-        {
-            if (auto controller = ReadAnimatorController(handle))
-                it->second->SetData(std::move(*controller));
-            else
-                CORE_ERROR("AssetManager: cannot reload '{}': {}", ToGenericUtf8(metadata.Path), controller.error());
-        }
-
-        if (const auto it = s_InputActions.find(handle); it != s_InputActions.end())
-        {
-            if (auto actions = ReadInputActions(handle))
-                it->second->m_Data = std::move(*actions);
-            else
-                CORE_ERROR("AssetManager: cannot reload '{}': {}", ToGenericUtf8(metadata.Path), actions.error());
-        }
-
-        if (const auto it = s_Materials.find(handle); it != s_Materials.end())
-        {
-            if (auto material = ReadMaterial(handle))
-            {
-                it->second->SetData(std::move(*material));
-                ResolveMaterial(*it->second);
-            } else
-                CORE_ERROR("AssetManager: cannot reload '{}': {}", ToGenericUtf8(metadata.Path), material.error());
-        }
-
-        if (const auto it = s_Tilesets.find(handle); it != s_Tilesets.end())
-        {
-            if (auto tileset = ReadTileset(handle))
-                it->second->SetData(std::move(*tileset));
-            else
-                CORE_ERROR("AssetManager: cannot reload '{}': {}", ToGenericUtf8(metadata.Path), tileset.error());
-        }
+        s_AnimatorControllers.Reload(handle, metadata);
+        s_InputActions.Reload(handle, metadata);
+        s_Materials.Reload(handle, metadata);
+        s_Tilesets.Reload(handle, metadata);
 
         if (const auto it = s_Shaders.find(handle); it != s_Shaders.end())
             CompileShader(*it->second, metadata);
@@ -1626,7 +1113,7 @@ namespace ByteForge
 
         for (const UUID handle : assets)
         {
-            if (s_Assets.contains(handle) || s_Materials.contains(handle) ||
+            if (s_Assets.contains(handle) || s_Materials.Contains(handle) ||
                 s_Shaders.contains(handle) || s_EnvironmentMaps.contains(handle))
                 add(handle);
         }
@@ -1745,16 +1232,16 @@ namespace ByteForge
         s_Pending.clear();
         s_Assets.clear();
         s_Sprites.clear();
-        s_PhysicsMaterials2D.clear();
-        s_PhysicsMaterials3D.clear();
+        s_PhysicsMaterials2D.Clear();
+        s_PhysicsMaterials3D.Clear();
         s_AnimationClips.Clear();
-        s_AnimatorControllers.clear();
-        s_InputActions.clear();
-        s_Materials.clear();
+        s_AnimatorControllers.Clear();
+        s_InputActions.Clear();
+        s_Materials.Clear();
         s_Shaders.clear();
         s_DefaultSpriteMaterial.reset();
         s_DefaultMeshMaterial.reset();
-        s_Tilesets.clear();
+        s_Tilesets.Clear();
         s_PendingFonts.clear();
         s_Fonts.clear();
         s_Meshes.clear();

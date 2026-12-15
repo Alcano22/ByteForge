@@ -204,8 +204,8 @@ namespace ByteForge
         JPH::RefConst<JPH::PhysicsMaterial> MakeMaterial(const Ref<PhysicsMaterial3DAsset>& collider,
                                                          const Ref<PhysicsMaterial3DAsset>& body)
         {
-            const PhysicsMaterial3D material = collider ? collider->GetMaterial()
-                                             : body     ? body->GetMaterial()
+            const PhysicsMaterial3D material = collider ? collider->GetData()
+                                             : body     ? body->GetData()
                                                         : PhysicsMaterial3D{};
             return new ColliderMaterial(material);
         }

@@ -60,7 +60,6 @@ namespace ByteForge
         void SetData(AnimationClipData data);
 
     private:
-        friend class AssetManager;
         template<typename> friend class DocumentStore;
 
         UUID m_Handle;

@@ -45,7 +45,7 @@ namespace ByteForge
 
             auto asset = MakeRef<TAsset>(handle, std::move(data));
             m_Assets.emplace(handle, asset);
-            NotifyChanged(*asset);
+            ResolveDependencies(*asset);
             return asset;
         }
 
@@ -53,7 +53,7 @@ namespace ByteForge
         {
             const Ref<TAsset> asset = Load(handle);
             asset->SetData(std::move(data));
-            NotifyChanged(*asset);
+            ResolveDependencies(*asset);
         }
 
         bool Save(const UUID handle) const
@@ -97,7 +97,7 @@ namespace ByteForge
             if (Result<Data> read = Read(handle, metadata))
             {
                 it->second->SetData(std::move(*read));
-                NotifyChanged(*it->second);
+                ResolveDependencies(*it->second);
             } else
                 CORE_ERROR("AssetManager: cannot reload '{}': {}", ToGenericUtf8(metadata.Path), read.error());
         }
@@ -145,10 +145,10 @@ namespace ByteForge
                 return Data{};
         }
 
-        static void NotifyChanged(TAsset& asset)
+        static void ResolveDependencies(TAsset& asset)
         {
-            if constexpr (requires { Traits::OnDataChanged(asset); })
-                Traits::OnDataChanged(asset);
+            if constexpr (requires { asset.ResolveDependencies(); })
+                asset.ResolveDependencies();
         }
 
     private:

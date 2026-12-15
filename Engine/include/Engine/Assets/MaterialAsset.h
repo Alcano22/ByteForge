@@ -89,15 +89,13 @@ namespace ByteForge
 
         [[nodiscard]] const TextureAsset* FindTexture(UUID handle) const;
 
-    private:
-        void SetData(MaterialData data)
-        {
-            m_Data = std::move(data);
-            ++m_Revision;
-        }
+        void ResolveDependencies();
 
     private:
-        friend class AssetManager;
+        void SetData(MaterialData data);
+
+    private:
+        template<typename> friend class DocumentStore;
 
         UUID m_Handle;
         MaterialData m_Data;

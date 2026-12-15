@@ -218,7 +218,7 @@ namespace ByteForge::EditorUI
 
         void DrawPhysicsMaterial2DInspector(const AssetMetadata& metadata)
         {
-            PhysicsMaterial2D material = AssetManager::LoadPhysicsMaterial2D(metadata.Handle)->GetMaterial();
+            PhysicsMaterial2D material = AssetManager::LoadPhysicsMaterial2D(metadata.Handle)->GetData();
 
             bool changed = ImGui::DragFloat("Friction", &material.Friction, 0.01f, 0.0f, FLT_MAX, "%.2f");
             bool committed = ImGui::IsItemDeactivatedAfterEdit();
@@ -234,7 +234,7 @@ namespace ByteForge::EditorUI
 
         void DrawPhysicsMaterial3DInspector(const AssetMetadata& metadata)
         {
-            PhysicsMaterial3D material = AssetManager::LoadPhysicsMaterial3D(metadata.Handle)->GetMaterial();
+            PhysicsMaterial3D material = AssetManager::LoadPhysicsMaterial3D(metadata.Handle)->GetData();
 
             bool changed = ImGui::DragFloat("Friction", &material.Friction, 0.01f, 0.0f, FLT_MAX, "%.2f");
             bool committed = ImGui::IsItemDeactivatedAfterEdit();

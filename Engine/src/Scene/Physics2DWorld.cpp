@@ -56,9 +56,9 @@ namespace ByteForge
                                           const Rigidbody2DComponent& rigidbody)
         {
             if (colliderMaterial)
-                return colliderMaterial->GetMaterial();
+                return colliderMaterial->GetData();
             if (rigidbody.Material)
-                return rigidbody.Material->GetMaterial();
+                return rigidbody.Material->GetData();
             return {};
         }
 
