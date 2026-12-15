@@ -28,10 +28,10 @@ namespace ByteForge
                              std::vector<VkDescriptorSet>& sets) const;
 
     public:
-        static constexpr u32 SetsPerPool = 64;
+        static constexpr u32 SetsPerPool             = 64;
         static constexpr u32 MaxUniformBuffersPerSet = 4;
-        static constexpr u32 MaxSampledImagesPerSet = 16;
-        static constexpr u32 MaxSamplersPerSet = 16;
+        static constexpr u32 MaxSampledImagesPerSet  = 32;
+        static constexpr u32 MaxSamplersPerSet       = 32;
 
     private:
         const VulkanDevice& m_Device;

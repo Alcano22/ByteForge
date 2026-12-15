@@ -108,6 +108,8 @@ struct Surface
     float Clearcoat;
     float ClearcoatRoughness;
     float3 ClearcoatNormal;
+    float3 SheenColor;
+    float SheenRoughness;
 };
 
 Surface DefaultSurface(MeshVertexOutput input)
@@ -126,6 +128,8 @@ Surface DefaultSurface(MeshVertexOutput input)
     surface.Clearcoat          = 0.0;
     surface.ClearcoatRoughness = 0.0;
     surface.ClearcoatNormal    = surface.Normal;
+    surface.SheenColor         = float3(0.0, 0.0, 0.0);
+    surface.SheenRoughness     = 0.0;
     return surface;
 }
 
@@ -195,26 +199,65 @@ float3 SpecularLobe(float3 N, float3 V, float NoV, float alpha, float3 f0, float
     return distribution * visibility * fresnel * PI * NoL;
 }
 
-struct Coat
+float SheenLobe(float3 N, float3 V, float NoV, float roughness, float3 L)
 {
-    float Strength;
-    float3 N;
-    float NoV;
-    float Alpha;
+    const float NoL = saturate(dot(N, L));
+    if (NoL <= 0.0)
+        return 0.0;
+
+    const float3 H = normalize(L + V);
+    const float NoH = saturate(dot(N, H));
+
+    const float alpha = roughness * roughness;
+    const float invAlpha = 1.0 / alpha;
+    const float sin2h = max(1.0 - NoH * NoH, 0.0078125);
+    const float distribution = (2.0 + invAlpha) * pow(sin2h, invAlpha * 0.5) / (2.0 * PI);
+
+    const float visibility = saturate(1.0 / (4.0 * (NoL + NoV - NoL * NoV)));
+
+    return distribution * visibility * PI * NoL;
+}
+
+float SheenAmbient(float NoV, float roughness)
+{
+    const float r2 = roughness * roughness;
+    const float a = roughness < 0.25 ? -339.2 * r2 + 161.4 * roughness - 25.9 : -8.48 * r2 + 14.3 * roughness - 9.95;
+    const float b = roughness < 0.25 ? 44.0 * r2 - 23.7 * roughness + 3.26 : 1.97 * r2 - 3.27 * roughness + 0.72;
+    const float dg = exp(a * NoV + b) + (roughness < 0.25 ? 0.0 : 0.1 * (roughness - 0.25));
+    return saturate(dg / PI) * PI;
+}
+
+struct Layers
+{
+    float CoatStrength;
+    float3 CoatN;
+    float CoatNoV;
+    float CoatAlpha;
+    float3 SheenColor;
+    float SheenRoughness;
 };
 
-void EvaluateLight(float3 N, float3 V, float NoV, float alpha, float3 diffuseColor, float3 f0, Coat coat,
-                   float3 L, float3 radiance, inout float3 diffuse, inout float3 specular, inout float3 coatSpecular)
+struct LayerLight
+{
+    float3 Coat;
+    float3 Sheen;
+};
+
+void EvaluateLight(float3 N, float3 V, float NoV, float alpha, float3 diffuseColor, float3 f0, Layers layers,
+                   float3 L, float3 radiance, inout float3 diffuse, inout float3 specular, inout LayerLight layerLight)
 {
     const float NoL = saturate(dot(N, L));
     if (NoL > 0.0)
     {
         diffuse += diffuseColor * radiance * NoL;
         specular += SpecularLobe(N, V, NoV, alpha, f0, L) * radiance;
+
+        if (any(layers.SheenColor > 0.0))
+            layerLight.Sheen += SheenLobe(N, V, NoV, layers.SheenRoughness, L) * layers.SheenColor * radiance;
     }
 
-    if (coat.Strength > 0.0)
-        coatSpecular += SpecularLobe(coat.N, V, coat.NoV, coat.Alpha, float3(0.04, 0.04, 0.04), L) * radiance;
+    if (layers.CoatStrength > 0.0)
+        layerLight.Coat += SpecularLobe(layers.CoatN, V, layers.CoatNoV, layers.CoatAlpha, float3(0.04, 0.04, 0.04), L) * radiance;
 }
 
 float SampleShadowCascade(uint cascade, float3 worldPosition, float3 normal)
@@ -453,11 +496,17 @@ float4 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
     const float3 environmentRadiance = EnvironmentSpecular(reflect(-V, N), roughness, NoV, f0, reflectance);
 
     const float coatRoughness = clamp(surface.ClearcoatRoughness, 0.045, 1.0);
-    Coat coat;
-    coat.Strength = saturate(surface.Clearcoat);
-    coat.N = normalize(surface.ClearcoatNormal);
-    coat.NoV = max(dot(coat.N, V), 1e-4);
-    coat.Alpha = coatRoughness * coatRoughness;
+    Layers layers;
+    layers.CoatStrength   = saturate(surface.Clearcoat);
+    layers.CoatN          = normalize(surface.ClearcoatNormal);
+    layers.CoatNoV        = max(dot(layers.CoatN, V), 1e-4);
+    layers.CoatAlpha      = coatRoughness * coatRoughness;
+    layers.SheenColor     = max(surface.SheenColor, float3(0.0, 0.0, 0.0));
+    layers.SheenRoughness = clamp(surface.SheenRoughness, 0.07, 1.0);
+
+    LayerLight layerLight;
+    layerLight.Coat  = float3(0.0, 0.0, 0.0);
+    layerLight.Sheen = float3(0.0, 0.0, 0.0);
 
     const float screenOcclusion = ScreenAmbientOcclusion(pixel);
     if (u_AmbientOcclusion.z > 0.5)
@@ -467,9 +516,9 @@ float4 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
     const float specularOcclusion = u_AmbientOcclusion.y > 0.5 ? SpecularOcclusion(NoV, occlusion, roughness)
                                                                : occlusion;
 
-    float3 diffuse = EvaluateAmbient(N) * diffuseColor * occlusion;
+    const float3 ambient = EvaluateAmbient(N);
+    float3 diffuse = ambient * diffuseColor * occlusion;
     float3 specular = environmentRadiance * reflectance * specularOcclusion;
-    float3 coatSpecular = float3(0.0, 0.0, 0.0);
 
     const float shadow = EvaluateShadow(worldPosition, N);
 
@@ -477,8 +526,8 @@ float4 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
     {
         const DirectionalLight3D light = u_DirectionalLights[i];
         const float3 radiance = light.Direction.w > 0.5 ? light.Color.rgb * shadow : light.Color.rgb;
-        EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, coat, -light.Direction.xyz, radiance,
-                      diffuse, specular, coatSpecular);
+        EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, layers, -light.Direction.xyz, radiance,
+                      diffuse, specular, layerLight);
     }
 
     for (uint j = 0; j < u_Light3DCount.y; ++j)
@@ -500,8 +549,8 @@ float4 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
 
         const float lightShadow = SampleLocalShadow(light, worldPosition, N);
 
-        EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, coat, L,
-                      light.ColorInner.rgb * attenuation * cone * lightShadow, diffuse, specular, coatSpecular);
+        EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, layers, L,
+                      light.ColorInner.rgb * attenuation * cone * lightShadow, diffuse, specular, layerLight);
     }
 
     if (surface.Transmission > 0.0 && (u_Draw.Flags & SceneColorFlag) != 0)
@@ -511,19 +560,28 @@ float4 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
         diffuse = lerp(diffuse, transmitted, saturate(surface.Transmission) * (1.0 - metallic));
     }
 
+    float sheenScaling = 1.0;
+    if (any(layers.SheenColor > 0.0))
+    {
+        layerLight.Sheen += ambient * layers.SheenColor * SheenAmbient(NoV, layers.SheenRoughness) * occlusion;
+
+        const float sheenMax = max(layers.SheenColor.r, max(layers.SheenColor.g, layers.SheenColor.b));
+        sheenScaling = 1.0 - 0.157 * sheenMax;
+    }
+
     float coatAttenuation = 1.0;
-    if (coat.Strength > 0.0)
+    if (layers.CoatStrength > 0.0)
     {
         float3 coatReflectance;
-        const float3 coatEnvironment = EnvironmentSpecular(reflect(-V, coat.N), coatRoughness, coat.NoV,
+        const float3 coatEnvironment = EnvironmentSpecular(reflect(-V, layers.CoatN), coatRoughness, layers.CoatNoV,
                                                            float3(0.04, 0.04, 0.04), coatReflectance);
-        const float coatOcclusion = u_AmbientOcclusion.y > 0.5 ? SpecularOcclusion(coat.NoV, occlusion, coatRoughness)
-                                                               : occlusion;
-        coatSpecular += coatEnvironment * coatReflectance * coatOcclusion;
-        coatSpecular *= coat.Strength;
+        const float coatOcclusion = u_AmbientOcclusion.y > 0.5
+                                  ? SpecularOcclusion(layers.CoatNoV, occlusion, coatRoughness) : occlusion;
+        layerLight.Coat += coatEnvironment * coatReflectance * coatOcclusion;
+        layerLight.Coat *= layers.CoatStrength;
 
-        const float coatFresnel = 0.04 + 0.96 * pow(1.0 - coat.NoV, 5.0);
-        coatAttenuation = 1.0 - coat.Strength * coatFresnel;
+        const float coatFresnel = 0.04 + 0.96 * pow(1.0 - layers.CoatNoV, 5.0);
+        coatAttenuation = 1.0 - layers.CoatStrength * coatFresnel;
     }
 
     if (u_ShadowMap.w > 0.5)
@@ -531,10 +589,13 @@ float4 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
         const float3 tint = CascadeDebugTint(ShadowCascadeAt(worldPosition));
         diffuse *= tint;
         specular *= tint;
-        coatSpecular *= tint;
+        layerLight.Coat *= tint;
+        layerLight.Sheen *= tint;
     }
 
-    return ComposeSurface(diffuse * coatAttenuation, (specular + surface.Emission) * coatAttenuation + coatSpecular, surface.Alpha);
+    const float3 baseDiffuse = diffuse * sheenScaling;
+    const float3 baseSpecular = (specular + surface.Emission) * sheenScaling + layerLight.Sheen;
+    return ComposeSurface(baseDiffuse * coatAttenuation, baseSpecular * coatAttenuation + layerLight.Coat, surface.Alpha);
 }
 
 float2 MotionVector(MeshVertexOutput input)

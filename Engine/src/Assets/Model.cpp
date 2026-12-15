@@ -130,7 +130,8 @@ namespace ByteForge
             if (parameter == "u_NormalMap" || parameter == "u_ClearcoatNormalMap")
                 return ModelImageUsage::Normal;
             if (parameter == "u_MetallicRoughnessMap" || parameter == "u_OcclusionMap" ||
-                parameter == "u_ClearcoatMap" || parameter == "u_ClearcoatRoughnessMap")
+                parameter == "u_ClearcoatMap" || parameter == "u_ClearcoatRoughnessMap" ||
+                parameter == "u_SheenRoughnessMap")
                 return ModelImageUsage::Linear;
             return ModelImageUsage::Color;
         }
@@ -233,11 +234,22 @@ namespace ByteForge
             }
 
             if (source.sheen)
-                material.Warnings.emplace_back("the sheen layer is not supported yet and left out");
+            {
+                const fastgltf::MaterialSheen& sheen = *source.sheen;
+                parameters["u_SheenColor"] = glm::vec3(LinearToSrgb(glm::vec4(sheen.sheenColorFactor[0],
+                                                                              sheen.sheenColorFactor[1],
+                                                                              sheen.sheenColorFactor[2], 1.0f)));
+                parameters["u_SheenRoughness"] = static_cast<f32>(sheen.sheenRoughnessFactor);
+
+                if (sheen.sheenColorTexture.has_value())
+                    AddTexture(asset, sheen.sheenColorTexture.value(), "u_SheenColorMap", material);
+                if (sheen.sheenRoughnessTexture.has_value())
+                    AddTexture(asset, sheen.sheenRoughnessTexture.value(), "u_SheenRoughnessMap", material);
+            }
+
             if (source.specular)
                 material.Warnings.emplace_back("KHR_materials_specular is not supported yet, default specular is used");
 
-            bool transformTaken = false;
             if (pbr.baseColorTexture.has_value())
                 AddTexture(asset, pbr.baseColorTexture.value(), "u_BaseColorMap", material);
             if (pbr.metallicRoughnessTexture.has_value())

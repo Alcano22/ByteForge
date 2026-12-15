@@ -525,3 +525,40 @@ TEST_CASE("The glTF clearcoat layer becomes Mesh Standard values", "[assets][mod
     CHECK(info->Images[0].Usage == ModelImageUsage::Linear);
     CHECK(info->Images[1].Usage == ModelImageUsage::Normal);
 }
+
+TEST_CASE("The glTF sheen layer becomes Mesh Standard values", "[assets][model][material]")
+{
+    const std::string file = R"({
+        "asset": { "version": "2.0" },
+        "extensionsUsed": [ "KHR_materials_sheen" ],
+        "images": [ { "uri": "textures/sheen_color.png" }, { "uri": "textures/sheen_roughness.png" } ],
+        "textures": [ { "source": 0 }, { "source": 1 } ],
+        "materials": [ {
+            "name": "Velvet",
+            "extensions": { "KHR_materials_sheen": {
+                "sheenColorFactor": [ 1, 0, 0 ],
+                "sheenColorTexture": { "index": 0 },
+                "sheenRoughnessFactor": 0.5,
+                "sheenRoughnessTexture": { "index": 1 }
+            } }
+        } ]
+    })";
+
+    const Result<ModelInfo> info = ReadModelInfo(Bytes(file));
+    RequireSuccess(info);
+
+    const ModelMaterialData& velvet = info->Materials[0];
+    const glm::vec3 sheenColor = Parameter<glm::vec3>(velvet, "u_SheenColor");
+    CHECK_THAT(sheenColor.r, WithinAbs(1.0, 1e-5));
+    CHECK(sheenColor.g == 0.0f);
+    CHECK(sheenColor.b == 0.0f);
+    CHECK(Parameter<f32>(velvet, "u_SheenRoughness") == 0.5f);
+    CHECK(velvet.Textures == std::vector<ModelTextureSlot>{
+        { .Parameter = "u_SheenColorMap",     .Image = 0 },
+        { .Parameter = "u_SheenRoughnessMap", .Image = 1 }
+    });
+    CHECK(velvet.Warnings.empty());
+
+    CHECK(info->Images[0].Usage == ModelImageUsage::Color);
+    CHECK(info->Images[1].Usage == ModelImageUsage::Linear);
+}

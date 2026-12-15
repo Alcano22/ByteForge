@@ -146,7 +146,7 @@ namespace ByteForge
             }
         }
 
-        void ValidateShaderResources(const ShaderReflection& reflection)
+        void ValidateShaderResources(const ShaderReflection& reflection, const VkPhysicalDeviceLimits& limits)
         {
             u32 uniformBuffers = 0;
             u32 sampledImages = 0;
@@ -205,6 +205,14 @@ namespace ByteForge
                     sampledImages, samplers);
             }
 
+            if (sampledImages > limits.maxPerStageDescriptorSampledImages ||
+                samplers > limits.maxPerStageDescriptorSamplers)
+            {
+                throw Error("This GPU supports {} textures and {} samplers per shader stage, but the material shader "
+                            "declares {} and {}", limits.maxPerStageDescriptorSampledImages,
+                            limits.maxPerStageDescriptorSamplers, sampledImages, samplers);
+            }
+
             for (const ReflectedDescriptorBinding& sampler : reflection.Bindings)
             {
                 if (sampler.Set != 1 || sampler.Type != VK_DESCRIPTOR_TYPE_SAMPLER) continue;
@@ -238,7 +246,10 @@ namespace ByteForge
         const ShaderReflection& reflection = shader.GetReflection();
         ValidateVertexLayout(reflection, spec.VertexLayout);
 
-        ValidateShaderResources(reflection);
+        VkPhysicalDeviceProperties deviceProperties;
+        vkGetPhysicalDeviceProperties(m_Device.GetPhysicalDevice(), &deviceProperties);
+
+        ValidateShaderResources(reflection, deviceProperties.limits);
         CreateMaterialSetLayout(reflection);
         CreatePipelineLayout(reflection.PushConstants);
         CreatePipeline(spec, shader);

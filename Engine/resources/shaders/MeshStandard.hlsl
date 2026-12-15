@@ -62,6 +62,10 @@
     float4 u_ClearcoatRoughnessMapTransform;
     // @uvtransform(u_ClearcoatNormalMap)
     float4 u_ClearcoatNormalMapTransform;
+    // @uvtransform(u_SheenColorMap)
+    float4 u_SheenColorMapTransform;
+    // @uvtransform(u_SheenRoughnessMap)
+    float4 u_SheenRoughnessMapTransform;
     // @range(0, 1) @default(0) @tooltip Share of light that passes through, like glass; needs Surface Transparent, best with Blend Premultiplied
     float u_Transmission;
     // @range(1, 2.5) @default(1.5) @name IOR @tooltip How strongly light bends inside: 1.33 water, 1.5 glass, 2.4 diamond
@@ -74,6 +78,10 @@
     float u_ClearcoatRoughness;
     // @range(0, 2) @default(1) @tooltip 0 turns the coat's normal map off, above 1 exaggerates it
     float u_ClearcoatNormalScale;
+    // @color @default(0, 0, 0) @tooltip Soft shine at grazing angles, like velvet or cloth; black turns it off
+    float3 u_SheenColor;
+    // @range(0, 1) @default(0) @tooltip Low keeps the sheen tight at the edges, high spreads it over the surface
+    float u_SheenRoughness;
 };
 
 // @tooltip Clearcoat strength in red; set the texture to linear, not sRGB
@@ -87,6 +95,13 @@
 // @normal @tooltip Normal map of the coat alone; without one the coat follows the mesh, not the base normal map
 [[vk::binding(15, 1)]] Texture2D u_ClearcoatNormalMap;
 [[vk::binding(16, 1)]] SamplerState u_ClearcoatNormalMapSampler;
+
+[[vk::binding(17, 1)]] Texture2D u_SheenColorMap;
+[[vk::binding(18, 1)]] SamplerState u_SheenColorMapSampler;
+
+// @tooltip Sheen roughness in alpha; set the texture to linear, not sRGB
+[[vk::binding(19, 1)]] Texture2D u_SheenRoughnessMap;
+[[vk::binding(20, 1)]] SamplerState u_SheenRoughnessMapSampler;
 
 MeshVertexOutput VSMain(MeshVertexInput input) { return MeshVertex(input); }
 
@@ -123,6 +138,15 @@ Surface StandardSurface(MeshVertexOutput input)
         surface.Clearcoat          = u_Clearcoat * coat;
         surface.ClearcoatRoughness = u_ClearcoatRoughness * coatRoughness;
         surface.ClearcoatNormal    = TangentToWorld(input, UnpackNormal(coatNormal, u_ClearcoatNormalScale, u_FlipGreen != 0));
+    }
+
+    if (any(u_SheenColor > 0.0))
+    {
+        const float3 sheenColor = u_SheenColorMap.Sample(u_SheenColorMapSampler, MapUV(uv, u_SheenColorMapTransform)).rgb;
+        const float sheenRoughness = u_SheenRoughnessMap.Sample(u_SheenRoughnessMapSampler, MapUV(uv, u_SheenRoughnessMapTransform)).a;
+
+        surface.SheenColor     = u_SheenColor * sheenColor;
+        surface.SheenRoughness = u_SheenRoughness * sheenRoughness;
     }
 
     return surface;
