@@ -268,10 +268,6 @@ namespace ByteForge
         meshRenderer.SetAmbientOcclusionDebug(view3D && m_ShowOcclusion && render);
         m_Canvas.SetMotionVectorDebug(view3D && m_ShowMotion);
 
-        m_Canvas.GetMeshRenderer().SetShadowCascadeDebug(view3D && m_ShowCascades);
-        m_Canvas.GetMeshRenderer().SetAmbientOcclusionDebug(view3D && m_ShowOcclusion);
-        m_Canvas.SetMotionVectorDebug(view3D && m_ShowMotion);
-
         m_Canvas.Render(tonemap,
             [&](MeshRenderer& meshes)
             {

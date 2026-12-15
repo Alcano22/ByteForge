@@ -626,6 +626,8 @@ namespace ByteForge
             throw LogicError("MeshRenderer::PrepareEnvironment: call it before BeginScene, outside any render target");
 
         m_AmbientOcclusion = environment.AmbientOcclusion;
+        if (m_Shading != MeshShading::Full)
+            m_AmbientOcclusion.Enabled = false;
 
         const Ref<EnvironmentMapAsset> map = environment.Mode == EnvironmentMode::Hdri && environment.Map.IsSet()
                                            ? AssetManager::LoadEnvironmentMap(environment.Map) : nullptr;
