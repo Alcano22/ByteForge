@@ -1,8 +1,7 @@
 #include "Engine/Assets/AssetManager.h"
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Prefab.h"
-#include "Assets/DocumentStore.h"
-#include "Assets/AsyncStore.h"
+#include "Assets/AssetStores.h"
 #include "Engine/Core/JobSystem.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/FileSystem.h"
@@ -33,6 +32,16 @@ namespace ByteForge
 {
     namespace
     {
+        std::vector<Scope<AssetStore>>& AssetStores::Stores()
+        {
+            static std::vector<Scope<AssetStore>> stores;
+            return stores;
+        }
+
+        using AssetStores::Async;
+        using AssetStores::Documents;
+        using AssetStores::ForEachStore;
+
         struct PendingModel
         {
             AssetMetadata Metadata;
@@ -48,96 +57,7 @@ namespace ByteForge
         std::unordered_map<UUID, Ref<Mesh>> s_Meshes;
         std::unordered_map<UUID, std::vector<UUID>> s_MeshMaterials;
         u64 s_MeshMaterialsRevision = 0;
-        Ref<Texture2D> s_BlackTexture;
         fs::path s_FontCacheDirectory;
-        Ref<Texture2D> s_Fallback;
-
-        constexpr UUID BuiltInFont{ 0 };
-
-        fs::path GetBuiltInFontPath()
-        {
-            return RuntimePaths::GetDataDirectory() / "fonts" / "inter_regular.ttf";
-        }
-
-        const Ref<Texture2D>& Fallback()
-        {
-            if (!s_Fallback)
-            {
-                constexpr std::array<std::byte, 4> magenta{ std::byte{ 255 }, std::byte{ 0 },
-                                                            std::byte{ 255 }, std::byte{ 255 } };
-                s_Fallback = Texture2D::Create(1, 1, magenta,
-                                               { .Filter = TextureFilter::Nearest, .GenerateMips = false });
-            }
-            return s_Fallback;
-        }
-
-        const Ref<Texture2D>& BlackTexture()
-        {
-            if (!s_BlackTexture)
-            {
-                constexpr std::array<std::byte, 4> black{ std::byte{ 0 }, std::byte{ 0 },
-                                                          std::byte{ 0 }, std::byte{ 255 } };
-                s_BlackTexture = Texture2D::Create(1, 1, black, {
-                    .Format       = ImageFormat::RGBA8_UNORM,
-                    .Filter       = TextureFilter::Nearest,
-                    .GenerateMips = false
-                });
-            }
-            return s_BlackTexture;
-        }
-
-        std::vector<Scope<AssetStore>>& Stores()
-        {
-            static std::vector<Scope<AssetStore>> stores;
-            return stores;
-        }
-
-        template<typename TStore>
-        TStore& StoreOf()
-        {
-            static TStore& store = []() -> TStore&
-            {
-                auto created = MakeScope<TStore>();
-                TStore& result = *created;
-                Stores().push_back(std::move(created));
-                return result;
-            }();
-            return store;
-        }
-
-        template<typename TAsset>
-        DocumentStore<TAsset>& Documents() { return StoreOf<DocumentStore<TAsset>>(); }
-
-        template<typename TAsset>
-        AsyncStore<TAsset>& Async() { return StoreOf<AsyncStore<TAsset>>(); }
-
-        template<typename Fn>
-        void ForEachStore(Fn&& fn)
-        {
-            std::vector<Scope<AssetStore>>& stores = Stores();
-            const usize count = stores.size();
-            for (usize i = 0; i < count; ++i)
-                fn(*stores[i]);
-        }
-
-        std::vector<std::byte> ToHalfPixels(const EnvironmentImage& image)
-        {
-            constexpr f32 maxHalf = 65504.0f;
-
-            std::vector<std::byte> bytes(image.Pixels.size() * 4 * sizeof(u16));
-            auto* halves = reinterpret_cast<u16*>(bytes.data());
-
-            for (usize i = 0; i < image.Pixels.size(); ++i)
-            {
-                const glm::vec3 color = glm::min(image.Pixels[i], glm::vec3(maxHalf));
-                halves[i * 4 + 0] = glm::packHalf1x16(color.r);
-                halves[i * 4 + 1] = glm::packHalf1x16(color.g);
-                halves[i * 4 + 2] = glm::packHalf1x16(color.b);
-                halves[i * 4 + 3] = glm::packHalf1x16(1.0f);
-            }
-
-            return bytes;
-        }
 
         void CompileShader(ShaderAsset& asset, const AssetMetadata& metadata)
         {
@@ -346,193 +266,6 @@ namespace ByteForge
         }
     }
 
-    template<>
-    struct AsyncAssetTraits<TextureAsset>
-    {
-        struct Decoded
-        {
-            DecodedImage Image;
-            TextureSettings Settings;
-        };
-
-        static constexpr std::string_view Name = "texture";
-
-        [[nodiscard]] static Ref<TextureAsset> CreatePlaceholder(const UUID handle)
-        {
-            return MakeRef<TextureAsset>(handle, Fallback());
-        }
-
-        [[nodiscard]] static Result<AsyncJob<Decoded>> PrepareJob(const UUID handle)
-        {
-            AssetMetadata metadata;
-            if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Texture2D)
-                return Unexpected("{} is not a known texture asset", static_cast<u64>(handle));
-
-            const TextureAssetSettings* stored = metadata.GetSettings<TextureAssetSettings>();
-            const TextureSettings settings = stored != nullptr ? GetLoadSettings(*stored) : TextureSettings{};
-            const std::optional<usize> modelImage = metadata.IsSubAsset() ? std::optional(metadata.SubIndex)
-                                                                          : std::nullopt;
-
-            return [path = metadata.Path, settings, modelImage, source = AssetRegistry::GetSource()]()
-                -> Result<Decoded>
-            {
-                Result<std::vector<std::byte>> file = source.Read(path);
-                if (!file)
-                    return Unexpected(std::move(file.error()));
-
-                Result<std::vector<std::byte>> encoded = std::vector<std::byte>{};
-                if (modelImage)
-                {
-                    const fs::path directory = path.parent_path();
-                    encoded = ReadModelImage(*file, [&](const fs::path& relative)
-                    {
-                        return source.Read((directory / relative).lexically_normal());
-                    }, *modelImage);
-                } else
-                    encoded = std::move(file);
-
-                if (!encoded)
-                    return Unexpected(std::move(encoded.error()));
-
-                auto image = DecodeImage(*encoded, ToGenericUtf8(path));
-                if (!image)
-                    return Unexpected(std::move(image.error()));
-
-                return Decoded{ .Image = std::move(*image), .Settings = settings };
-            };
-        }
-
-        static void Finish(TextureAsset& asset, Decoded decoded)
-        {
-            const DecodedImage& image = decoded.Image;
-            asset.m_Texture = Texture2D::Create(image.Width, image.Height, image.Pixels, decoded.Settings);
-        }
-    };
-
-    template<>
-    struct AsyncAssetTraits<EnvironmentMapAsset>
-    {
-        struct Decoded
-        {
-            EnvironmentImage Image;
-            EnvironmentImage Probe;
-            glm::uvec2 SourceSize{ 0 };
-        };
-
-        static constexpr std::string_view Name = "environment map";
-
-        [[nodiscard]] static Ref<EnvironmentMapAsset> CreatePlaceholder(const UUID handle)
-        {
-            return MakeRef<EnvironmentMapAsset>(handle, BlackTexture());
-        }
-
-        [[nodiscard]] static Result<AsyncJob<Decoded>> PrepareJob(const UUID handle)
-        {
-            AssetMetadata metadata;
-            if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::EnvironmentMap)
-                return Unexpected("{} is not a known environment map", static_cast<u64>(handle));
-
-            const auto* settings = metadata.GetSettings<EnvironmentMapSettings>();
-            const u32 maxWidth = settings != nullptr ? settings->MaxWidth : EnvironmentMapSettings{}.MaxWidth;
-
-            return [path = metadata.Path, maxWidth, source = AssetRegistry::GetSource()]() -> Result<Decoded>
-            {
-                const Result<std::vector<std::byte>> file = source.Read(path);
-                if (!file)
-                    return Unexpected(file.error());
-
-                Result<EnvironmentImage> image = DecodeHdrImage(*file, ToGenericUtf8(path));
-                if (!image)
-                    return Unexpected(std::move(image.error()));
-
-                Decoded decoded;
-                decoded.SourceSize = { image->Width, image->Height };
-                decoded.Image = DownsampleEnvironment(*image, maxWidth);
-                decoded.Probe = DownsampleEnvironment(decoded.Image, EnvironmentProbeWidth);
-                return decoded;
-            };
-        }
-
-        static void Finish(EnvironmentMapAsset& asset, Decoded decoded)
-        {
-            const EnvironmentImage& image = decoded.Image;
-            asset.m_Texture = Texture2D::Create(image.Width, image.Height, ToHalfPixels(image), {
-                .Format       = ImageFormat::RGBA16F,
-                .Filter       = TextureFilter::Linear,
-                .Wrap         = TextureWrap::Repeat,
-                .GenerateMips = true
-            });
-            asset.m_Probe = std::move(decoded.Probe);
-            asset.m_SourceSize = decoded.SourceSize;
-        }
-
-        static void OnSettled(EnvironmentMapAsset& asset) { ++asset.m_Revision; }
-    };
-
-    template<>
-    struct AsyncAssetTraits<FontAsset>
-    {
-        using Decoded = FontAtlasData;
-
-        static constexpr std::string_view Name = "font";
-
-        [[nodiscard]] static Ref<FontAsset> CreatePlaceholder(const UUID handle)
-        {
-            return MakeRef<FontAsset>(handle);
-        }
-
-        [[nodiscard]] static Result<AsyncJob<Decoded>> PrepareJob(const UUID handle)
-        {
-            if (AssetRegistry::IsPacked())
-            {
-                std::string entry = AssetRegistry::FontAtlasEntry(handle);
-                if (AssetRegistry::ContainsFile(entry))
-                {
-                    return [entry = std::move(entry), source = AssetRegistry::GetSource()]() -> Result<Decoded>
-                    {
-                        const Result<std::vector<std::byte>> file = source.Read(entry);
-                        if (!file)
-                            return Unexpected(file.error());
-                        return DeserializeFontAtlas(*file);
-                    };
-                }
-            }
-
-            if (handle == BuiltInFont)
-            {
-                return [path = GetBuiltInFontPath()]() -> Result<Decoded>
-                {
-                    const Result<std::vector<std::byte>> file = ReadBinaryFile(path);
-                    if (!file)
-                        return Unexpected(file.error());
-
-                    fs::path prebuilt = path;
-                    prebuilt.replace_extension(FontAtlasExtension);
-
-                    return LoadOrBuildFontAtlas(*file, prebuilt, StoredFontAtlas::Prebuilt);
-                };
-            }
-
-            AssetMetadata metadata;
-            if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Font)
-                return Unexpected("{} is not a known font", static_cast<u64>(handle));
-
-            return [path = metadata.Path, source = AssetRegistry::GetSource(),
-                    cached = AssetManager::GetFontCacheFile(handle)]() -> Result<Decoded>
-            {
-                const Result<std::vector<std::byte>> file = source.Read(path);
-                if (!file)
-                    return Unexpected(file.error());
-                return LoadOrBuildFontAtlas(*file, cached, StoredFontAtlas::Cache);
-            };
-        }
-
-        static void Finish(FontAsset& asset, Decoded decoded)
-        {
-            asset.m_Font = MakeRef<Font>(std::move(decoded));
-        }
-    };
-
     MaterialData DocumentAssetTraits<MaterialAsset>::ReadSubAsset(const AssetMetadata& metadata)
     {
         return ReadModelMaterial(metadata);
@@ -564,7 +297,7 @@ namespace ByteForge
         {
             CORE_WARN("AssetManager: sprite {} is missing", static_cast<u64>(handle));
 
-            auto missing = MakeRef<TextureAsset>(UUID(0), Fallback());
+            auto missing = AsyncAssetTraits<TextureAsset>::CreatePlaceholder(UUID(0));
             missing->m_State = AssetLoadState::Failed;
             return MakeRef<Sprite>(handle, std::move(missing), std::nullopt, glm::vec2(0.5f), 1.0f);
         }
@@ -1134,8 +867,7 @@ namespace ByteForge
         s_MeshMaterials.clear();
         s_PendingModels.clear();
         s_Models.clear();
-        s_BlackTexture.reset();
-        s_Fallback.reset();
+        ReleasePlaceholderTextures();
         Prefab::Clear();
     }
 

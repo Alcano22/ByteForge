@@ -164,6 +164,7 @@ add_library(Engine SHARED
         src/Assets/DirectoryWatcher.cpp
         src/Assets/AssetHotReload.cpp
         src/Assets/PhysicsMaterial.cpp
+        src/Assets/AsyncAssetTraits.cpp
         src/Audio/AudioEngine.cpp
         src/Audio/AudioSystem.cpp
         src/Audio/AudioSpatial.cpp
