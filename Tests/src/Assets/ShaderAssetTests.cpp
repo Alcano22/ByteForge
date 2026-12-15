@@ -6,6 +6,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
+
 using namespace ByteForge;
 using namespace ByteForge::Tests;
 

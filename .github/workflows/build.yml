@@ -142,7 +142,7 @@ jobs:
       - name: Install system packages
         run: >
           dnf install -y --setopt=install_weak_deps=False
-          git gcc-c++ clang make patch perl pkgconf-pkg-config
+          git gcc-c++ clang lld make patch perl pkgconf-pkg-config
           autoconf autoconf-archive automake libtool bison flex gperf python3
           zip unzip tar curl which diffutils findutils file libicu kernel-headers
           libXinerama-devel libXcursor-devel libXrandr-devel libXi-devel mesa-libGLU-devel
