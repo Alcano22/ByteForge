@@ -34,6 +34,7 @@ namespace ByteForge
         static constexpr u32 MaxSampledImagesPerSet  = MaxMaterialSetTextures;
         static constexpr u32 MaxSamplersPerSet       = MaxMaterialSetSamplers;
         static constexpr u32 MaxStorageBuffersPerSet = MaxMaterialSetStorageBuffers;
+        static constexpr u32 MaxStorageImagesPerSet  = MaxMaterialSetStorageImages;
 
     private:
         const VulkanDevice& m_Device;

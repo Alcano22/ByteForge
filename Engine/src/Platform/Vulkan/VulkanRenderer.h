@@ -5,6 +5,7 @@
 #include "Engine/Renderer/ViewportRect.h"
 #include "Engine/Renderer/RenderTarget.h"
 #include "Engine/Renderer/DispatchSize.h"
+#include "Renderer/StorageAccess.h"
 
 #include <vulkan/vulkan.h>
 
@@ -98,5 +99,6 @@ namespace ByteForge
 
         std::optional<ViewportRect> m_SwapchainViewport;
         bool m_ComputeWritesPending = false;
+        std::vector<StorageUse> m_StorageUses;
     };
 }

@@ -41,6 +41,7 @@ namespace ByteForge
         [[nodiscard]] Ref<UniformBuffer> CreateUniformBuffer(u32 size) override;
 
         [[nodiscard]] Ref<StorageBuffer> CreateStorageBuffer(u64 size) override;
+        [[nodiscard]] Ref<StorageTexture> CreateStorageTexture(const StorageTextureSpec& spec) override;
 
         [[nodiscard]] Ref<Shader> CreateShader(const std::string& vertexSource,
                                                const std::string& fragmentSource) override;

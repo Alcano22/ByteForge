@@ -8,6 +8,7 @@
 #include "Platform/Vulkan/VulkanSampledTexture.h"
 #include "Platform/Vulkan/VulkanUniformBuffer.h"
 #include "Platform/Vulkan/VulkanStorageBuffer.h"
+#include "Platform/Vulkan/VulkanStorageTexture.h"
 
 #include <algorithm>
 #include <cstring>
@@ -48,6 +49,10 @@ namespace ByteForge
                 case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
                     m_BufferSlots.push_back({ .Name = binding.Name, .Binding = binding.Binding,
                                               .ReadOnly = binding.ReadOnly });
+                    break;
+
+                case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE:
+                    m_ImageSlots.push_back({ .Name = binding.Name, .Binding = binding.Binding });
                     break;
 
                 default: break;
@@ -151,6 +156,8 @@ namespace ByteForge
                 "Material texture '{}' changed after the material was drawn in the same frame", name);
         }
 
+        const auto* sampled = dynamic_cast<const VulkanSampledTexture*>(texture.get());
+        slot->Access = sampled != nullptr ? sampled->GetAccessState() : nullptr;
         slot->Texture = texture;
         std::ranges::fill(m_FrameDirty, true);
     }
@@ -184,6 +191,33 @@ namespace ByteForge
         std::ranges::fill(m_FrameDirty, true);
     }
 
+    void VulkanMaterial::SetStorageTexture(const std::string_view name, const Ref<StorageTexture>& texture)
+    {
+        const auto slot = std::ranges::find(m_ImageSlots, name, &StorageImageSlot::Name);
+        if (slot == m_ImageSlots.end())
+        {
+            if (std::ranges::contains(m_TextureSlots, name, &TextureSlot::Name))
+            {
+                SetTexture(name, texture);
+                return;
+            }
+
+            throw Error("Shader has neither a RWTexture2D nor a Texture2D '{}'; note that the shader compiler "
+                        "removes resources the shader does not use", name);
+        }
+
+        if (!texture)
+            throw LogicError("Storage texture '{}' must not be null", name);
+
+        if (slot->Texture == texture) return;
+
+        if (WasDrawnThisFrame())
+            throw LogicError("Storage texture '{}' changed after it was used in the same frame", name);
+
+        slot->Texture = texture;
+        std::ranges::fill(m_FrameDirty, true);
+    }
+
     void VulkanMaterial::Flush()
     {
         for (const TextureSlot& slot : m_TextureSlots)
@@ -198,6 +232,12 @@ namespace ByteForge
                 throw LogicError("Storage buffer '{}' was not set before use", slot.Name);
         }
 
+        for (const StorageImageSlot& slot : m_ImageSlots)
+        {
+            if (!slot.Texture)
+                throw LogicError("Storage texture '{}' was not set before use", slot.Name);
+        }
+
         m_LastDrawFrame = VulkanContext::Get().GetFrameData().GetFrameNumber();
 
         if (m_Sets.empty()) return;
@@ -210,6 +250,7 @@ namespace ByteForge
 
         WriteTextureDescriptors(frame);
         WriteStorageBufferDescriptors(frame);
+        WriteStorageImageDescriptors(frame);
 
         m_FrameDirty[frame] = false;
     }
@@ -248,7 +289,7 @@ namespace ByteForge
 
             imageInfos.push_back({
                 .imageView   = texture->GetSampledView(),
-                .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+                .imageLayout = texture->GetSampledLayout()
             });
             writes.push_back({
                 .sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
@@ -303,5 +344,55 @@ namespace ByteForge
 
         vkUpdateDescriptorSets(VulkanContext::Get().GetDevice().GetHandle(),
                                static_cast<u32>(writes.size()), writes.data(), 0, nullptr);
+    }
+
+    void VulkanMaterial::WriteStorageImageDescriptors(const u32 frame) const
+    {
+        if (m_ImageSlots.empty()) return;
+
+        std::vector<VkDescriptorImageInfo> imageInfos;
+        imageInfos.reserve(m_ImageSlots.size());
+
+        std::vector<VkWriteDescriptorSet> writes;
+        writes.reserve(m_ImageSlots.size());
+
+        for (const StorageImageSlot& slot : m_ImageSlots)
+        {
+            const auto& texture = static_cast<const VulkanStorageTexture&>(*slot.Texture);
+
+            imageInfos.push_back({ .imageView = texture.GetStorageView(), .imageLayout = VK_IMAGE_LAYOUT_GENERAL });
+            writes.push_back({
+                .sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .dstSet          = m_Sets[frame],
+                .dstBinding      = slot.Binding,
+                .descriptorCount = 1,
+                .descriptorType  = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                .pImageInfo      = &imageInfos.back()
+            });
+        }
+
+        vkUpdateDescriptorSets(VulkanContext::Get().GetDevice().GetHandle(),
+                               static_cast<u32>(writes.size()), writes.data(), 0, nullptr);
+    }
+
+    void VulkanMaterial::CollectStorageUses(std::vector<StorageUse>& uses) const
+    {
+        for (const StorageBufferSlot& slot : m_BufferSlots)
+        {
+            uses.push_back({ .State = &static_cast<const VulkanStorageBuffer&>(*slot.Buffer).GetAccessState(),
+                             .Write = !slot.ReadOnly });
+        }
+
+        for (const StorageImageSlot& slot : m_ImageSlots)
+        {
+            uses.push_back({ .State = static_cast<const VulkanStorageTexture&>(*slot.Texture).GetAccessState(),
+                             .Write = true });
+        }
+
+        for (const TextureSlot& slot : m_TextureSlots)
+        {
+            if (slot.Access != nullptr)
+                uses.push_back({ .State = slot.Access, .Write = false });
+        }
     }
 }

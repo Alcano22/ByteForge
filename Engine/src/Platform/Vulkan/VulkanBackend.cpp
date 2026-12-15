@@ -7,6 +7,7 @@
 #include "Platform/Vulkan/VulkanIndexBuffer.h"
 #include "Platform/Vulkan/VulkanUniformBuffer.h"
 #include "Platform/Vulkan/VulkanStorageBuffer.h"
+#include "Platform/Vulkan/VulkanStorageTexture.h"
 #include "Platform/Vulkan/VulkanShaderProgram.h"
 #include "Platform/Vulkan/VulkanComputeShader.h"
 #include "Platform/Vulkan/VulkanShaderCompiler.h"
@@ -46,6 +47,11 @@ namespace ByteForge
     Ref<StorageBuffer> VulkanContext::CreateStorageBuffer(const u64 size)
     {
         return MakeVulkanObject<StorageBuffer, VulkanStorageBuffer>(size);
+    }
+
+    Ref<StorageTexture> VulkanContext::CreateStorageTexture(const StorageTextureSpec& spec)
+    {
+        return MakeVulkanObject<StorageTexture, VulkanStorageTexture>(spec);
     }
 
     Ref<Shader> VulkanContext::CreateShader(const std::string& vertexSource, const std::string& fragmentSource)

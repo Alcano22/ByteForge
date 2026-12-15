@@ -6,6 +6,7 @@
 #include "Engine/Renderer/TextureCube.h"
 #include "Engine/Renderer/TextureArray.h"
 #include "Engine/Renderer/StorageBuffer.h"
+#include "Engine/Renderer/StorageTexture.h"
 
 #include <cstddef>
 #include <span>
@@ -27,10 +28,13 @@ namespace ByteForge
 
         virtual void SetStorageBuffer(std::string_view name, const Ref<StorageBuffer>& buffer) = 0;
 
+        virtual void SetStorageTexture(std::string_view name, const Ref<StorageTexture>& texture) = 0;
+
         void Set(const std::string_view name, const Ref<Texture2D>& texture) { SetTexture(name, texture); }
         void Set(const std::string_view name, const Ref<TextureCube>& texture) { SetTexture(name, texture); }
         void Set(const std::string_view name, const Ref<TextureArray>& texture) { SetTexture(name, texture); }
         void Set(const std::string_view name, const Ref<StorageBuffer>& buffer) { SetStorageBuffer(name, buffer); }
+        void Set(const std::string_view name, const Ref<StorageTexture>& texture) { SetStorageTexture(name, texture); }
 
         template<typename T>
         void Set(const std::string_view name, const T& value)

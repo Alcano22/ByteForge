@@ -79,11 +79,12 @@ namespace ByteForge
 
     VkDescriptorPool VulkanDescriptorAllocator::CreatePool() const
     {
-        constexpr std::array<VkDescriptorPoolSize, 4> poolSizes({
+        constexpr std::array<VkDescriptorPoolSize, 5> poolSizes({
             { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, SetsPerPool * MaxUniformBuffersPerSet },
             { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,  SetsPerPool * MaxSampledImagesPerSet  },
             { VK_DESCRIPTOR_TYPE_SAMPLER,        SetsPerPool * MaxSamplersPerSet       },
-            { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, SetsPerPool * MaxStorageBuffersPerSet }
+            { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, SetsPerPool * MaxStorageBuffersPerSet },
+            { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,  SetsPerPool * MaxStorageImagesPerSet  }
         });
 
         const VkDescriptorPoolCreateInfo poolInfo{

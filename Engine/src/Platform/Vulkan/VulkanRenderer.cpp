@@ -12,7 +12,6 @@
 #include "Platform/Vulkan/VulkanStorageBuffer.h"
 #include "Platform/Vulkan/VulkanHelpers.h"
 #include "Engine/Renderer/Mesh.h"
-#include "Renderer/StorageAccess.h"
 
 #include <algorithm>
 #include <format>
@@ -37,7 +36,8 @@ namespace ByteForge
         constexpr VkAccessFlags2 GraphicsReadAccess = VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT
                                                     | VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT
                                                     | VK_ACCESS_2_INDEX_READ_BIT
-                                                    | VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
+                                                    | VK_ACCESS_2_SHADER_STORAGE_READ_BIT
+                                                    | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
 
         void CmdMemoryBarrier(const VkCommandBuffer commandBuffer, const VkMemoryBarrier2& barrier)
         {
@@ -63,6 +63,7 @@ namespace ByteForge
                 .srcAccessMask = hazards.AfterComputeWrite ? VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT : VkAccessFlags2{ 0 },
                 .dstStageMask  = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                 .dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT
+                               | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT
             });
         }
 
@@ -202,11 +203,10 @@ namespace ByteForge
 
         vulkanMaterial.Flush();
 
-        for (const VulkanMaterial::StorageBufferSlot& slot : vulkanMaterial.GetStorageBuffers())
-        {
-            RecordGraphicsRead(static_cast<const VulkanStorageBuffer&>(*slot.Buffer).GetAccessState(),
-                               m_FrameData.GetFrameNumber());
-        }
+        m_StorageUses.clear();
+        vulkanMaterial.CollectStorageUses(m_StorageUses);
+        for (const StorageUse& use : m_StorageUses)
+            RecordGraphicsRead(*use.State, m_FrameData.GetFrameNumber());
 
         if (m_FrameSkipped || resolved.Count == 0) return;
 
@@ -240,19 +240,14 @@ namespace ByteForge
 
         EndRendering();
 
-        std::vector<StorageUse> uses;
-        uses.reserve(vulkanMaterial.GetStorageBuffers().size());
-        for (const VulkanMaterial::StorageBufferSlot& slot : vulkanMaterial.GetStorageBuffers())
-        {
-            uses.push_back({ .State = &static_cast<const VulkanStorageBuffer&>(*slot.Buffer).GetAccessState(),
-                             .Write = !slot.ReadOnly });
-        }
+        m_StorageUses.clear();
+        vulkanMaterial.CollectStorageUses(m_StorageUses);
 
-        const ComputeHazards hazards = FindComputeHazards(uses);
+        const ComputeHazards hazards = FindComputeHazards(m_StorageUses);
         if (hazards.Any())
             CmdComputeBarrier(m_CurrentCommandBuffer, hazards);
 
-        if (RecordComputeUses(uses, hazards.Any(), m_FrameData.GetFrameNumber()))
+        if (RecordComputeUses(m_StorageUses, hazards.Any(), m_FrameData.GetFrameNumber()))
             m_ComputeWritesPending = true;
 
         const VkPipelineLayout pipelineLayout = pipeline.GetLayoutHandle();

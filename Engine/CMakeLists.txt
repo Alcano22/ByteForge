@@ -214,6 +214,7 @@ add_library(Engine SHARED
         src/Renderer/ThumbnailRenderer.cpp
         src/Renderer/ComputeKernel.cpp
         src/Renderer/StorageBuffer.cpp
+        src/Renderer/StorageTexture.cpp
         src/Text/FontAtlas.cpp
         src/Text/FontAtlasFile.cpp
         src/Text/Font.cpp
@@ -290,6 +291,7 @@ add_library(Engine SHARED
         src/Platform/Vulkan/VulkanSamplerCache.cpp
         src/Platform/Vulkan/VulkanBackend.cpp
         src/Platform/Vulkan/VulkanStorageBuffer.cpp
+        src/Platform/Vulkan/VulkanStorageTexture.cpp
         src/Platform/SDL/SdlGamepads.cpp
 )
 

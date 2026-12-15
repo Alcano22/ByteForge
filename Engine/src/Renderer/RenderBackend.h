@@ -18,6 +18,7 @@
 #include "Engine/Renderer/ViewportRect.h"
 #include "Engine/Renderer/DispatchSize.h"
 #include "Engine/Renderer/StorageBuffer.h"
+#include "Engine/Renderer/StorageTexture.h"
 #include "Renderer/ShaderSource.h"
 
 #include <cstddef>
@@ -39,6 +40,7 @@ namespace ByteForge
         [[nodiscard]] virtual Ref<UniformBuffer> CreateUniformBuffer(u32 size) = 0;
 
         [[nodiscard]] virtual Ref<StorageBuffer> CreateStorageBuffer(u64 size) = 0;
+        [[nodiscard]] virtual Ref<StorageTexture> CreateStorageTexture(const StorageTextureSpec& spec) = 0;
 
         [[nodiscard]] virtual Ref<Shader> CreateShader(const std::string& vertexSource,
                                                        const std::string& fragmentSource) = 0;

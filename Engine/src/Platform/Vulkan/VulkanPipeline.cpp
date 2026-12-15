@@ -159,6 +159,7 @@ namespace ByteForge
             u32 sampledImages = 0;
             u32 samplers = 0;
             u32 storageBuffers = 0;
+            u32 storageImages = 0;
 
             for (const ReflectedDescriptorBinding& binding : reflection.Bindings)
             {
@@ -198,10 +199,19 @@ namespace ByteForge
                             ++storageBuffers;
                             break;
 
+                        case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE:
+                            if (kind != ShaderKind::Compute)
+                            {
+                                throw Error("'{}' (set 1, binding {}) is a RWTexture2D, but only compute shaders "
+                                            "may write textures, use Texture2D here", binding.Name, binding.Binding);
+                            }
+                            ++storageImages;
+                            break;
+
                         default:
                             throw Error(
-                                "Unsupported shader resource '{}' ({}, set 1, binding {}): materials support one "
-                                "uniform buffer, Texture2D and SamplerState resources",
+                                "Unsupported shader resource '{}' ({}, set 1, binding {}): set 1 supports one "
+                                "uniform buffer, Texture2D, SamplerState, StructuredBuffer and RWTexture2D resources",
                                 binding.Name, DescriptorTypeName(binding.Type), binding.Binding);
                     }
                     continue;
@@ -242,6 +252,18 @@ namespace ByteForge
             {
                 throw Error("This GPU supports {} storage buffers per shader stage, but the shader declares {}",
                             limits.maxPerStageDescriptorStorageBuffers, storageBuffers);
+            }
+
+            if (storageImages > VulkanDescriptorAllocator::MaxStorageImagesPerSet)
+            {
+                throw Error("A shader supports at most {} storage textures in set 1, but it declares {}",
+                            VulkanDescriptorAllocator::MaxStorageImagesPerSet, storageImages);
+            }
+
+            if (storageImages > limits.maxPerStageDescriptorStorageImages)
+            {
+                throw Error("This GPU supports {} storage textures per shader stage, but the shader declares {}",
+                            limits.maxPerStageDescriptorStorageImages, storageImages);
             }
 
             for (const ReflectedDescriptorBinding& sampler : reflection.Bindings)

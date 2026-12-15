@@ -129,6 +129,13 @@ namespace ByteForge
             if (binding->count != 1)
                 throw Error("Descriptor arrays are not supported yet");
 
+            if (binding->descriptor_type == SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_IMAGE &&
+                binding->image.image_format == SpvImageFormatUnknown)
+            {
+                throw Error("RWTexture2D '{}' needs a format, e.g. [[vk::image_format(\"rgba16f\")]] "
+                            "RWTexture2D<float4> {};", binding->name, binding->name);
+            }
+
             ReflectedDescriptorBinding reflected{
                 .Name     = binding->name != nullptr ? binding->name : "",
                 .Set      = binding->set,
