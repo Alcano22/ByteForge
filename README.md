@@ -33,10 +33,12 @@ It is a solo project and still before 1.0, so expect APIs to move.
 **Rendering**
 - Vulkan renderer behind a thin backend abstraction, HLSL shaders compiled with DXC
 - 2D: batched sprites with materials, sprite sheets, tilemaps and 2D lights
-- 3D: physically based materials (metallic/roughness) with image-based lighting from environment maps
+- 3D: physically based materials (metallic/roughness) with image-based lighting from environment maps,
+  plus clearcoat, sheen and transmission layers
 - Directional, point and spot lights with cascaded and atlas-packed shadow maps
 - Post-processing: HDR tonemapping, bloom with lens dirt, ambient occlusion, FXAA and TAA
-- glTF model import with generated tangents (MikkTSpace)
+- glTF model import with generated tangents (MikkTSpace), a texture transform per map, and the clearcoat,
+  sheen and transmission material extensions
 - MSDF text with rich-text tags, fonts prebuilt into atlases at build and export time
 
 **Scene and gameplay**
