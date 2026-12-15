@@ -503,9 +503,9 @@ namespace ByteForge::EditorUI
             return changed;
         }
 
-        bool ResetMenu(const bool enabled)
+        bool ResetMenu(const char* id, const bool enabled)
         {
-            if (!enabled || !ImGui::BeginPopupContextItem())
+            if (!enabled || !ImGui::BeginPopupContextItem(id))
                 return false;
 
             const bool picked = ImGui::MenuItem("Reset to Default");
@@ -529,11 +529,11 @@ namespace ByteForge::EditorUI
 
             bool edited = ImGui::DragFloat2("Tiling", glm::value_ptr(tiling), 0.01f);
             ImGui::SetItemTooltip("How often this map repeats, on top of the material's Tiling");
-            bool reset = ResetMenu(stored);
+            bool reset = ResetMenu("##ResetTiling", stored);
 
             edited |= ImGui::DragFloat2("Offset", glm::value_ptr(offset), 0.01f);
             ImGui::SetItemTooltip("Shifts this map, on top of the material's Offset; 1 is one full texture");
-            reset |= ResetMenu(stored);
+            reset |= ResetMenu("##ResetOffset", stored);
 
             ImGui::Unindent();
             ImGui::PopID();
