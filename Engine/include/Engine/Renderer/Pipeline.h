@@ -15,6 +15,7 @@ namespace ByteForge
     enum class FrontFace { Clockwise, CounterClockwise };
     enum class BlendMode { None, Alpha, Additive, Multiply, Premultiplied };
     enum class CompareOp { Less, LessOrEqual, Always };
+    enum class PolygonMode { Fill, Line };
 
     struct ColorAttachment
     {
@@ -31,6 +32,7 @@ namespace ByteForge
         PrimitiveTopology Topology = PrimitiveTopology::TriangleList;
         CullMode Cull = CullMode::None;
         FrontFace Front = FrontFace::Clockwise;
+        PolygonMode Polygon = PolygonMode::Fill;
 
         std::vector<ColorAttachment> ColorAttachments{ ColorAttachment{} };
         ImageFormat DepthFormat = ImageFormat::None;

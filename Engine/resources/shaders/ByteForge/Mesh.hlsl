@@ -449,6 +449,7 @@ float4 StraightColor(float3 color) { return float4(color, 1.0); }
 float4 StraightColor(float4 color) { return color; }
 
 static const uint SceneColorFlag = 1u << 4;
+static const uint UnlitFlag      = 1u << 5;
 
 float3 SampleRefraction(float3 worldPosition, float3 N, float3 V, float ior, float thickness, float roughness)
 {
@@ -482,6 +483,9 @@ float3 EnvironmentSpecular(float3 R, float roughness, float NoV, float3 f0, out 
 
 float4 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
 {
+    if ((u_Draw.Flags & UnlitFlag) != 0)
+        return ComposeSurface(surface.BaseColor, float3(0.0, 0.0, 0.0), surface.Alpha);
+
     const float3 N = normalize(surface.Normal);
     const float3 V = normalize(u_CameraPosition.xyz - worldPosition);
     const float NoV = max(dot(N, V), 1e-4);

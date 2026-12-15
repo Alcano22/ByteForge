@@ -33,9 +33,9 @@ namespace ByteForge
             throw LogicError("Unknown PrimitiveTopology");
         }
 
-        VkCullModeFlags ToVk(const CullMode cullMode)
+        VkCullModeFlags ToVk(const CullMode mode)
         {
-            switch (cullMode)
+            switch (mode)
             {
                 case CullMode::None:  return VK_CULL_MODE_NONE;
                 case CullMode::Front: return VK_CULL_MODE_FRONT_BIT;
@@ -43,6 +43,11 @@ namespace ByteForge
             }
 
             throw LogicError("Unknown CullMode");
+        }
+
+        VkPolygonMode ToVk(const PolygonMode mode)
+        {
+            return mode == PolygonMode::Line ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
         }
 
         VkFrontFace ToVk(const FrontFace frontFace)
@@ -438,7 +443,7 @@ namespace ByteForge
             .sType                   = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
             .depthClampEnable        = VK_FALSE,
             .rasterizerDiscardEnable = VK_FALSE,
-            .polygonMode             = VK_POLYGON_MODE_FILL,
+            .polygonMode             = ToVk(spec.Polygon),
             .cullMode                = ToVk(spec.Cull),
             .frontFace               = ToVk(spec.Front),
             .depthBiasEnable         = VK_FALSE,

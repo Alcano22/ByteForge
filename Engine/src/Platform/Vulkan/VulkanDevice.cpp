@@ -150,6 +150,7 @@ namespace ByteForge
         vkGetPhysicalDeviceFeatures2(device, &features2);
 
         return features2.features.independentBlend &&
+               features2.features.fillModeNonSolid &&
                features13.shaderDemoteToHelperInvocation &&
                features13.dynamicRendering &&
                features13.synchronization2;
@@ -205,7 +206,8 @@ namespace ByteForge
         }
 
         constexpr VkPhysicalDeviceFeatures deviceFeatures{
-            .independentBlend = VK_TRUE
+            .independentBlend = VK_TRUE,
+            .fillModeNonSolid = VK_TRUE
         };
 
         VkPhysicalDeviceVulkan13Features features13{

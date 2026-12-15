@@ -134,6 +134,18 @@ namespace ByteForge
         constexpr f32 TransparentShadowCutoff = 0.5f;
 
         constexpr u32 SceneColorFlag = 1u << 4;
+        constexpr u32 UnlitFlag      = 1u << 5;
+
+        constexpr f32 ShadedAmbient = 0.08f;
+        constexpr glm::vec4 WireframeColor{ 0.8f, 0.8f, 0.8f, 1.0f };
+
+        AmbientSH ConstantAmbient(const f32 level)
+        {
+            AmbientSH ambient{};
+            ambient[0] = glm::vec3(level / 0.282095f);
+            return ambient;
+        }
+
         constexpr ImageFormat SceneCopyFormat = ImageFormat::RGBA16F;
 
         constexpr u32 MinShadowTile = 128;
@@ -256,6 +268,29 @@ namespace ByteForge
             .DepthTest        = false,
             .DepthWrite       = false
         }));
+
+        std::vector<ColorAttachment> wireframeAttachments{
+            { .Format = spec.ColorFormat },
+            { .Format = spec.VelocityFormat, .WriteEnabled = false }
+        };
+        std::vector<std::string> wireframeDefines;
+        if (spec.EntityIdFormat != ImageFormat::None)
+        {
+            wireframeAttachments.push_back({ .Format = spec.EntityIdFormat });
+            wireframeDefines.emplace_back("ENTITY_ID");
+        }
+
+        m_Wireframe = Material::Create(Pipeline::Create({
+            .Shader           = Shader::Load(GetBuiltInShaderPath("MeshWireframe.hlsl"), std::move(wireframeDefines)),
+            .VertexLayout     = MeshVertex::GetLayout(),
+            .Cull             = CullMode::None,
+            .Polygon          = PolygonMode::Line,
+            .ColorAttachments = std::move(wireframeAttachments),
+            .DepthFormat      = spec.DepthFormat,
+            .DepthTest        = false,
+            .DepthWrite       = false
+        }));
+
         m_FullscreenTriangle = MeshPrimitives::CreateFullscreenTriangle();
 
         constexpr std::array<std::byte, 4> black{ std::byte{ 0 }, std::byte{ 0 },
@@ -504,6 +539,12 @@ namespace ByteForge
                                               static_cast<f32>(m_EnvironmentSpecular->GetMipLevels() - 1),
                                               m_SpecularReady ? 1.0f : 0.0f);
 
+        if (m_Shading != MeshShading::Full)
+        {
+            sceneEnvironment.AmbientSH = ConstantAmbient(m_Shading == MeshShading::Shaded ? ShadedAmbient : 0.0f);
+            sceneEnvironment.Specular.w = 0.0f;
+        }
+
         m_InverseViewProjection = glm::inverse(camera.GetViewProjection());
         m_CameraPosition = camera.GetPosition();
 
@@ -627,6 +668,8 @@ namespace ByteForge
         m_Shadows = {};
         m_LocalShadowTiles.clear();
         m_LocalShadowLights.clear();
+
+        if (m_Shading == MeshShading::Wireframe || m_Shading == MeshShading::Flat) return;
         if (Renderer::IsFrameSkipped()) return;
 
         const PreparedLights3D prepared = PrepareLights3D(lights, camera.GetPosition(), m_LinearizeColors);
@@ -1242,6 +1285,21 @@ namespace ByteForge
             return;
         }
 
+        if (m_Shading == MeshShading::Wireframe)
+        {
+            const DrawData wire{
+                .ModelRows         = modelRows,
+                .PreviousModelRows = previousRows,
+                .Tint              = m_LinearizeColors ? SrgbToLinear(WireframeColor) : WireframeColor,
+                .EntityId          = entityId,
+                .Flags             = 0,
+                ._Pad              = {}
+            };
+            Renderer::Submit(m_Wireframe, mesh, wire, DrawRange{ .Count = submeshes[submesh].Count,
+                                                                 .First = submeshes[submesh].First });
+            return;
+        }
+
         const u32 surfaceMode = transparent ? 1u + static_cast<u32>(resolved->GetData().Transparency) : 0u;
 
         const DrawData data{
@@ -1249,7 +1307,8 @@ namespace ByteForge
             .PreviousModelRows = previousRows,
             .Tint              = m_LinearizeColors ? SrgbToLinear(tint) : tint,
             .EntityId          = entityId,
-            .Flags             = (receiveShadows ? 1u : 0u) | (surfaceMode << 1),
+            .Flags             = (receiveShadows ? 1u : 0u) | (surfaceMode << 1)
+                               | (m_Shading == MeshShading::Flat ? UnlitFlag : 0u),
             ._Pad              = {}
         };
 

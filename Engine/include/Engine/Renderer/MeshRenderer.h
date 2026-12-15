@@ -55,6 +55,14 @@ namespace ByteForge
     static constexpr ImageFormat PrepassVelocityFormat = ImageFormat::RG16F;
     static constexpr ImageFormat PrepassDepthFormat    = ImageFormat::Depth32F;
 
+    enum class MeshShading : u8
+    {
+        Wireframe,
+        Flat,
+        Shaded,
+        Full
+    };
+
     class BYTEFORGE_API MeshRenderer : NonCopyable
     {
     public:
@@ -77,6 +85,9 @@ namespace ByteForge
 
         void SetShadowCascadeDebug(const bool enabled) { m_ShadowCascadeDebug = enabled; }
         void SetAmbientOcclusionDebug(const bool enabled) { m_AmbientOcclusionDebug = enabled; }
+
+        [[nodiscard]] MeshShading GetShading() const { return m_Shading; }
+        void SetShading(const MeshShading shading) { m_Shading = shading; }
 
         void SetTemporalJitter(bool enabled, glm::uvec2 targetSize);
         [[nodiscard]] glm::vec2 GetJitterUV() const { return m_Jitter * 0.5f; }
@@ -176,6 +187,8 @@ namespace ByteForge
         std::array<Ref<Mesh>, magic_enum::enum_count<PrimitiveShape>()> m_Primitives;
 
         Ref<Material> m_Skybox;
+        Ref<Material> m_Wireframe;
+        MeshShading m_Shading = MeshShading::Full;
         Ref<Mesh> m_FullscreenTriangle;
         glm::mat4 m_InverseViewProjection{ 1.0f };
 
