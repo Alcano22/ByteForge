@@ -22,6 +22,9 @@ jobs:
     env:
       BYTEFORGE_VCPKG: ${{ github.workspace }}/vcpkg
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_SLOPPINESS: pch_defines,time_macros,include_file_mtime,include_file_ctime
 
     steps:
       - name: Check out
@@ -71,10 +74,21 @@ jobs:
           arch: win64_msvc2022_64
           cache: true
 
+      - name: Install ccache
+        run: choco install ccache -y --no-progress
+
+      - name: Restore ccache
+        id: ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-windows-
+
       - name: Configure
         run: |
           $env:VCPKG_ROOT = "${{ env.BYTEFORGE_VCPKG }}"
-          cmake --preset windows-release -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          cmake --preset windows-release -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR" -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Save vcpkg packages
         if: ${{ !cancelled() && steps.vcpkg-cache.outputs.cache-hit != 'true' }}
@@ -84,7 +98,20 @@ jobs:
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
       - name: Build
-        run: cmake --build --preset windows-release
+        run: |
+          ccache --zero-stats
+          cmake --build --preset windows-release
+          
+      - name: ccache statistics
+        if: ${{ !cancelled() }}
+        run: ccache --show-stats
+
+      - name: Save ccache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
 
       - name: Test
         run: ctest --preset windows-release -j $env:NUMBER_OF_PROCESSORS
