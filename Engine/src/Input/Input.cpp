@@ -336,6 +336,11 @@ namespace ByteForge
         return s_State.Viewport && s_State.Viewport->CapturesMouse;
     }
 
+    bool Input::ViewportCapturesKeyboard()
+    {
+        return s_State.Viewport && s_State.Viewport->CapturesKeyboard;
+    }
+
     bool Input::IsKeyboardBlocked() { return s_State.KeyboardBlocked; }
     void Input::SetKeyboardBlocked(const bool blocked) { s_State.KeyboardBlocked = blocked; }
 

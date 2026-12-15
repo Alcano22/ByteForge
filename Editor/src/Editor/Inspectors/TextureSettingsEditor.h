@@ -4,5 +4,5 @@
 
 namespace ByteForge::EditorUI
 {
-    bool EditTextureSettings(TextureSettings& settings);
+    bool EditTextureSettings(TextureSettings& settings, bool linearOnly = false);
 }

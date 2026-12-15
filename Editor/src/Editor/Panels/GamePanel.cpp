@@ -40,7 +40,8 @@ namespace ByteForge
 
     GamePanel::GamePanel(EditorContext& context)
         : EditorPanel(context, Name),
-          m_Canvas({ .ClearColor = DefaultCamera.ClearColor, .FixedAspect = DefaultCamera.FixedAspect, .UI = true }) {}
+          m_Canvas({ .ClearColor = DefaultCamera.ClearColor, .FixedAspect = DefaultCamera.FixedAspect,
+                     .UI = true, .InputItem = true }) {}
 
     void GamePanel::OnUpdate(Timestep)
     {
@@ -58,15 +59,24 @@ namespace ByteForge
 
         const glm::vec2 size = m_Canvas.GetSize();
         const f32 aspect = settings.UseFixedAspect ? settings.FixedAspect : size.x / size.y;
-        const OrthographicCamera camera = MakeSceneCamera(settings, transform, aspect);
+        const SceneCamera camera = MakeSceneCamera(settings, transform, aspect);
 
         GetContext().GameViewSize = size;
 
-        m_Canvas.Render([&](Renderer2D& sprites, LineRenderer&)
-        {
-            scene->Render(sprites, camera);
-            GameUI::Render(*scene, m_Canvas.GetUIRenderer(), size);
-        });
+        m_Canvas.Render(settings.Tonemap,
+            [&](MeshRenderer& meshes)
+            {
+                m_SceneRenderer.PrepareRendering(*scene, meshes, camera);
+            },
+            [&](MeshRenderer& meshes)
+            {
+                m_SceneRenderer.RenderMeshes(*scene, meshes, camera, settings.Background == CameraBackground::Skybox);
+            },
+            [&](Renderer2D& sprites, LineRenderer&)
+            {
+                m_SceneRenderer.RenderSprites(*scene, sprites, camera);
+                GameUI::Render(*scene, m_Canvas.GetUIRenderer(), size);
+            });
     }
 
     void GamePanel::OnImGuiRender()
@@ -111,9 +121,10 @@ namespace ByteForge
             m_MouseCaptured = true;
 
         Input::SetViewport({
-            .Size          = m_Canvas.GetSize(),
-            .MousePosition = m_Canvas.ToViewport(ImGui::GetIO().MousePos),
-            .CapturesMouse = m_Canvas.IsHovered() || m_MouseCaptured
+            .Size             = m_Canvas.GetSize(),
+            .MousePosition    = m_Canvas.ToViewport(ImGui::GetIO().MousePos),
+            .CapturesMouse    = m_Canvas.IsHovered() || m_MouseCaptured,
+            .CapturesKeyboard = m_Canvas.IsActive()
         });
     }
 

@@ -4,6 +4,7 @@
 
 #include <Engine/Core/Layer.h>
 #include <Engine/Scene/Scene.h>
+#include <Engine/Assets/AssetHotReload.h>
 
 namespace ByteForge
 {
@@ -23,5 +24,6 @@ namespace ByteForge
     private:
         EditorContext m_Context;
         Scene m_Scene;
+        Scope<AssetHotReload> m_HotReload;
     };
 }

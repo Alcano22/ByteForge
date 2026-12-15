@@ -1,6 +1,7 @@
 #include "Editor/Panels/SettingsPanel.h"
 #include "Editor/EditorContext.h"
 #include "Editor/Settings/ProjectGeneralPage.h"
+#include "Editor/Settings/ProjectGraphicsPage.h"
 #include "Editor/Settings/ThemeSettingsPage.h"
 #include "Editor/Settings/ToolingSettingsPage.h"
 #include "Editor/Settings/WindowSettingsPage.h"
@@ -46,6 +47,7 @@ namespace ByteForge
         m_Open = false;
 
         m_Pages.push_back(MakeScope<ProjectGeneralPage>());
+        m_Pages.push_back(MakeScope<ProjectGraphicsPage>());
         m_Pages.push_back(MakeScope<ThemeSettingsPage>());
         m_Pages.push_back(MakeScope<WindowSettingsPage>());
         m_Pages.push_back(MakeScope<ToolingSettingsPage>());

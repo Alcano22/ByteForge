@@ -1,5 +1,6 @@
 #include "Scripting/API/CoreAPI.h"
 #include "Scripting/API/TilemapAPI.h"
+#include "Scripting/API/ScriptQuaternion.h"
 
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Prefab.h"
@@ -9,6 +10,8 @@
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/RaycastHit2D.h"
 #include "Engine/Scene/SceneCamera.h"
+#include "Engine/Scene/ScenePhysics.h"
+#include "Engine/Scene/SceneRuntime.h"
 #include "Engine/Scripting/API/ScriptAPI.h"
 
 #include <algorithm>
@@ -32,6 +35,15 @@ namespace ByteForge
                 throw ScriptError("No scene is running");
 
             return *context.ActiveScene;
+        }
+
+        SceneRuntime& RequireRuntime(const ScriptCallContext& context)
+        {
+            SceneRuntime* runtime = RequireScene(context).GetRuntime();
+            if (runtime == nullptr)
+                throw ScriptError("The scene is not running");
+
+            return *runtime;
         }
 
         TransformComponent GetWorld(const ScriptCallContext& context, const EntityRef entity)
@@ -84,7 +96,7 @@ namespace ByteForge
         void EntityDestroy(const ScriptCallContext& context, const EntityRef entity)
         {
             const Entity target = context.Resolve(entity);
-            RequireScene(context).QueueDestroyEntity(target.GetUUID());
+            RequireRuntime(context).QueueDestroyEntity(target.GetUUID());
         }
 
         EntityRef EntityGetParent(const ScriptCallContext& context, const EntityRef entity)
@@ -157,7 +169,7 @@ namespace ByteForge
             if (!scene.IsSet())
                 throw ScriptError("Scene.Load needs a scene");
 
-            RequireScene(context).RequestSceneLoad(scene.Handle);
+            RequireRuntime(context).RequestSceneLoad(scene.Handle);
         }
 
         void SceneLoadByName(const ScriptCallContext& context, const std::string& name)
@@ -166,7 +178,7 @@ namespace ByteForge
             {
                 if (ToUtf8(metadata.Path.stem()) != name && ToGenericUtf8(metadata.Path) != name) continue;
 
-                RequireScene(context).RequestSceneLoad(metadata.Handle);
+                RequireRuntime(context).RequestSceneLoad(metadata.Handle);
                 return;
             }
 
@@ -175,7 +187,7 @@ namespace ByteForge
 
         void TeleportBodyToTransform(const ScriptCallContext& context, const EntityRef entity)
         {
-            RequireScene(context).SyncRuntimeBodies(context.Resolve(entity));
+            RequireScene(context).GetPhysics().SyncRuntimeBodies(context.Resolve(entity));
         }
 
         glm::vec3 TransformGetPosition(const ScriptCallContext& context, const EntityRef entity)
@@ -193,26 +205,26 @@ namespace ByteForge
 
         f32 TransformGetRotation(const ScriptCallContext& context, const EntityRef entity)
         {
-            return GetWorld(context, entity).Rotation;
+            return GetWorld(context, entity).GetRotation2D();
         }
 
         void TransformSetRotation(const ScriptCallContext& context, const EntityRef entity, const f32 rotation)
         {
             TransformComponent world = GetWorld(context, entity);
-            world.Rotation = rotation;
+            world.SetRotation2D(rotation);
             SetWorld(context, entity, world);
             TeleportBodyToTransform(context, entity);
         }
 
         glm::vec2 TransformGetScale(const ScriptCallContext& context, const EntityRef entity)
         {
-            return GetWorld(context, entity).Scale;
+            return GetWorld(context, entity).GetScale2D();
         }
 
         void TransformSetScale(const ScriptCallContext& context, const EntityRef entity, const glm::vec2& scale)
         {
             TransformComponent world = GetWorld(context, entity);
-            world.Scale = scale;
+            world.Scale = glm::vec3(scale, world.Scale.z);
             SetWorld(context, entity, world);
         }
 
@@ -230,23 +242,89 @@ namespace ByteForge
 
         f32 TransformGetLocalRotation(const ScriptCallContext& context, const EntityRef entity)
         {
-            return context.Require<TransformComponent>(entity).Rotation;
+            return context.Require<TransformComponent>(entity).GetRotation2D();
         }
 
         void TransformSetLocalRotation(const ScriptCallContext& context, const EntityRef entity, const f32 rotation)
         {
-            context.Require<TransformComponent>(entity).Rotation = rotation;
+            context.Require<TransformComponent>(entity).SetRotation2D(rotation);
             TeleportBodyToTransform(context, entity);
         }
 
         glm::vec2 TransformGetLocalScale(const ScriptCallContext& context, const EntityRef entity)
         {
-            return context.Require<TransformComponent>(entity).Scale;
+            return context.Require<TransformComponent>(entity).GetScale2D();
         }
 
         void TransformSetLocalScale(const ScriptCallContext& context, const EntityRef entity, const glm::vec2& scale)
         {
+            auto& transform = context.Require<TransformComponent>(entity);
+            transform.Scale = glm::vec3(scale, transform.Scale.z);
+        }
+
+        glm::vec4 TransformGetRotation3D(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return ToScriptQuaternion(GetWorld(context, entity).Rotation);
+        }
+
+        void TransformSetRotation3D(const ScriptCallContext& context, const EntityRef entity, const glm::vec4& rotation)
+        {
+            TransformComponent world = GetWorld(context, entity);
+            world.Rotation = FromScriptQuaternion(rotation);
+            SetWorld(context, entity, world);
+            TeleportBodyToTransform(context, entity);
+        }
+
+        glm::vec3 TransformGetEulerAngles(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return glm::degrees(glm::eulerAngles(GetWorld(context, entity).Rotation));
+        }
+
+        void TransformSetEulerAngles(const ScriptCallContext& context, const EntityRef entity, const glm::vec3& degrees)
+        {
+            TransformComponent world = GetWorld(context, entity);
+            world.Rotation = glm::quat(glm::radians(degrees));
+            SetWorld(context, entity, world);
+            TeleportBodyToTransform(context, entity);
+        }
+
+        glm::vec3 TransformGetScale3D(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return GetWorld(context, entity).Scale;
+        }
+
+        void TransformSetScale3D(const ScriptCallContext& context, const EntityRef entity, const glm::vec3& scale)
+        {
+            TransformComponent world = GetWorld(context, entity);
+            world.Scale = scale;
+            SetWorld(context, entity, world);
+        }
+
+        glm::vec4 TransformGetLocalRotation3D(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return ToScriptQuaternion(context.Require<TransformComponent>(entity).Rotation);
+        }
+
+        void TransformSetLocalRotation3D(const ScriptCallContext& context, const EntityRef entity,
+                                         const glm::vec4& rotation)
+        {
+            context.Require<TransformComponent>(entity).Rotation = FromScriptQuaternion(rotation);
+            TeleportBodyToTransform(context, entity);
+        }
+
+        glm::vec3 TransformGetLocalScale3D(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return context.Require<TransformComponent>(entity).Scale;
+        }
+
+        void TransformSetLocalScale3D(const ScriptCallContext& context, const EntityRef entity, const glm::vec3& scale)
+        {
             context.Require<TransformComponent>(entity).Scale = scale;
+        }
+
+        glm::vec3 TransformGetForward(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return glm::normalize(GetWorld(context, entity).Rotation) * glm::vec3(0.0f, 0.0f, -1.0f);
         }
 
         bool SpriteRendererExists(const ScriptCallContext& context, const EntityRef entity)
@@ -308,7 +386,7 @@ namespace ByteForge
 
         Rigidbody2DComponent& RequireBody(const ScriptCallContext& context, const EntityRef entity)
         {
-            RequireScene(context).EnsureRuntimeBody(context.Resolve(entity));
+            RequireScene(context).GetPhysics().EnsureRuntimeBody(context.Resolve(entity));
             return context.Require<Rigidbody2DComponent>(entity);
         }
 
@@ -337,7 +415,8 @@ namespace ByteForge
         RaycastHit2D CastRay(const ScriptCallContext& context, const glm::vec2& origin, const glm::vec2& direction,
                              const f32 maxDistance, const i32 layerMask)
         {
-            return RequireScene(context).Raycast2D(origin, direction, maxDistance, static_cast<u32>(layerMask));
+            return RequireScene(context).GetPhysics().Raycast2D(origin, direction, maxDistance,
+                                                                static_cast<u32>(layerMask));
         }
 
         EntityRef PhysicsRaycast(const ScriptCallContext& context, const glm::vec2& origin,
@@ -373,35 +452,6 @@ namespace ByteForge
         {
             const RaycastHit2D hit = CastRay(context, origin, direction, maxDistance, layerMask);
             return hit.Hit ? hit.Distance : maxDistance;
-        }
-
-        bool AudioSourceExists(const ScriptCallContext& context, const EntityRef entity)
-        {
-            return context.Resolve(entity).HasComponent<AudioSourceComponent>();
-        }
-
-        void AudioSourcePlay(const ScriptCallContext& context, const EntityRef entity)
-        {
-            context.Require<AudioSourceComponent>(entity).Play();
-        }
-
-        void AudioSourceStop(const ScriptCallContext& context, const EntityRef entity)
-        {
-            context.Require<AudioSourceComponent>(entity).Stop();
-        }
-
-        bool AudioSourceIsPlaying(const ScriptCallContext& context, const EntityRef entity)
-        {
-            return context.Require<AudioSourceComponent>(entity).IsPlaying();
-        }
-
-        void AudioPlayOneShot(const ScriptCallContext&, const AudioClipHandle clip)
-        {
-            AssetMetadata metadata;
-            if (!clip.IsSet() || !AssetRegistry::TryGetMetadata(clip.Handle, metadata))
-                throw ScriptError("Audio.PlayOneShot needs an existing audio clip");
-
-            AudioEngine::Get().PlayOneShot(AssetRegistry::Resolve(clip.Handle), AudioBus::Game);
         }
 
         bool AnimatorExists(const ScriptCallContext& context, const EntityRef entity)
@@ -484,7 +534,7 @@ namespace ByteForge
             if (viewportSize.x < 1.0f || viewportSize.y < 1.0f)
                 return { transform.Position.x, transform.Position.y };
 
-            const OrthographicCamera camera = MakeSceneCamera(settings, transform, viewportSize.x / viewportSize.y);
+            const SceneCamera camera = MakeSceneCamera(settings, transform, viewportSize.x / viewportSize.y);
             return ViewportPointToWorld(camera, Input::GetViewportMousePosition(), viewportSize);
         }
 
@@ -511,16 +561,27 @@ namespace ByteForge
 
         api.Register<&TransformGetPosition>("Transform.GetPosition", "Get Position", Pure, { "Entity" });
         api.Register<&TransformSetPosition>("Transform.SetPosition", "Set Position", Impure, { "Entity", "Position" });
-        api.Register<&TransformGetRotation>("Transform.GetRotation", "Get Rotation", Pure, { "Entity" });
-        api.Register<&TransformSetRotation>("Transform.SetRotation", "Set Rotation", Impure, { "Entity", "Rotation" });
-        api.Register<&TransformGetScale>("Transform.GetScale", "Get Scale", Pure, { "Entity" });
-        api.Register<&TransformSetScale>("Transform.SetScale", "Set Scale", Impure, { "Entity", "Scale" });
+        api.Register<&TransformGetRotation>("Transform.GetRotation", "Get Rotation 2D", Pure, { "Entity" });
+        api.Register<&TransformSetRotation>("Transform.SetRotation", "Set Rotation 2D", Impure, { "Entity", "Rotation" });
+        api.Register<&TransformGetScale>("Transform.GetScale", "Get Scale 2D", Pure, { "Entity" });
+        api.Register<&TransformSetScale>("Transform.SetScale", "Set Scale 2D", Impure, { "Entity", "Scale" });
         api.Register<&TransformGetLocalPosition>("Transform.GetLocalPosition", "Get Local Position", Pure, { "Entity" });
         api.Register<&TransformSetLocalPosition>("Transform.SetLocalPosition", "Set Local Position", Impure, { "Entity", "Position" });
-        api.Register<&TransformGetLocalRotation>("Transform.GetLocalRotation", "Get Local Rotation", Pure, { "Entity" });
-        api.Register<&TransformSetLocalRotation>("Transform.SetLocalRotation", "Set Local Rotation", Impure, { "Entity", "Rotation" });
-        api.Register<&TransformGetLocalScale>("Transform.GetLocalScale", "Get Local Scale", Pure, { "Entity" });
-        api.Register<&TransformSetLocalScale>("Transform.SetLocalScale", "Set Local Scale", Impure, { "Entity", "Scale" });
+        api.Register<&TransformGetLocalRotation>("Transform.GetLocalRotation", "Get Local Rotation 2D", Pure, { "Entity" });
+        api.Register<&TransformSetLocalRotation>("Transform.SetLocalRotation", "Set Local Rotation 2D", Impure, { "Entity", "Rotation" });
+        api.Register<&TransformGetLocalScale>("Transform.GetLocalScale", "Get Local Scale 2D", Pure, { "Entity" });
+        api.Register<&TransformSetLocalScale>("Transform.SetLocalScale", "Set Local Scale 2D", Impure, { "Entity", "Scale" });
+        api.Register<&TransformGetRotation3D>("Transform.GetRotation3D", "Get Rotation", Pure, { "Entity" });
+        api.Register<&TransformSetRotation3D>("Transform.SetRotation3D", "Set Rotation", Impure, { "Entity", "Rotation" });
+        api.Register<&TransformGetEulerAngles>("Transform.GetEulerAngles", "Get Euler Angles", Pure, { "Entity" });
+        api.Register<&TransformSetEulerAngles>("Transform.SetEulerAngles", "Set Euler Angles", Impure, { "Entity", "Degrees" });
+        api.Register<&TransformGetScale3D>("Transform.GetScale3D", "Get Scale", Pure, { "Entity" });
+        api.Register<&TransformSetScale3D>("Transform.SetScale3D", "Set Scale", Impure, { "Entity", "Scale" });
+        api.Register<&TransformGetLocalRotation3D>("Transform.GetLocalRotation3D", "Get Local Rotation", Pure, { "Entity" });
+        api.Register<&TransformSetLocalRotation3D>("Transform.SetLocalRotation3D", "Set Local Rotation", Impure, { "Entity", "Rotation" });
+        api.Register<&TransformGetLocalScale3D>("Transform.GetLocalScale3D", "Get Local Scale", Pure, { "Entity" });
+        api.Register<&TransformSetLocalScale3D>("Transform.SetLocalScale3D", "Set Local Scale", Impure, { "Entity", "Scale" });
+        api.Register<&TransformGetForward>("Transform.GetForward", "Get Forward", Pure, { "Entity" });
 
         api.Register<&SpriteRendererExists>("SpriteRenderer.Exists", "Has Sprite Renderer", Pure, { "Entity" });
         api.Register<&SpriteRendererGetSortingLayer>("SpriteRenderer.GetSortingLayer", "Get Sorting Layer", Pure, { "Entity" });
@@ -545,11 +606,6 @@ namespace ByteForge
         api.Register<&PhysicsRaycastNormal>("Physics.RaycastNormal", "Raycast Normal", Pure, { "Origin", "Direction", "Max Distance", "Layer Mask" });
         api.Register<&PhysicsRaycastDistance>("Physics.RaycastDistance", "Raycast Distance", Pure, { "Origin", "Direction", "Max Distance", "Layer Mask" });
 
-        api.Register<&AudioSourceExists>("AudioSource.Exists", "Has Audio Source", Pure, { "Entity" });
-        api.Register<&AudioSourcePlay>("AudioSource.Play", "Play", Impure, { "Entity" });
-        api.Register<&AudioSourceStop>("AudioSource.Stop", "Stop", Impure, { "Entity" });
-        api.Register<&AudioSourceIsPlaying>("AudioSource.IsPlaying", "Is Playing", Pure, { "Entity" });
-
         api.Register<&AnimatorExists>("Animator.Exists", "Has Animator", Pure, { "Entity" });
         api.Register<&AnimatorPlay>("Animator.Play", "Play Animation", Impure, { "Entity", "State", "Restart" });
         api.Register<&AnimatorStop>("Animator.Stop", "Stop Animation", Impure, { "Entity" });
@@ -565,8 +621,6 @@ namespace ByteForge
 
         api.Register<&SceneLoad>("Scene.Load", "Load Scene", Impure, { "Scene" });
         api.Register<&SceneLoadByName>("Scene.LoadByName", "Load Scene By Name", Impure, { "Name" });
-
-        api.Register<&AudioPlayOneShot>("Audio.PlayOneShot", "Play One Shot", Impure, { "Clip" });
 
         api.Register<&InputIsKeyDown>("Input.IsKeyDown", "Is Key Down", Pure, { "Key" });
         api.Register<&InputIsKeyPressed>("Input.IsKeyPressed", "Is Key Pressed", Pure, { "Key" });

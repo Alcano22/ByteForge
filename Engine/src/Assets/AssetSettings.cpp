@@ -51,6 +51,38 @@ namespace ByteForge
             return { value[0].get<f32>(), value[1].get<f32>() };
         }
 
+        nlohmann::json WriteIndexMap(const std::map<u32, UUID>& map, const char* indexKey)
+        {
+            nlohmann::json list = nlohmann::json::array();
+            for (const auto& [index, target] : map)
+                list.push_back(nlohmann::json{ { indexKey, index }, { "target", static_cast<u64>(target) } });
+            return list;
+        }
+
+        std::map<u32, UUID> ReadIndexMap(const nlohmann::json& data, const char* listKey, const char* indexKey)
+        {
+            std::map<u32, UUID> map;
+
+            const auto list = data.find(listKey);
+            if (list == data.end() || !list->is_array())
+                return map;
+
+            for (const nlohmann::json& entry : *list)
+            {
+                if (!entry.is_object()) continue;
+
+                const auto index = entry.find(indexKey);
+                const auto target = entry.find("target");
+                if (index == entry.end() || !index->is_number_unsigned() ||
+                    target == entry.end() || !target->is_number_unsigned() || target->get<u64>() == 0)
+                    continue;
+
+                map[index->get<u32>()] = UUID(target->get<u64>());
+            }
+
+            return map;
+        }
+
         std::vector<SpriteRegion> ReadSprites(const nlohmann::json& data)
         {
             std::vector<SpriteRegion> sprites;
@@ -117,6 +149,11 @@ namespace ByteForge
             case AssetType::Material:           return std::monostate{};
             case AssetType::Sprite:             return std::monostate{};
             case AssetType::Tileset:            return std::monostate{};
+            case AssetType::Mesh:               return std::monostate{};
+            case AssetType::Model:              return ModelAssetSettings{};
+            case AssetType::Shader:             return std::monostate{};
+            case AssetType::EnvironmentMap:     return EnvironmentMapSettings{};
+            case AssetType::PhysicsMaterial3D:  return std::monostate{};
             case AssetType::None:               break;
         }
         return std::monostate{};
@@ -144,17 +181,28 @@ namespace ByteForge
 
                 const TextureSettings& sampling = value.Sampling;
                 return nlohmann::json{
-                    { "format",        std::string(magic_enum::enum_name(sampling.Format)) },
-                    { "filter",        std::string(magic_enum::enum_name(sampling.Filter)) },
-                    { "wrap",          std::string(magic_enum::enum_name(sampling.Wrap))   },
-                    { "generateMips",  sampling.GenerateMips                               },
-                    { "spriteMode",    std::string(magic_enum::enum_name(value.Mode))      },
-                    { "pixelsPerUnit", value.PixelsPerUnit                                 },
+                    { "format",        std::string(magic_enum::enum_name(sampling.Format))     },
+                    { "filter",        std::string(magic_enum::enum_name(sampling.Filter))     },
+                    { "wrap",          std::string(magic_enum::enum_name(sampling.Wrap))       },
+                    { "generateMips",  sampling.GenerateMips                                   },
+                    { "spriteMode",    std::string(magic_enum::enum_name(value.Mode))          },
+                    { "pixelsPerUnit", value.PixelsPerUnit                                     },
                     { "pivot",         nlohmann::json::array({ value.Pivot.x, value.Pivot.y }) },
-                    { "sprites",       std::move(sprites)                                  }
+                    { "sprites",       std::move(sprites)                                      },
+                    { "type",          std::string(magic_enum::enum_name(value.Type))          }
                 };
             } else if constexpr (std::is_same_v<T, AudioClipSettings>)
                 return nlohmann::json{ { "stream", value.Stream } };
+            else if constexpr (std::is_same_v<T, ModelAssetSettings>)
+            {
+                return nlohmann::json{
+                    { "importScale",        value.ImportScale                                  },
+                    { "remappedMaterials",  WriteIndexMap(value.RemappedMaterials, "material") },
+                    { "extractedTextures",  WriteIndexMap(value.ExtractedTextures, "image")    },
+                    { "texturesConfigured", value.TexturesConfigured                           }
+                };
+            } else if constexpr (std::is_same_v<T, EnvironmentMapSettings>)
+                return nlohmann::json{ { "maxWidth", value.MaxWidth } };
             else
                 return nlohmann::json::object();
         }, settings);
@@ -188,6 +236,7 @@ namespace ByteForge
                 settings.PixelsPerUnit = NumberOr(data, "pixelsPerUnit", settings.PixelsPerUnit);
                 settings.Pivot         = Vec2Or(data, "pivot", settings.Pivot);
                 settings.Sprites       = ReadSprites(data);
+                settings.Type          = EnumOr(data, "type", settings.Type);
 
                 if (!std::isfinite(settings.PixelsPerUnit) || settings.PixelsPerUnit <= 0.0f)
                 {
@@ -211,6 +260,39 @@ namespace ByteForge
             case AssetType::Material:           return std::monostate{};
             case AssetType::Sprite:             return std::monostate{};
             case AssetType::Tileset:            return std::monostate{};
+            case AssetType::Mesh:               return std::monostate{};
+            case AssetType::Model:
+            {
+                ModelAssetSettings settings;
+                settings.ImportScale = NumberOr(data, "importScale", settings.ImportScale);
+
+                if (!std::isfinite(settings.ImportScale) || settings.ImportScale <= 0.0f)
+                {
+                    CORE_WARN("AssetSettings: the import scale must be positive, using 1");
+                    settings.ImportScale = 1.0f;
+                }
+
+                settings.RemappedMaterials = ReadIndexMap(data, "remappedMaterials", "material");
+                settings.ExtractedTextures = ReadIndexMap(data, "extractedTextures", "image");
+
+                if (const auto configured = data.find("texturesConfigured"); configured != data.end() && configured->is_boolean())
+                    settings.TexturesConfigured = configured->get<bool>();
+
+                return settings;
+            }
+            case AssetType::Shader:             return std::monostate{};
+            case AssetType::EnvironmentMap:
+            {
+                EnvironmentMapSettings settings;
+                if (const auto width = data.find("maxWidth"); width != data.end() && width->is_number_integer())
+                {
+                    settings.MaxWidth = static_cast<u32>(std::clamp(width->get<i64>(),
+                                                                    static_cast<i64>(MinEnvironmentMapWidth),
+                                                                    static_cast<i64>(MaxEnvironmentMapWidth)));
+                }
+                return settings;
+            }
+            case AssetType::PhysicsMaterial3D:  return std::monostate{};
             case AssetType::None:               break;
         }
 

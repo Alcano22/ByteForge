@@ -60,6 +60,7 @@ namespace ByteForge
         [[nodiscard]] UUID GetUUID() const { return GetComponent<UUIDComponent>().ID; }
         [[nodiscard]] const std::string& GetTag() const { return GetComponent<TagComponent>().Tag; }
         [[nodiscard]] Scene& GetScene() const { return *m_Scene; }
+        [[nodiscard]] entt::entity GetHandle() const { return m_Handle; }
 
         [[nodiscard]] Entity GetParent() const { return IsValid() ? m_Scene->GetParent(*this) : Entity{}; }
         [[nodiscard]] bool HasParent() const { return GetParent().IsValid(); }
@@ -111,7 +112,6 @@ namespace ByteForge
 
     private:
         friend class Scene;
-        friend class Physics2DWorld;
 
         entt::entity m_Handle{ entt::null };
         Scene* m_Scene = nullptr;

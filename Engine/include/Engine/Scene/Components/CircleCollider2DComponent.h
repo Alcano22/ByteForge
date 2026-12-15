@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Engine/Core/Core.h"
-#include "Engine/Assets/PhysicsMaterial.h"
+#include "Engine/Assets/PhysicsMaterial2D.h"
 
 #include <glm/glm.hpp>
 #include <nlohmann/json_fwd.hpp>
@@ -16,7 +16,7 @@ namespace ByteForge
         f32 Density = 1.0f;
         bool IsSensor = false;
 
-        Ref<PhysicsMaterialAsset> Material;
+        Ref<PhysicsMaterial2DAsset> Material;
 
         static void Write(const CircleCollider2DComponent& component, nlohmann::json& json);
         static void Read(CircleCollider2DComponent& component, const nlohmann::json& json);

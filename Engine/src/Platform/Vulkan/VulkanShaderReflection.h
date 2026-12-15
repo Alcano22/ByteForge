@@ -18,6 +18,7 @@ namespace ByteForge
         std::string Name;
         u32 Offset = 0;
         u32 Size = 0;
+        ShaderDataType Type = ShaderDataType::None;
     };
 
     struct ReflectedDescriptorBinding

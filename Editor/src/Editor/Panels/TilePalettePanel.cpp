@@ -137,7 +137,7 @@ namespace ByteForge
             return;
         }
 
-        const TilesetData& data = AssetManager::LoadTileset(brush.Tileset)->GetData();
+        const TilesetData& data = AssetManager::Load<TilesetAsset>(brush.Tileset)->GetData();
         if (data.Tiles.empty())
         {
             ImGui::TextDisabled("This tileset has no tiles yet, add some in its inspector");

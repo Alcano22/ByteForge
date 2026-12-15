@@ -7,6 +7,7 @@
 #include "Editor/Panels/InputActionsPanel.h"
 #include "Editor/Panels/SpriteEditorPanel.h"
 #include "Editor/Panels/TilePalettePanel.h"
+#include "Editor/Commands/EnvironmentCommand.h"
 #include "Editor/AssetPayload.h"
 
 #include <Engine/Core/Log.h>
@@ -15,7 +16,7 @@
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Assets/AssetType.h>
 #include <Engine/Assets/Tileset.h>
-#include <Engine/Audio/AudioEngine.h>
+#include <Engine/Assets/Model.h>
 #include <Engine/ImGui/ImGuiWidgets.h>
 #include <Engine/Scripting/Visual/GraphSchema.h>
 #include <Engine/Scripting/Visual/ScriptGraphSerializer.h>
@@ -54,7 +55,9 @@ namespace ByteForge::EditorUI
             }
 
             TextureAssetSettings& settings = s_Settings;
-            bool apply = EditTextureSettings(settings.Sampling);
+            bool apply = EnumCombo<TextureType>("Texture Type", settings.Type, magic_enum::enum_values<TextureType>());
+            ImGui::SetItemTooltip("Normal Map loads the texture as linear data, as normal maps need");
+            apply |= EditTextureSettings(settings.Sampling, settings.Type == TextureType::NormalMap);
 
             ImGui::SeparatorText("Sprite");
 
@@ -80,18 +83,7 @@ namespace ByteForge::EditorUI
 
         void DrawSpriteInspector(const AssetMetadata& metadata, EditorContext& context)
         {
-            constexpr f32 SpritePreviewSize = 128.0f;
-
             const Ref<Sprite> sprite = AssetManager::LoadSprite(metadata.Handle);
-
-            const ImVec2 min = ImGui::GetCursorScreenPos();
-            const ImVec2 max{ min.x + SpritePreviewSize, min.y + SpritePreviewSize };
-            ImGui::Dummy(ImVec2(SpritePreviewSize, SpritePreviewSize));
-
-            ImDrawList& drawList = *ImGui::GetWindowDrawList();
-            drawList.AddRectFilled(min, max, ImGui::GetColorU32(ImGuiCol_FrameBg));
-            if (sprite->GetTextureAsset()->GetState() == AssetLoadState::Loaded)
-                EditorUI::DrawSpriteImage(drawList, *sprite, min, max);
 
             ImGui::TextDisabled("Part of %s", ToUtf8(metadata.Path.filename()).c_str());
 
@@ -117,7 +109,7 @@ namespace ByteForge::EditorUI
                 s_SelectedTile.reset();
             }
 
-            TilesetData data = AssetManager::LoadTileset(metadata.Handle)->GetData();
+            TilesetData data = AssetManager::Load<TilesetAsset>(metadata.Handle)->GetData();
             bool changed = false;
 
             ImGui::TextDisabled("%zu tiles", data.Tiles.size());
@@ -192,8 +184,8 @@ namespace ByteForge::EditorUI
 
             if (changed)
             {
-                AssetManager::SetTileset(metadata.Handle, std::move(data));
-                AssetManager::SaveTileset(metadata.Handle);
+                AssetManager::Set<TilesetAsset>(metadata.Handle, std::move(data));
+                AssetManager::Save<TilesetAsset>(metadata.Handle);
             }
         }
 
@@ -222,19 +214,11 @@ namespace ByteForge::EditorUI
                         font.GetGlyphSize(), font.GetDistanceRange());
             ImGui::Text("Ascender %.3f, descender %.3f, line height %.3f em",
                         metrics.Ascender, metrics.Descender, metrics.LineHeight);
-
-            if (!ImGui::TreeNodeEx("Atlas", ImGuiTreeNodeFlags_DefaultOpen)) return;
-
-            const f32 width = ImGui::GetContentRegionAvail().x;
-            const f32 height = width * static_cast<f32>(atlas->GetHeight()) / static_cast<f32>(atlas->GetWidth());
-            UI::Image(atlas, ImVec2(width, height));
-
-            ImGui::TreePop();
         }
 
-        void DrawPhysicsMaterialInspector(const AssetMetadata& metadata)
+        void DrawPhysicsMaterial2DInspector(const AssetMetadata& metadata)
         {
-            PhysicsMaterial2D material = AssetManager::LoadPhysicsMaterial(metadata.Handle)->GetMaterial();
+            PhysicsMaterial2D material = AssetManager::Load<PhysicsMaterial2DAsset>(metadata.Handle)->GetData();
 
             bool changed = ImGui::DragFloat("Friction", &material.Friction, 0.01f, 0.0f, FLT_MAX, "%.2f");
             bool committed = ImGui::IsItemDeactivatedAfterEdit();
@@ -243,9 +227,39 @@ namespace ByteForge::EditorUI
             committed |= ImGui::IsItemDeactivatedAfterEdit();
 
             if (changed)
-                AssetManager::SetPhysicsMaterial(metadata.Handle, material);
+                AssetManager::Set<PhysicsMaterial2DAsset>(metadata.Handle, material);
             if (committed)
-                AssetManager::SavePhysicsMaterial(metadata.Handle);
+                AssetManager::Save<PhysicsMaterial2DAsset>(metadata.Handle);
+        }
+
+        void DrawPhysicsMaterial3DInspector(const AssetMetadata& metadata)
+        {
+            PhysicsMaterial3D material = AssetManager::Load<PhysicsMaterial3DAsset>(metadata.Handle)->GetData();
+
+            bool changed = ImGui::DragFloat("Friction", &material.Friction, 0.01f, 0.0f, FLT_MAX, "%.2f");
+            bool committed = ImGui::IsItemDeactivatedAfterEdit();
+
+            changed |= ImGui::DragFloat("Bounciness", &material.Bounciness, 0.01f, 0.0f, 1.0f, "%.2f");
+            committed |= ImGui::IsItemDeactivatedAfterEdit();
+
+            constexpr const char* combineTooltip =
+                "How this value combines with the other material on contact. If the two disagree, the stronger "
+                "rule wins: Average < Minimum < Multiply < Maximum";
+
+            if (EditorUI::EnumCombo<PhysicsCombine>("Friction Combine", material.FrictionCombine,
+                                                    magic_enum::enum_values<PhysicsCombine>()))
+                changed = committed = true;
+            ImGui::SetItemTooltip("%s", combineTooltip);
+
+            if (EditorUI::EnumCombo<PhysicsCombine>("Bounce Combine", material.BounceCombine,
+                                                    magic_enum::enum_values<PhysicsCombine>()))
+                changed = committed = true;
+            ImGui::SetItemTooltip("%s", combineTooltip);
+
+            if (changed)
+                AssetManager::Set<PhysicsMaterial3DAsset>(metadata.Handle, material);
+            if (committed)
+                AssetManager::Save<PhysicsMaterial3DAsset>(metadata.Handle);
         }
 
         void DrawAudioClipInspector(const AssetMetadata& metadata)
@@ -256,10 +270,6 @@ namespace ByteForge::EditorUI
             if (ImGui::Checkbox("Stream", &settings.Stream))
                 AssetRegistry::SetSettings(metadata.Handle, settings);
             ImGui::SetItemTooltip("Decode while playing instead of loading the whole clip (use for music)");
-
-            ImGui::Spacing();
-            if (ImGui::Button("Preview"))
-                AudioEngine::Get().PlayOneShot(AssetRegistry::Resolve(metadata.Handle), AudioBus::Editor);
         }
 
         void DrawScriptGraphInspector(const AssetMetadata& metadata)
@@ -303,7 +313,7 @@ namespace ByteForge::EditorUI
 
         void DrawAnimationClipInspector(const AssetMetadata& metadata, EditorContext& context)
         {
-            const Ref<AnimationClipAsset> clip = AssetManager::LoadAnimationClip(metadata.Handle);
+            const Ref<AnimationClipAsset> clip = AssetManager::Load<AnimationClipAsset>(metadata.Handle);
             const AnimationClipData& data = clip->GetData();
 
             ImGui::Text("%u frames at %.1f FPS (%.2f s)", clip->GetFrameCount(), data.FramesPerSecond, clip->GetDuration());
@@ -317,7 +327,7 @@ namespace ByteForge::EditorUI
 
         void DrawInputActionsInspector(const AssetMetadata& metadata, EditorContext& context)
         {
-            const InputActionsData& data = AssetManager::LoadInputActions(metadata.Handle)->GetData();
+            const InputActionsData& data = AssetManager::Load<InputActionsAsset>(metadata.Handle)->GetData();
 
             usize actionCount = 0;
             for (const InputActionMapData& map : data.Maps)
@@ -338,7 +348,7 @@ namespace ByteForge::EditorUI
         void SaveUnsavedMaterial()
         {
             if (const std::optional<UUID> handle = std::exchange(s_UnsavedMaterial, std::nullopt))
-                AssetManager::SaveMaterial(*handle);
+                AssetManager::Save<MaterialAsset>(*handle);
         }
 
         void DisabledTextWrapped(const std::string_view text)
@@ -348,88 +358,308 @@ namespace ByteForge::EditorUI
             ImGui::PopTextWrapPos();
         }
 
-        bool DrawMaterialParameter(const MaterialParameterInfo& parameter,
-                                   MaterialValue& value, EditorContext& context)
+        std::string ShaderDisplayName(const UUID handle)
         {
-            const std::string label(parameter.Name);
+            if (const BuiltInShader* builtIn = FindBuiltInShader(handle))
+                return std::string(builtIn->DisplayName);
+
+            AssetMetadata metadata;
+            if (AssetRegistry::TryGetMetadata(handle, metadata))
+                return ToUtf8(metadata.Path.stem());
+
+            return handle.IsSet() ? std::format("Missing ({:016x})", static_cast<u64>(handle)) : std::string("None");
+        }
+
+        bool DrawShaderPicker(MaterialData& data)
+        {
+            const std::string preview = ShaderDisplayName(data.Shader);
+            if (!ImGui::BeginCombo("Shader", preview.c_str()))
+                return false;
+
+            bool changed = false;
+            const auto option = [&](const UUID handle, const std::string& name, const std::string_view tooltip)
+            {
+                const bool selected = handle == data.Shader;
+                if (ImGui::Selectable(name.c_str(), selected) && !selected)
+                {
+                    data.Shader = handle;
+                    changed = true;
+                }
+
+                if (!tooltip.empty())
+                    ImGui::SetItemTooltip("%.*s", static_cast<int>(tooltip.size()), tooltip.data());
+
+                if (selected)
+                    ImGui::SetItemDefaultFocus();
+            };
+
+            const std::vector<AssetMetadata> projectShaders = AssetRegistry::GetAssetsOfType(AssetType::Shader);
+
+            for (const ShaderDomain domain : { ShaderDomain::Sprite, ShaderDomain::Mesh })
+            {
+                ImGui::SeparatorText(std::string(magic_enum::enum_name(domain)).c_str());
+
+                for (const BuiltInShader& shader : GetBuiltInShaders())
+                {
+                    if (shader.Domain == domain)
+                        option(shader.Handle, std::string(shader.DisplayName), shader.Description);
+                }
+
+                for (const AssetMetadata& metadata : projectShaders)
+                {
+                    if (AssetManager::LoadShader(metadata.Handle)->GetDomain() != domain) continue;
+
+                    const std::string path = ToGenericUtf8(metadata.Path);
+                    ImGui::PushID(path.c_str());
+                    option(metadata.Handle, ToUtf8(metadata.Path.stem()), path);
+                    ImGui::PopID();
+                }
+            }
+
+            ImGui::EndCombo();
+            return changed;
+        }
+
+        void DrawNormalMapCheck(const UUID texture)
+        {
+            AssetMetadata metadata;
+            if (!texture.IsSet() || !AssetRegistry::TryGetMetadata(texture, metadata)) return;
+
+            const TextureAssetSettings* settings = metadata.GetSettings<TextureAssetSettings>();
+            if (settings != nullptr && settings->Type == TextureType::NormalMap) return;
+
+            ErrorTextWrapped("This texture is not marked as a normal map, so it loads as sRGB color.");
+            if (ImGui::SmallButton("Mark as Normal Map"))
+            {
+                TextureAssetSettings fixedSettings = settings != nullptr ? *settings : TextureAssetSettings{};
+                fixedSettings.Type = TextureType::NormalMap;
+                EditorContext::ApplyTextureSettings(texture, fixedSettings);
+            }
+        }
+
+        bool DrawMaterialProperty(const ShaderProperty& property, MaterialValue& value, EditorContext& context)
+        {
+            const char* label = property.DisplayName.c_str();
             bool changed = false;
 
-            if (auto* number = std::get_if<f32>(&value))
-                changed = ImGui::DragFloat(label.c_str(), number, 0.01f);
-            else if (auto* color = std::get_if<glm::vec4>(&value))
-                changed = ImGui::ColorEdit4(label.c_str(), glm::value_ptr(*color));
-            else if (auto* texture = std::get_if<MaterialTexture>(&value))
-                changed = AssetReferenceField(label.c_str(), AssetType::Texture2D, texture->Handle, context.SelectionContext);
+            switch (property.Type)
+            {
+                case ShaderPropertyType::Float:
+                {
+                    f32& number = std::get<f32>(value);
+                    changed = property.Range ? ImGui::SliderFloat(label, &number, property.Range->x, property.Range->y)
+                                             : ImGui::DragFloat(label, &number, 0.01f);
+                    break;
+                }
+                case ShaderPropertyType::Int:
+                {
+                    i32& number = std::get<i32>(value);
+                    if (property.IsToggle)
+                    {
+                        bool enabled = number != 0;
+                        changed = ImGui::Checkbox(label, &enabled);
+                        if (changed)
+                            number = enabled ? 1 : 0;
+                    } else
+                    {
+                        changed = property.Range
+                                ? ImGui::SliderInt(label, &number, static_cast<i32>(property.Range->x),
+                                                   static_cast<i32>(property.Range->y))
+                                : ImGui::DragInt(label, &number);
+                    }
+                    break;
+                }
+                case ShaderPropertyType::Vector2:
+                    changed = ImGui::DragFloat2(label, glm::value_ptr(std::get<glm::vec2>(value)), 0.01f);
+                    break;
+                case ShaderPropertyType::Vector3:
+                    changed = ImGui::DragFloat3(label, glm::value_ptr(std::get<glm::vec3>(value)), 0.01f);
+                    break;
+                case ShaderPropertyType::Vector4:
+                    changed = ImGui::DragFloat4(label, glm::value_ptr(std::get<glm::vec4>(value)), 0.01f);
+                    break;
+                case ShaderPropertyType::Color:
+                {
+                    f32* color = glm::value_ptr(std::get<glm::vec4>(value));
+                    changed = property.HasAlpha ? ImGui::ColorEdit4(label, color) : ImGui::ColorEdit3(label, color);
+                    break;
+                }
+                case ShaderPropertyType::Texture:
+                {
+                    UUID& handle = std::get<MaterialTexture>(value).Handle;
+                    changed = AssetReferenceField(label, AssetType::Texture2D, handle, context.SelectionContext,
+                                                  property.IsNormalMap ? "Flat" : "White");
+                    if (!property.Tooltip.empty())
+                        ImGui::SetItemTooltip("%s", property.Tooltip.c_str());
+                    if (property.IsNormalMap)
+                        DrawNormalMapCheck(handle);
+                    return changed;
+                }
+            }
 
-            if (!parameter.Tooltip.empty())
-                ImGui::SetItemTooltip("%.*s", static_cast<int>(parameter.Tooltip.size()), parameter.Tooltip.data());
+            if (!property.Tooltip.empty())
+                ImGui::SetItemTooltip("%s", property.Tooltip.c_str());
 
             return changed;
         }
 
+        bool ResetMenu(const char* id, const bool enabled)
+        {
+            if (!enabled || !ImGui::BeginPopupContextItem(id))
+                return false;
+
+            const bool picked = ImGui::MenuItem("Reset to Default");
+            ImGui::EndPopup();
+            return picked;
+        }
+
+        bool DrawTextureTransform(const ShaderProperty& transform, const ShaderProperty& texture, MaterialData& data)
+        {
+            const bool stored = data.Parameters.contains(transform.Name);
+            const bool hasTexture = std::get<MaterialTexture>(ResolveMaterialValue(data, texture)).Handle.IsSet();
+            if (!stored && !hasTexture)
+                return false;
+
+            const glm::vec4 packed = std::get<glm::vec4>(ResolveMaterialValue(data, transform));
+            glm::vec2 tiling(packed.x, packed.y);
+            glm::vec2 offset(packed.z, packed.w);
+
+            ImGui::PushID(transform.Name.c_str());
+            ImGui::Indent();
+
+            bool edited = ImGui::DragFloat2("Tiling", glm::value_ptr(tiling), 0.01f);
+            ImGui::SetItemTooltip("How often this map repeats, on top of the material's Tiling");
+            bool reset = ResetMenu("##ResetTiling", stored);
+
+            edited |= ImGui::DragFloat2("Offset", glm::value_ptr(offset), 0.01f);
+            ImGui::SetItemTooltip("Shifts this map, on top of the material's Offset; 1 is one full texture");
+            reset |= ResetMenu("##ResetOffset", stored);
+
+            ImGui::Unindent();
+            ImGui::PopID();
+
+            if (reset)
+            {
+                data.Parameters.erase(transform.Name);
+                return true;
+            }
+            if (!edited)
+                return false;
+
+            data.Parameters.insert_or_assign(transform.Name, MaterialValue{ glm::vec4(tiling, offset) });
+            return true;
+        }
+
         void DrawMaterialInspector(const AssetMetadata& metadata, EditorContext& context)
         {
-            MaterialData data = AssetManager::LoadMaterial(metadata.Handle)->GetData();
-            bool changed = false;
+            MaterialData data = AssetManager::Load<MaterialAsset>(metadata.Handle)->GetData();
+            bool changed = DrawShaderPicker(data);
 
-            const MaterialShaderInfo* shader = FindMaterialShader(data.Shader);
-            const std::string preview = shader != nullptr ? std::string(shader->DisplayName)
-                                                          : std::format("Unknown ({})", data.Shader);
+            const Ref<ShaderAsset> shader = data.Shader.IsSet() ? AssetManager::LoadShader(data.Shader) : nullptr;
+            const bool usable = shader && shader->GetProgram() && shader->GetDomain() != ShaderDomain::None;
 
-            if (ImGui::BeginCombo("Shader", preview.c_str()))
+            if (const BuiltInShader* builtIn = FindBuiltInShader(data.Shader))
+                DisabledTextWrapped(builtIn->Description);
+
+            if (!shader)
+                ErrorTextWrapped("No shader, objects with this material are drawn magenta.");
+            else if (shader->GetState() == ShaderAssetState::Include)
+                ErrorTextWrapped("This is an include file, not a shader. Objects with this material are drawn magenta.");
+            else if (!shader->GetProgram())
             {
-                for (const MaterialShaderInfo& candidate : GetMaterialShaders())
+                ErrorTextWrapped("The shader cannot be used, objects with this material are drawn magenta:");
+                ImGui::TextWrapped("%s", shader->GetError().c_str());
+            } else if (shader->GetState() == ShaderAssetState::Failed)
+                ErrorTextWrapped("The shader's last change does not compile, the previous version is used.");
+
+            if (usable && shader->GetDomain() == ShaderDomain::Mesh)
+            {
+                changed |= ImGui::Checkbox("Double Sided", &data.DoubleSided);
+                ImGui::SetItemTooltip("Also draws the back faces, lit from their own side; "
+                                      "for leaves, cloth and thin walls");
+
+                changed |= EditorUI::EnumCombo<SurfaceType>("Surface", data.Surface,
+                                                            magic_enum::enum_values<SurfaceType>());
+                ImGui::SetItemTooltip("Transparent surfaces are drawn after everything opaque, farthest first, "
+                                      "and blend with what is behind them");
+
+                if (data.Surface == SurfaceType::Transparent)
                 {
-                    const bool selected = &candidate == shader;
-                    const std::string name(candidate.DisplayName);
+                    changed |= EditorUI::EnumCombo<TransparencyMode>("Blend", data.Transparency,
+                                                                     magic_enum::enum_values<TransparencyMode>());
+                    ImGui::SetItemTooltip("Alpha: everything fades with alpha\n"
+                                          "Premultiplied: only the color fades, reflections stay, like glass\n"
+                                          "Additive: adds light, for fire, lasers and force fields\n"
+                                          "Multiply: tints what is behind, like colored glass");
 
-                    if (ImGui::Selectable(name.c_str(), selected) && !selected)
-                    {
-                        data.Shader = candidate.Id;
-                        changed = true;
-                    }
-                    ImGui::SetItemTooltip("%.*s", static_cast<int>(candidate.Description.size()),
-                                          candidate.Description.data());
-
-                    if (selected)
-                        ImGui::SetItemDefaultFocus();
+                    changed |= ImGui::Checkbox("Cast Shadows##Transparent", &data.TransparentShadows);
+                    ImGui::SetItemTooltip("Casts a shadow where the surface is at least half opaque");
                 }
-                ImGui::EndCombo();
             }
 
-            shader = FindMaterialShader(data.Shader);
-            if (shader == nullptr)
+            if (usable)
             {
-                ErrorTextWrapped("This shader does not exist. Pick one of the built-in shaders above, "
-                                 "the stored parameter values are kept.");
-            } else
-            {
-                DisabledTextWrapped(shader->Description);
+                const std::vector<ShaderProperty>& properties = shader->GetProperties();
+                if (!properties.empty())
+                    ImGui::SeparatorText("Properties");
 
-                if (!shader->Parameters.empty())
+                for (const ShaderProperty& property : properties)
                 {
-                    ImGui::SeparatorText("Parameters");
+                    if (!property.TransformsTexture.empty()) continue;
 
-                    for (const MaterialParameterInfo& parameter : shader->Parameters)
+                    ImGui::PushID(property.Name.c_str());
+
+                    MaterialValue value = ResolveMaterialValue(data, property);
+                    if (DrawMaterialProperty(property, value, context))
                     {
-                        const std::string name(parameter.Name);
-                        ImGui::PushID(name.c_str());
+                        data.Parameters.insert_or_assign(property.Name, std::move(value));
+                        changed = true;
+                    }
 
-                        MaterialValue value = ResolveMaterialParameter(data, parameter);
-                        if (DrawMaterialParameter(parameter, value, context))
+                    if (data.Parameters.contains(property.Name) && ImGui::BeginPopupContextItem("##Reset"))
+                    {
+                        if (ImGui::MenuItem("Reset to Default"))
                         {
-                            data.Parameters.insert_or_assign(name, std::move(value));
+                            data.Parameters.erase(property.Name);
                             changed = true;
                         }
+                        ImGui::EndPopup();
+                    }
 
-                        ImGui::PopID();
+                    ImGui::PopID();
+
+                    if (property.Type == ShaderPropertyType::Texture)
+                    {
+                        const auto transform = std::ranges::find(properties, property.Name,
+                                                                 &ShaderProperty::TransformsTexture);
+                        if (transform != properties.end())
+                            changed |= DrawTextureTransform(*transform, property, data);
+                    }
+                }
+
+                const std::vector<std::string> unused = FindUnusedMaterialValues(data, properties);
+                if (!unused.empty())
+                {
+                    ImGui::Spacing();
+                    ImGui::TextDisabled("%zu stored value(s) this shader does not use", unused.size());
+
+                    std::string names;
+                    for (const std::string& name : unused)
+                        names += (names.empty() ? "" : ", ") + name;
+                    ImGui::SetItemTooltip("%s", names.c_str());
+
+                    if (ImGui::SmallButton("Remove Unused Values"))
+                    {
+                        for (const std::string& name : unused)
+                            data.Parameters.erase(name);
+                        changed = true;
                     }
                 }
             }
 
             if (changed)
             {
-                AssetManager::SetMaterial(metadata.Handle, std::move(data));
+                AssetManager::Set<MaterialAsset>(metadata.Handle, std::move(data));
                 s_UnsavedMaterial = metadata.Handle;
             }
 
@@ -462,9 +692,118 @@ namespace ByteForge::EditorUI
             }
         }
 
+        const char* ShaderPropertyTypeName(const ShaderProperty& property)
+        {
+            switch (property.Type)
+            {
+                case ShaderPropertyType::Float:   return "Float";
+                case ShaderPropertyType::Vector2: return "Vector2";
+                case ShaderPropertyType::Vector3: return "Vector3";
+                case ShaderPropertyType::Vector4: return "Vector4";
+                case ShaderPropertyType::Color:   return property.HasAlpha ? "Color" : "Color (RGB)";
+                case ShaderPropertyType::Int:     return "Int";
+                case ShaderPropertyType::Texture: return "Texture";
+            }
+            return "?";
+        }
+
+        const char* ShaderDomainName(const ShaderDomain domain)
+        {
+            switch (domain)
+            {
+                case ShaderDomain::Sprite: return "Sprite";
+                case ShaderDomain::Mesh:   return "Mesh";
+                case ShaderDomain::None:   return "Include";
+            }
+            return "?";
+        }
+
+        void DrawShaderInspector(const AssetMetadata& metadata)
+        {
+            const Ref<ShaderAsset> shader = AssetManager::LoadShader(metadata.Handle);
+
+            if (ImGui::Button("Recompile"))
+                AssetManager::Reload(metadata.Handle);
+
+            switch (shader->GetState())
+            {
+                case ShaderAssetState::Include:
+                    ImGui::TextUnformatted("Include file");
+                    ImGui::TextDisabled("No @domain, so it is only compiled inside the shaders that include it");
+                    break;
+                case ShaderAssetState::Compiled:
+                    ImGui::Text("Domain: %s", ShaderDomainName(shader->GetDomain()));
+                    break;
+                case ShaderAssetState::Failed:
+                {
+                    if (shader->GetProgram())
+                        ErrorTextWrapped("The last change does not compile, the previous version stays in use:");
+                    else
+                        ErrorTextWrapped("This shader does not compile:");
+
+                    const std::string& error = shader->GetError();
+                    const f32 lines = static_cast<f32>(std::ranges::count(error, '\n') + 1);
+                    const f32 height = ImGui::GetTextLineHeight() * std::min(lines, 16.0f)
+                                     + ImGui::GetStyle().FramePadding.y * 2.0f;
+                    ImGui::InputTextMultiline("##ShaderError", const_cast<char*>(error.c_str()), error.size() + 1,
+                                              ImVec2(-1.0f, height), ImGuiInputTextFlags_ReadOnly);
+                    break;
+                }
+            }
+
+            const std::vector<ShaderProperty>& properties = shader->GetProperties();
+            if (shader->GetProgram() && properties.empty())
+                ImGui::TextDisabled("No material properties");
+
+            if (!properties.empty() && ImGui::BeginTable("ShaderProperties", 3,
+                                                         ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV))
+            {
+                ImGui::TableSetupColumn("Property");
+                ImGui::TableSetupColumn("Type");
+                ImGui::TableSetupColumn("HLSL");
+                ImGui::TableHeadersRow();
+
+                for (const ShaderProperty& property : properties)
+                {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(property.DisplayName.c_str());
+                    if (!property.Tooltip.empty())
+                        ImGui::SetItemTooltip("%s", property.Tooltip.c_str());
+
+                    ImGui::TableNextColumn();
+                    if (property.Range)
+                    {
+                        ImGui::Text("%s [%g, %g]", ShaderPropertyTypeName(property),
+                                    property.Range->x, property.Range->y);
+                    } else
+                        ImGui::TextUnformatted(ShaderPropertyTypeName(property));
+
+                    ImGui::TableNextColumn();
+                    ImGui::TextDisabled("%s", property.Name.c_str());
+                }
+                ImGui::EndTable();
+            }
+
+            const std::vector<fs::path>& includes = shader->GetIncludes();
+            if (!includes.empty() && ImGui::TreeNode("Includes", "Includes (%zu)", includes.size()))
+            {
+                for (const fs::path& include : includes)
+                {
+                    const fs::path relative = include.lexically_relative(AssetRegistry::GetAssetRoot());
+                    const bool engine = relative.empty() || *relative.begin() == "..";
+                    if (engine)
+                        ImGui::TextDisabled("%s (engine)", ToGenericUtf8(include.filename()).c_str());
+                    else
+                        ImGui::TextUnformatted(ToGenericUtf8(relative).c_str());
+                }
+                ImGui::TreePop();
+            }
+        }
+
         void DrawAnimatorControllerInspector(const AssetMetadata& metadata, EditorContext& context)
         {
-            AnimatorControllerData data = AssetManager::LoadAnimatorController(metadata.Handle)->GetData();
+            AnimatorControllerData data = AssetManager::Load<AnimatorControllerAsset>(metadata.Handle)->GetData();
 
             bool changed = false;
             bool committed = false;
@@ -565,9 +904,257 @@ namespace ByteForge::EditorUI
             }
 
             if (changed)
-                AssetManager::SetAnimatorController(metadata.Handle, std::move(data));
+                AssetManager::Set<AnimatorControllerAsset>(metadata.Handle, std::move(data));
             if (committed)
-                AssetManager::SaveAnimatorController(metadata.Handle);
+                AssetManager::Save<AnimatorControllerAsset>(metadata.Handle);
+        }
+
+        void DrawEmbeddedMaterialInspector(const AssetMetadata& metadata, EditorContext& context)
+        {
+            DisabledTextWrapped("This material is part of a model. Use Extract Materials in the "
+                                "model's inspector to get an editable copy.");
+
+            ImGui::BeginDisabled();
+            DrawMaterialInspector(metadata, context);
+            ImGui::EndDisabled();
+        }
+
+        void DrawEmbeddedTextureInspector(const AssetMetadata& metadata, EditorContext& context)
+        {
+            DisabledTextWrapped("This image is part of a model, its settings follow how the model's materials use it. "
+                                "Use Extract Textures in the model's inspector to get an editable file.");
+
+            ImGui::BeginDisabled();
+            DrawTextureAssetInspector(metadata, context);
+            ImGui::EndDisabled();
+        }
+
+        void DrawEnvironmentMapInspector(const AssetMetadata& metadata, EditorContext& context)
+        {
+            const Ref<EnvironmentMapAsset> map = AssetManager::LoadEnvironmentMap(metadata.Handle);
+
+            const auto* stored = metadata.GetSettings<EnvironmentMapSettings>();
+            EnvironmentMapSettings settings = stored != nullptr ? *stored : EnvironmentMapSettings{};
+
+            constexpr std::array<u32, 5> widths{ 512, 1024, 2048, 4096, 8192 };
+            const std::string preview = std::to_string(settings.MaxWidth);
+            if (ImGui::BeginCombo("Max Width", preview.c_str()))
+            {
+                for (const u32 width : widths)
+                {
+                    const std::string label = std::to_string(width);
+                    if (ImGui::Selectable(label.c_str(), width == settings.MaxWidth) && width != settings.MaxWidth)
+                    {
+                        settings.MaxWidth = width;
+                        AssetRegistry::SetSettings(metadata.Handle, settings);
+                        AssetManager::Reload(metadata.Handle);
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::SetItemTooltip("Larger images are scaled down on load; 2048 needs 16 MB and is sharp enough for most skies");
+
+            switch (map->GetState())
+            {
+                case AssetLoadState::Loading:
+                    ImGui::TextDisabled("Loading...");
+                    break;
+                case AssetLoadState::Failed:
+                    ErrorTextWrapped("This image could not be loaded, see the console.");
+                    break;
+                case AssetLoadState::Loaded:
+                {
+                    const glm::uvec2 source = map->GetSourceSize();
+                    const Ref<Texture2D>& texture = map->GetTexture();
+                    ImGui::TextDisabled("%u x %u, loaded at %u x %u", source.x, source.y,
+                                        texture->GetWidth(), texture->GetHeight());
+                    break;
+                }
+            }
+
+            if (context.ActiveScene != nullptr && ImGui::Button("Use as Scene Environment"))
+            {
+                Scene& scene = *context.ActiveScene;
+                EnvironmentSettings after = scene.GetEnvironment();
+                after.Mode = EnvironmentMode::Hdri;
+                after.Map = metadata.Handle;
+
+                if (after != scene.GetEnvironment())
+                    context.History.Execute(MakeScope<EnvironmentCommand>(scene, scene.GetEnvironment(), after));
+            }
+            ImGui::SetItemTooltip("Lights the open scene with this image; undo brings the previous environment back");
+        }
+
+        void DrawModelInspector(const AssetMetadata& metadata, EditorContext& context)
+        {
+            static UUID s_Handle{ 0 };
+            static ModelAssetSettings s_Settings;
+
+            if (s_Handle != metadata.Handle || !ImGui::IsAnyItemActive())
+            {
+                const ModelAssetSettings* stored = metadata.GetSettings<ModelAssetSettings>();
+                s_Handle = metadata.Handle;
+                s_Settings = stored != nullptr ? *stored : ModelAssetSettings{};
+            }
+
+            ImGui::DragFloat("Import Scale", &s_Settings.ImportScale, 0.001f, 0.0001f, 10000.0f, "%.4f",
+                             ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+            const bool apply = ImGui::IsItemDeactivatedAfterEdit();
+            ImGui::SetItemTooltip("Multiplies all positions, e.g. 0.01 for a model made in centimetres");
+
+            const bool reimport = ImGui::Button("Reimport");
+            ImGui::SetItemTooltip("Reads the file again, e.g. after exporting it from Blender once more");
+
+            ImGui::SameLine();
+            if (ImGui::Button("Instantiate"))
+                context.InstantiateModel(metadata.Handle);
+
+            if (apply || reimport)
+            {
+                AssetRegistry::SetSettings(metadata.Handle, s_Settings);
+                AssetManager::Reload(metadata.Handle);
+            }
+
+            ImGui::SeparatorText("Meshes");
+
+            const Ref<const ModelData> model = AssetManager::LoadModel(metadata.Handle);
+            if (model->Meshes.empty())
+            {
+                ImGui::TextDisabled("No meshes, see the console for errors");
+                return;
+            }
+
+            constexpr ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV;
+            if (ImGui::BeginTable("##meshes", 3, flags))
+            {
+                ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
+                ImGui::TableSetupColumn("Vertices", ImGuiTableColumnFlags_WidthFixed);
+                ImGui::TableSetupColumn("Triangles", ImGuiTableColumnFlags_WidthFixed);
+                ImGui::TableHeadersRow();
+
+                for (const ModelMeshData& mesh : model->Meshes)
+                {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(mesh.Name.c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%zu", mesh.Vertices.size());
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%zu", mesh.Indices.size() / 3);
+                }
+
+                ImGui::EndTable();
+            }
+
+            ImGui::TextDisabled("%zu nodes, drag the model into the Scene or the Hierarchy", model->Nodes.size());
+
+            std::vector<usize> embedded;
+            for (usize i = 0; i < model->Images.size(); ++i)
+            {
+                if (model->Images[i].Uri.empty() && !model->Images[i].Extension.empty())
+                    embedded.push_back(i);
+            }
+
+            if (!embedded.empty())
+            {
+                ImGui::SeparatorText("Embedded Textures");
+
+                const auto* textures = metadata.GetSettings<ModelAssetSettings>();
+                for (const usize i : embedded)
+                {
+                    const ModelImageData& image = model->Images[i];
+                    ImGui::BulletText("%s (%s)", image.Name.c_str(), magic_enum::enum_name(image.Usage).data());
+
+                    AssetMetadata extracted;
+                    if (textures != nullptr)
+                    {
+                        if (const auto it = textures->ExtractedTextures.find(static_cast<u32>(i));
+                            it != textures->ExtractedTextures.end() && AssetRegistry::TryGetMetadata(it->second, extracted))
+                        {
+                            ImGui::SameLine();
+                            ImGui::TextDisabled("-> %s", ToGenericUtf8(extracted.Path).c_str());
+                        }
+                    }
+                }
+
+                if (ImGui::Button("Extract Textures"))
+                {
+                    if (const Result<usize> count = AssetManager::ExtractModelTextures(metadata.Handle))
+                        APP_INFO("Extracted {} texture(s) of '{}'", *count, ToGenericUtf8(metadata.Path));
+                    else
+                    {
+                        APP_ERROR("Cannot extract the textures of '{}': {}", ToGenericUtf8(metadata.Path),
+                                  count.error());
+                    }
+                }
+                ImGui::SetItemTooltip("Writes the images as files into a folder next to the model. "
+                                      "Extract them before the materials, so extracted materials use the files.");
+            }
+
+            ImGui::SeparatorText("Materials");
+
+            if (model->Materials.empty())
+            {
+                ImGui::TextDisabled("No materials, every part uses the default material");
+                return;
+            }
+
+            const auto* stored = metadata.GetSettings<ModelAssetSettings>();
+            ModelAssetSettings settings = stored != nullptr ? *stored : ModelAssetSettings{};
+            bool remapped = false;
+
+            for (usize i = 0; i < model->Materials.size(); ++i)
+            {
+                const ModelMaterialData& material = model->Materials[i];
+                const auto index = static_cast<u32>(i);
+
+                ImGui::PushID(static_cast<int>(i));
+
+                UUID target{ 0 };
+                if (const auto it = settings.RemappedMaterials.find(index); it != settings.RemappedMaterials.end())
+                    target = it->second;
+
+                if (EditorUI::AssetReferenceField(material.Name.c_str(), AssetType::Material, target,
+                                                  context.SelectionContext, "Embedded"))
+                {
+                    if (target.IsSet())
+                        settings.RemappedMaterials[index] = target;
+                    else
+                        settings.RemappedMaterials.erase(index);
+                    remapped = true;
+                }
+                ImGui::SetItemTooltip("Parts with this material are drawn with the one set here; "
+                                      "empty uses the material from the file");
+
+                for (const std::string& warning : material.Warnings)
+                    DisabledTextWrapped(std::format("! {}", warning));
+
+                ImGui::PopID();
+            }
+
+            if (ImGui::Button("Extract Materials"))
+            {
+                if (const Result<usize> extracted = AssetManager::ExtractModelMaterials(metadata.Handle))
+                    APP_INFO("Extracted {} material(s) of '{}'", *extracted, ToGenericUtf8(metadata.Path));
+                else
+                    APP_ERROR("Cannot extract the materials of '{}': {}", ToGenericUtf8(metadata.Path),
+                              extracted.error());
+            }
+            else if (remapped)
+                AssetRegistry::SetSettings(metadata.Handle, settings);
+            ImGui::SetItemTooltip("Writes every embedded material as an editable .bfmat into a folder next to "
+                                  "the model and uses those from now on");
+
+            if (!settings.RemappedMaterials.empty())
+            {
+                ImGui::SameLine();
+                if (ImGui::Button("Use Embedded"))
+                {
+                    settings.RemappedMaterials.clear();
+                    AssetRegistry::SetSettings(metadata.Handle, settings);
+                }
+                ImGui::SetItemTooltip("The model uses its own materials again; extracted files are kept");
+            }
         }
     }
 
@@ -590,14 +1177,20 @@ namespace ByteForge::EditorUI
 
         switch (metadata.Type)
         {
-            case AssetType::Texture2D: DrawTextureAssetInspector(metadata, context); break;
-            case AssetType::Script:    DrawScriptAssetInspector(handle);             break;
+            case AssetType::Texture2D:
+                if (metadata.IsSubAsset())
+                    DrawEmbeddedTextureInspector(metadata, context);
+                else
+                    DrawTextureAssetInspector(metadata, context);
+                break;
+            case AssetType::Script:    DrawScriptAssetInspector(handle); break;
             case AssetType::Scene:
                 if (ImGui::Button("Open Scene"))
                     context.Dialogs.RequestOpen(handle);
                 ImGui::TextDisabled("or double-click it in the Assets panel");
                 break;
-            case AssetType::PhysicsMaterial2D:  DrawPhysicsMaterialInspector(metadata);             break;
+            case AssetType::PhysicsMaterial2D:  DrawPhysicsMaterial2DInspector(metadata);           break;
+            case AssetType::PhysicsMaterial3D:  DrawPhysicsMaterial3DInspector(metadata);           break;
             case AssetType::AnimationClip:      DrawAnimationClipInspector(metadata, context);      break;
             case AssetType::AnimatorController: DrawAnimatorControllerInspector(metadata, context); break;
             case AssetType::AudioClip:          DrawAudioClipInspector(metadata);                   break;
@@ -609,10 +1202,21 @@ namespace ByteForge::EditorUI
                 break;
             case AssetType::Font:         DrawFontInspector(metadata);                  break;
             case AssetType::InputActions: DrawInputActionsInspector(metadata, context); break;
-            case AssetType::Material:     DrawMaterialInspector(metadata, context);     break;
-            case AssetType::Sprite:       DrawSpriteInspector(metadata, context);       break;
-            case AssetType::Tileset:      DrawTilesetInspector(metadata, context);      break;
-            case AssetType::None:                                                       break;
+            case AssetType::Material:
+                if (metadata.IsSubAsset())
+                    DrawEmbeddedMaterialInspector(metadata, context);
+                else
+                    DrawMaterialInspector(metadata, context);
+                break;
+            case AssetType::Sprite:  DrawSpriteInspector(metadata, context);       break;
+            case AssetType::Tileset: DrawTilesetInspector(metadata, context);      break;
+            case AssetType::Model:   DrawModelInspector(metadata, context);        break;
+            case AssetType::Mesh:
+                ImGui::TextDisabled("Drag it onto the Mesh field of a Mesh Renderer");
+                break;
+            case AssetType::Shader:         DrawShaderInspector(metadata);                  break;
+            case AssetType::EnvironmentMap: DrawEnvironmentMapInspector(metadata, context); break;
+            case AssetType::None:                                                           break;
         }
     }
 }

@@ -5,6 +5,7 @@
 #include "Platform/Vulkan/VulkanFrameData.h"
 #include "Platform/Vulkan/VulkanPipeline.h"
 #include "Platform/Vulkan/VulkanTexture2D.h"
+#include "Platform/Vulkan/VulkanSampledTexture.h"
 #include "Platform/Vulkan/VulkanUniformBuffer.h"
 
 #include <algorithm>
@@ -115,7 +116,7 @@ namespace ByteForge
         std::ranges::fill(m_FrameDirty, true);
     }
 
-    void VulkanMaterial::SetTexture(const std::string_view name, const Ref<Texture2D>& texture)
+    void VulkanMaterial::SetTexture(const std::string_view name, const Ref<Texture>& texture)
     {
         const auto slot = std::ranges::find(m_TextureSlots, name, &TextureSlot::Name);
         if (slot == m_TextureSlots.end())
@@ -199,10 +200,12 @@ namespace ByteForge
 
         for (const TextureSlot& slot : m_TextureSlots)
         {
-            const auto& texture = static_cast<const VulkanTexture2D&>(*slot.Texture);
+            const auto* texture = dynamic_cast<const VulkanSampledTexture*>(slot.Texture.get());
+            if (texture == nullptr)
+                throw LogicError("Material texture '{}' is not a Vulkan texture", slot.Name);
 
             imageInfos.push_back({
-                .imageView   = texture.GetView(),
+                .imageView   = texture->GetSampledView(),
                 .imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
             });
             writes.push_back({
@@ -216,7 +219,7 @@ namespace ByteForge
 
             if (slot.SamplerBinding == NoBinding) continue;
 
-            imageInfos.push_back({ .sampler = texture.GetSampler() });
+            imageInfos.push_back({ .sampler = texture->GetSampler() });
             writes.push_back({
                 .sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
                 .dstSet          = m_Sets[frame],

@@ -21,6 +21,12 @@ namespace
         return MakeRef<Sprite>(UUID(42), MakeTexture(7), SpriteRect{ 0, 0, 32, 16 }, pivot, 16.0f);
     }
 
+    void CheckNear(const glm::vec2& actual, const glm::vec2& expected)
+    {
+        CHECK_THAT(actual.x, WithinAbs(expected.x, 1e-5));
+        CHECK_THAT(actual.y, WithinAbs(expected.y, 1e-5));
+    }
+
     void CheckNear(const glm::vec3& actual, const glm::vec3& expected)
     {
         CHECK_THAT(actual.x, WithinAbs(expected.x, 1e-5));
@@ -51,7 +57,7 @@ TEST_CASE("A centered pivot puts the quad on the entity position", "[assets][spr
 {
     TransformComponent transform;
     transform.Position = { 3.0f, 4.0f, 1.0f };
-    transform.Scale = { 2.0f, 2.0f };
+    transform.Scale = { 2.0f, 2.0f, 1.0f };
 
     const SpriteQuad quad = QuadOf(MakeAssetSprite(glm::vec2(0.5f)), transform);
     CheckNear(quad.Center, { 3.0f, 4.0f, 1.0f });
@@ -67,7 +73,7 @@ TEST_CASE("A bottom pivot lifts the quad by half its height", "[assets][sprites]
 TEST_CASE("The pivot offset turns with the entity", "[assets][sprites]")
 {
     TransformComponent transform;
-    transform.Rotation = glm::half_pi<f32>();
+    transform.SetRotation2D(glm::half_pi<f32>());
 
     const SpriteQuad quad = QuadOf(MakeAssetSprite({ 0.5f, 0.0f }), transform);
     CheckNear(quad.Center, { -0.5f, 0.0f, 0.0f });
@@ -76,7 +82,7 @@ TEST_CASE("The pivot offset turns with the entity", "[assets][sprites]")
 TEST_CASE("A sprite renderer without a sprite draws one unit times its scale", "[assets][sprites]")
 {
     TransformComponent transform;
-    transform.Scale = { 3.0f, 2.0f };
+    transform.Scale = { 3.0f, 2.0f, 1.0f };
 
     CHECK(QuadOf(nullptr, transform).Size == glm::vec2(3.0f, 2.0f));
 }
@@ -94,4 +100,24 @@ TEST_CASE("Loose sprites are stored as a texture region", "[assets][sprites]")
     CHECK(json.at("texture") == 7);
     CHECK(json.at("uvMin") == nlohmann::json::array({ 0.25f, 0.0f }));
     CHECK(json.at("uvMax") == nlohmann::json::array({ 0.5f, 1.0f }));
+}
+
+TEST_CASE("The sprite matrix places the quad where GetWorldQuad does", "[assets][sprite]")
+{
+    SpriteRendererComponent spriteRenderer;
+
+    TransformComponent world;
+    world.Position = { 2.0f, 3.0f, 0.5f };
+    world.SetRotation2D(glm::half_pi<f32>());
+    world.Scale = { 2.0f, 1.0f, 1.0f };
+
+    const glm::mat4 matrix = spriteRenderer.GetWorldMatrix(world);
+    const SpriteQuad quad = spriteRenderer.GetWorldQuad(world);
+
+    const glm::vec3 center(matrix * glm::vec4(0.0f, 0.0f, 0.0f, 1.0f));
+    CheckNear(glm::vec2(center), glm::vec2(quad.Center));
+    CHECK_THAT(center.z, WithinAbs(0.5, 1e-5));
+
+    const glm::vec3 corner(matrix * glm::vec4(0.5f, 0.5f, 0.0f, 1.0f));
+    CheckNear(glm::vec2(corner), { 1.5f, 4.0f });
 }

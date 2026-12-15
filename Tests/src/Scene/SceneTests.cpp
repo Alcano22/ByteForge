@@ -6,8 +6,12 @@
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
 #include <Engine/Scene/SceneSerializer.h>
+#include <Engine/Scene/ScenePhysics.h>
+#include <Engine/Scene/Physics3DWorld.h>
+#include <Engine/Scene/RaycastHit3D.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <glm/glm.hpp>
 #include <nlohmann/json.hpp>
@@ -19,7 +23,7 @@ using namespace ByteForge;
 
 namespace
 {
-    const glm::vec4 Red{ 1.0f, 0.0f, 0.0f, 1.0f };
+    constexpr glm::vec4 Red{ 1.0f, 0.0f, 0.0f, 1.0f };
 
     struct SampleScene
     {
@@ -32,8 +36,8 @@ namespace
         {
             auto& transform = Player.GetComponent<TransformComponent>();
             transform.Position = { 1.0f, 2.0f, 0.5f };
-            transform.Rotation = 0.5f;
-            transform.Scale = { 2.0f, 2.0f };
+            transform.SetRotation2D(0.5f);
+            transform.Scale = { 2.0f, 2.0f, 1.0f };
 
             auto& sprite = Player.AddComponent<SpriteRendererComponent>();
             sprite.Color = Red;
@@ -119,7 +123,7 @@ TEST_CASE("A child's world transform includes its parent's", "[scene][hierarchy]
 
     auto& parentTransform = parent.GetComponent<TransformComponent>();
     parentTransform.Position = { 10.0f, 0.0f, 0.0f };
-    parentTransform.Scale = { 2.0f, 2.0f };
+    parentTransform.Scale = { 2.0f, 2.0f, 1.0f };
 
     child.GetComponent<TransformComponent>().Position = { 1.0f, 0.0f, 0.0f };
     child.SetParent(parent, false);
@@ -127,7 +131,7 @@ TEST_CASE("A child's world transform includes its parent's", "[scene][hierarchy]
     const TransformComponent world = child.GetWorldTransform();
     CHECK(world.Position.x == 12.0f);
     CHECK(world.Position.y == 0.0f);
-    CHECK(world.Scale == glm::vec2(2.0f, 2.0f));
+    CHECK(world.Scale == glm::vec3(2.0f, 2.0f, 1.0f));
 }
 
 TEST_CASE("Reparenting keeps the world transform by default", "[scene][hierarchy]")
@@ -176,4 +180,252 @@ TEST_CASE("Two entities cannot share a UUID", "[scene]")
     const Entity first = scene.CreateEntity("First");
 
     CHECK_THROWS_AS(scene.CreateEntityWithUUID(first.GetUUID(), "Second"), Error);
+}
+
+TEST_CASE("Ambient occlusion settings are clamped when read", "[scene][environment][serializer]")
+{
+    const nlohmann::json data = {
+        { "version", 1 },
+        { "entities", nlohmann::json::array() },
+        { "environment", { { "ambientOcclusion", { { "radius", 100.0 }, { "intensity", -3.0 } } } } }
+    };
+
+    Scene scene;
+    SceneSerializer::Deserialize(scene, data);
+
+    const AmbientOcclusionSettings& occlusion = scene.GetEnvironment().AmbientOcclusion;
+    CHECK(occlusion.Radius == MaxAmbientOcclusionRadius);
+    CHECK(occlusion.Intensity == 0.0f);
+    CHECK(occlusion.Enabled);
+}
+
+TEST_CASE("3D physics components survive the round trip", "[scene][physics3d][serializer]")
+{
+    Scene scene;
+    const Entity entity = scene.CreateEntity("Body");
+
+    auto& rigidbody = entity.AddComponent<Rigidbody3DComponent>();
+    rigidbody.Type = Rigidbody3DComponent::BodyType::Dynamic;
+    rigidbody.Mass = 2.5f;
+    rigidbody.LockRotation = glm::bvec3(true, false, true);
+    rigidbody.Layer = 3;
+
+    auto& capsule = entity.AddComponent<CapsuleCollider3DComponent>();
+    capsule.Radius = 0.25f;
+    capsule.Height = 1.5f;
+    capsule.Axis = ColliderAxis::Z;
+
+    Scene loaded;
+    SceneSerializer::Deserialize(loaded, SceneSerializer::Serialize(scene));
+    const Entity read = loaded.FindEntityByUUID(entity.GetUUID());
+
+    const auto& body = read.GetComponent<Rigidbody3DComponent>();
+    CHECK(body.Type == Rigidbody3DComponent::BodyType::Dynamic);
+    CHECK(body.Mass == 2.5f);
+    CHECK(body.LockRotation == glm::bvec3(true, false, true));
+    CHECK(body.Layer == 3);
+
+    const auto& shape = read.GetComponent<CapsuleCollider3DComponent>();
+    CHECK(shape.Radius == 0.25f);
+    CHECK(shape.Height == 1.5f);
+    CHECK(shape.Axis == ColliderAxis::Z);
+}
+
+TEST_CASE("A dynamic sphere falls and comes to rest on a static box", "[scene][physics3d]")
+{
+    Scene scene;
+
+    const Entity floor = scene.CreateEntity("Floor");
+    floor.AddComponent<Rigidbody3DComponent>();
+    floor.AddComponent<BoxCollider3DComponent>().Size = { 10.0f, 1.0f, 10.0f };
+
+    const Entity ball = scene.CreateEntity("Ball");
+    ball.GetComponent<TransformComponent>().Position = { 0.0f, 3.0f, 0.0f };
+    ball.AddComponent<Rigidbody3DComponent>().Type = Rigidbody3DComponent::BodyType::Dynamic;
+    ball.AddComponent<SphereCollider3DComponent>();
+
+    Physics3DWorld world;
+    world.EnsureBodiesCreated(scene);
+    for (i32 i = 0; i < 180; ++i)
+        world.Step(Physics3DWorld::FixedTimestep, scene);
+
+    CHECK_THAT(ball.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.0, 0.05));
+}
+
+TEST_CASE("Colliders on children become part of their parent's body", "[scene][physics3d]")
+{
+    Scene scene;
+
+    const Entity floor = scene.CreateEntity("Floor");
+    floor.AddComponent<Rigidbody3DComponent>();
+    floor.AddComponent<BoxCollider3DComponent>().Size = { 10.0f, 1.0f, 10.0f };
+
+    const Entity body = scene.CreateEntity("Body");
+    body.GetComponent<TransformComponent>().Position = { 0.0f, 3.0f, 0.0f };
+    body.AddComponent<Rigidbody3DComponent>().Type = Rigidbody3DComponent::BodyType::Dynamic;
+
+    const Entity shape = scene.CreateEntity("Shape");
+    shape.SetParent(body, false);
+    shape.AddComponent<SphereCollider3DComponent>();
+
+    Physics3DWorld world;
+    world.EnsureBodiesCreated(scene);
+    REQUIRE(body.GetComponent<Rigidbody3DComponent>().HasRuntimeBody());
+
+    for (i32 i = 0; i < 180; ++i)
+        world.Step(Physics3DWorld::FixedTimestep, scene);
+
+    CHECK_THAT(body.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.0, 0.05));
+    CHECK_THAT(shape.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.0, 0.05));
+}
+
+TEST_CASE("3D collider materials and meshes survive the round trip", "[scene][physics3d][serializer]")
+{
+    Scene scene;
+    const Entity entity = scene.CreateEntity("Rock");
+    entity.AddComponent<ConvexHullCollider3DComponent>().Mesh = UUID(4242);
+
+    Scene loaded;
+    SceneSerializer::Deserialize(loaded, SceneSerializer::Serialize(scene));
+
+    const Entity read = loaded.FindEntityByUUID(entity.GetUUID());
+    CHECK(read.GetComponent<ConvexHullCollider3DComponent>().Mesh == UUID(4242));
+    CHECK_FALSE(read.GetComponent<ConvexHullCollider3DComponent>().Material);
+}
+
+TEST_CASE("3D sensors overlap without blocking and follow their body", "[scene][physics3d]")
+{
+    Scene scene;
+
+    const Entity floor = scene.CreateEntity("Floor");
+    floor.AddComponent<Rigidbody3DComponent>();
+    floor.AddComponent<BoxCollider3DComponent>().Size = { 10.0f, 1.0f, 10.0f };
+
+    const Entity zone = scene.CreateEntity("Zone");
+    zone.GetComponent<TransformComponent>().Position = { 0.0f, 3.0f, 0.0f };
+    zone.AddComponent<Rigidbody3DComponent>();
+    auto& zoneBox = zone.AddComponent<BoxCollider3DComponent>();
+    zoneBox.Size = glm::vec3(4.0f);
+    zoneBox.IsSensor = true;
+
+    const Entity ball = scene.CreateEntity("Ball");
+    ball.GetComponent<TransformComponent>().Position = { 0.0f, 6.0f, 0.0f };
+    ball.AddComponent<Rigidbody3DComponent>().Type = Rigidbody3DComponent::BodyType::Dynamic;
+    ball.AddComponent<SphereCollider3DComponent>();
+
+    const Entity reach = scene.CreateEntity("Reach");
+    reach.SetParent(ball, false);
+    auto& reachSphere = reach.AddComponent<SphereCollider3DComponent>();
+    reachSphere.Radius = 2.0f;
+    reachSphere.IsSensor = true;
+
+    Physics3DWorld world;
+    world.EnsureBodiesCreated(scene);
+
+    for (i32 i = 0; i < 240; ++i)
+        world.Step(Physics3DWorld::FixedTimestep, scene);
+
+    CHECK_THAT(ball.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.0, 0.05));
+
+    const glm::quat identity(1.0f, 0.0f, 0.0f, 0.0f);
+    CHECK(world.Overlap(SphereQuery3D{ 0.1f }, { 0.0f, 4.5f, 0.0f }, identity, scene).empty());
+
+    const std::vector<Entity> inZone =
+        world.Overlap(SphereQuery3D{ 0.1f }, { 0.0f, 4.5f, 0.0f }, identity, scene, { .HitTriggers = true });
+    REQUIRE(inZone.size() == 1);
+    CHECK(inZone.front() == zone);
+
+    const std::vector<Entity> inReach =
+        world.Overlap(SphereQuery3D{ 0.1f }, { 1.5f, 0.8f, 0.0f }, identity, scene, { .HitTriggers = true });
+    REQUIRE(inReach.size() == 1);
+    CHECK(inReach.front() == reach);
+}
+
+TEST_CASE("3D raycasts and shape casts find the nearest collider", "[scene][physics3d]")
+{
+    Scene scene;
+
+    const Entity nearBox = scene.CreateEntity("Near");
+    nearBox.GetComponent<TransformComponent>().Position = { 0.0f, 0.0f, -5.0f };
+    nearBox.AddComponent<Rigidbody3DComponent>();
+    nearBox.AddComponent<BoxCollider3DComponent>();
+
+    const Entity farBox = scene.CreateEntity("Far");
+    farBox.GetComponent<TransformComponent>().Position = { 0.0f, 0.0f, -10.0f };
+    farBox.AddComponent<Rigidbody3DComponent>().Layer = 3;
+    farBox.AddComponent<BoxCollider3DComponent>();
+
+    Physics3DWorld world;
+    world.EnsureBodiesCreated(scene);
+
+    const glm::vec3 forward{ 0.0f, 0.0f, -1.0f };
+    const RaycastHit3D hit = world.Raycast(glm::vec3(0.0f), forward, 100.0f, scene);
+    REQUIRE(hit);
+    CHECK(hit.HitEntity == nearBox);
+    CHECK(hit.Body == nearBox);
+    CHECK_THAT(hit.Distance, Catch::Matchers::WithinAbs(4.5, 0.01));
+    CHECK_THAT(hit.Normal.z, Catch::Matchers::WithinAbs(1.0, 0.01));
+
+    const std::vector<RaycastHit3D> all = world.RaycastAll(glm::vec3(0.0f), forward, 100.0f, scene);
+    REQUIRE(all.size() == 2);
+    CHECK(all[0].HitEntity == nearBox);
+    CHECK(all[1].HitEntity == farBox);
+
+    CHECK(world.Raycast({ 0.0f, 0.0f, -5.0f }, forward, 100.0f, scene).HitEntity == farBox);
+
+    CHECK(world.Raycast(glm::vec3(0.0f), forward, 100.0f, scene, { .Ignore = nearBox.GetUUID() }).HitEntity == farBox);
+    CHECK_FALSE(world.Raycast(glm::vec3(0.0f), forward, 100.0f, scene,
+                              { .LayerMask = ~PhysicsLayers::ToBit(3), .Ignore = nearBox.GetUUID() }));
+
+    const RaycastHit3D cast = world.ShapeCast(SphereQuery3D{ 0.5f }, glm::vec3(0.0f), glm::quat(1.0f, 0.0f, 0.0f, 0.0f),
+                                              forward, 100.0f, scene);
+    REQUIRE(cast);
+    CHECK(cast.HitEntity == nearBox);
+    CHECK_THAT(cast.Distance, Catch::Matchers::WithinAbs(4.0, 0.01));
+}
+
+TEST_CASE("Character controller 3D stands on the floor and stops at walls", "[scene][physics3d]")
+{
+    Scene scene;
+
+    const Entity floor = scene.CreateEntity("Floor");
+    floor.AddComponent<Rigidbody3DComponent>();
+    floor.AddComponent<BoxCollider3DComponent>().Size = { 20.0f, 1.0f, 20.0f };
+
+    const Entity wall = scene.CreateEntity("Wall");
+    wall.GetComponent<TransformComponent>().Position = { 3.0f, 2.0f, 0.0f };
+    wall.AddComponent<Rigidbody3DComponent>();
+    wall.AddComponent<BoxCollider3DComponent>().Size = { 1.0f, 4.0f, 20.0f };
+
+    const Entity player = scene.CreateEntity("Player");
+    player.GetComponent<TransformComponent>().Position = { 0.0f, 3.0f, 0.0f };
+    player.AddComponent<CharacterController3DComponent>();
+
+    scene.GetPhysics().EnsureRuntimeBody(floor);
+    scene.GetPhysics().EnsureRuntimeBody(wall);
+
+    constexpr f32 dt = Physics3DWorld::FixedTimestep;
+    f32 fall = 0.0f;
+    const auto step = [&](const glm::vec3& walk)
+    {
+        fall -= 9.81f * dt;
+        scene.GetPhysics().MoveCharacter3D(player, glm::vec3(walk.x, fall, walk.z) * dt);
+        if (player.GetComponent<CharacterController3DComponent>().IsGrounded())
+            fall = 0.0f;
+    };
+
+    for (i32 i = 0; i < 120; ++i)
+        step(glm::vec3(0.0f));
+
+    const auto& controller = player.GetComponent<CharacterController3DComponent>();
+    REQUIRE(controller.HasRuntimeCharacter());
+    CHECK(controller.IsGrounded());
+    CHECK((controller.GetCollisionFlags() & CollisionFlags3D::Below) != 0);
+    CHECK_THAT(player.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.5, 0.05));
+
+    for (i32 i = 0; i < 120; ++i)
+        step({ 4.0f, 0.0f, 0.0f });
+
+    CHECK_THAT(player.GetWorldTransform().Position.x, Catch::Matchers::WithinAbs(2.0, 0.05));
+    CHECK((controller.GetCollisionFlags() & CollisionFlags3D::Sides) != 0);
 }

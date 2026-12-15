@@ -4,6 +4,8 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb_image.h>
 
+#include <algorithm>
+#include <cmath>
 #include <format>
 #include <fstream>
 #include <limits>
@@ -52,5 +54,42 @@ namespace ByteForge
             .Height = static_cast<u32>(height),
             .Pixels = std::vector<std::byte>(bytes, bytes + byteCount)
         };
+    }
+
+    Result<EnvironmentImage> DecodeHdrImage(const std::span<const std::byte> encoded, const std::string_view name)
+    {
+        if (encoded.empty())
+            return Unexpected("'{}' is empty", name);
+        if (encoded.size() > static_cast<usize>(std::numeric_limits<i32>::max()))
+            return Unexpected("'{}' is too large", name);
+
+        const auto* bytes = reinterpret_cast<const stbi_uc*>(encoded.data());
+        const auto size = static_cast<i32>(encoded.size());
+        if (stbi_is_hdr_from_memory(bytes, size) == 0)
+            return Unexpected("'{}' is not a Radiance HDR image", name);
+
+        i32 width = 0, height = 0, channels = 0;
+        f32* decoded = stbi_loadf_from_memory(bytes, size, &width, &height, &channels, STBI_rgb);
+        if (decoded == nullptr)
+            return Unexpected("cannot decode '{}': {}", name, stbi_failure_reason());
+
+        const Scope<f32, decltype(&stbi_image_free)> pixels(decoded, &stbi_image_free);
+
+        EnvironmentImage image{
+            .Width  = static_cast<u32>(width),
+            .Height = static_cast<u32>(height),
+            .Pixels = std::vector<glm::vec3>(static_cast<usize>(width) * static_cast<usize>(height))
+        };
+
+        for (usize i = 0; i < image.Pixels.size(); ++i)
+        {
+            for (glm::length_t c = 0; c < 3; ++c)
+            {
+                const f32 value = pixels.get()[i * 3 + static_cast<usize>(c)];
+                image.Pixels[i][c] = std::isfinite(value) ? std::max(value, 0.0f) : 0.0f;
+            }
+        }
+
+        return image;
     }
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/Core/Core.h"
+#include "Engine/Renderer/Texture.h"
 #include "Engine/Renderer/ImageFormat.h"
 
 #include <cstddef>
@@ -23,10 +24,10 @@ namespace ByteForge
         [[nodiscard]] bool operator==(const TextureSettings&) const = default;
     };
 
-    class BYTEFORGE_API Texture2D
+    class BYTEFORGE_API Texture2D : public Texture
     {
     public:
-        virtual ~Texture2D() = default;
+        ~Texture2D() override = default;
 
         [[nodiscard]] virtual u32 GetWidth() const = 0;
         [[nodiscard]] virtual u32 GetHeight() const = 0;

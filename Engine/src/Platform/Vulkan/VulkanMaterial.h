@@ -25,7 +25,7 @@ namespace ByteForge
         [[nodiscard]] const Ref<Pipeline>& GetPipeline() const override { return m_Pipeline; }
 
         void SetRaw(std::string_view name, std::span<const std::byte> data) override;
-        void SetTexture(std::string_view name, const Ref<Texture2D>& texture) override;
+        void SetTexture(std::string_view name, const Ref<Texture>& texture) override;
 
         void Flush();
 
@@ -45,7 +45,7 @@ namespace ByteForge
             std::string Name;
             u32 ImageBinding = 0;
             u32 SamplerBinding = NoBinding;
-            Ref<Texture2D> Texture;
+            Ref<Texture> Texture;
         };
 
         Ref<Pipeline> m_Pipeline;

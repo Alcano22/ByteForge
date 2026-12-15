@@ -35,6 +35,7 @@ namespace ByteForge
         [[nodiscard]] const glm::mat4& GetProjection() const { return m_ProjectionMatrix; }
         [[nodiscard]] const glm::mat4& GetView() const { return m_ViewMatrix; }
         [[nodiscard]] const glm::mat4& GetViewProjection() const { return m_ViewProjectionMatrix; }
+        [[nodiscard]] bool IsPerspective() const { return m_ProjectionMatrix[2][3] != 0.0f; }
 
     protected:
         void RecalculateViewProjection() { m_ViewProjectionMatrix = m_ProjectionMatrix * m_ViewMatrix; }

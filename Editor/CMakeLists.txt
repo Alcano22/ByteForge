@@ -55,7 +55,9 @@ add_executable(Editor
         src/Editor/Panels/InputActionsPanel.cpp
         src/Editor/Panels/SpriteEditorPanel.cpp
         src/Editor/Panels/TilePalettePanel.cpp
+        src/Editor/Panels/LightingPanel.cpp
         src/Editor/Settings/ProjectGeneralPage.cpp
+        src/Editor/Settings/ProjectGraphicsPage.cpp
         src/Editor/Settings/ThemeSettingsPage.cpp
         src/Editor/Settings/ToolingSettingsPage.cpp
         src/Editor/Settings/WindowSettings.cpp
@@ -69,8 +71,16 @@ add_executable(Editor
         src/Editor/Inspectors/TextureSettingsEditor.cpp
         src/Editor/Inspectors/LogEntryInspector.cpp
         src/Editor/Inspectors/ComponentOrdering.cpp
+        src/Editor/Inspectors/AudioSourcePreview.cpp
+        src/Editor/Previews/TexturePreview.cpp
+        src/Editor/Previews/AudioClipPreview.cpp
+        src/Editor/Previews/AssetPreviewArea.cpp
+        src/Editor/Previews/MeshPreview.cpp
+        src/Editor/Previews/PreviewScene.cpp
+        src/Editor/Thumbnails/ThumbnailCache.cpp
         src/Editor/Viewport/ViewportCanvas.cpp
         src/Editor/Viewport/EditorCamera2D.cpp
+        src/Editor/Viewport/EditorCamera3D.cpp
         src/Editor/Viewport/SceneGizmos.cpp
         src/Editor/Viewport/TransformGizmo.cpp
         src/Editor/Viewport/SceneUI.cpp

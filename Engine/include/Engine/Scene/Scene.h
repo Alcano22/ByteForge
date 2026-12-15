@@ -4,17 +4,12 @@
 #include "Engine/Core/NonCopyable.h"
 #include "Engine/Core/Random.h"
 #include "Engine/Core/Timestep.h"
-#include "Engine/Renderer/Camera.h"
-#include "Engine/Renderer/Renderer2D.h"
+#include "Engine/Renderer/Environment.h"
 #include "Engine/Scene/UUID.h"
-#include "Engine/Scene/PhysicsLayers.h"
 #include "Engine/Scene/SceneTime.h"
 
 #include <entt/entt.hpp>
-#include <glm/glm.hpp>
 
-#include <cstdint>
-#include <optional>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -23,12 +18,10 @@
 namespace ByteForge
 {
     class Entity;
-    class Physics2DWorld;
-    struct RaycastHit2D;
     struct TransformComponent;
-    class ScriptRuntime;
-    class ScriptInstance;
     class InputActionSystem;
+    class ScenePhysics;
+    class SceneRuntime;
 
     class BYTEFORGE_API Scene : NonCopyable
     {
@@ -40,7 +33,6 @@ namespace ByteForge
         Entity CreateEntityWithUUID(UUID uuid, const std::string& name = std::string());
 
         void DestroyEntity(Entity entity);
-        void QueueDestroyEntity(UUID uuid);
 
         Entity DuplicateEntity(Entity source);
         Entity CopySubtree(Entity source);
@@ -49,6 +41,7 @@ namespace ByteForge
 
         [[nodiscard]] Entity FindEntityByUUID(UUID uuid) const;
         [[nodiscard]] Entity FindEntityByPickingId(u32 pickingId);
+        [[nodiscard]] static u32 ToPickingId(entt::entity handle);
         [[nodiscard]] Entity GetPrimaryCamera();
 
         void SetParent(Entity child, Entity parent, bool keepWorldTransform = true, i32 index = -1);
@@ -62,15 +55,19 @@ namespace ByteForge
         [[nodiscard]] TransformComponent GetWorldTransform(Entity entity) const;
         void SetWorldTransform(Entity entity, const TransformComponent& world);
 
+        using WorldCache = std::unordered_map<entt::entity, TransformComponent>;
+        [[nodiscard]] const TransformComponent& GetCachedWorldTransform(entt::entity handle, WorldCache& cache) const;
+
+        [[nodiscard]] const entt::registry& GetRegistry() const { return m_Registry; }
+
         void OnUpdateRuntime(Timestep ts);
         void OnStepRuntime();
 
-        void Render(Renderer2D& renderer, const Camera& camera);
+        [[nodiscard]] EnvironmentSettings& GetEnvironment() { return m_Environment; }
+        [[nodiscard]] const EnvironmentSettings& GetEnvironment() const { return m_Environment; }
 
         void OnRuntimeStart();
         void OnRuntimeStop();
-
-        void RequestSceneLoad(UUID sceneAsset);
 
         [[nodiscard]] InputActionSystem* GetInputActions() const { return m_InputActions; }
         void SetInputActions(InputActionSystem* actions) { m_InputActions = actions; }
@@ -79,16 +76,13 @@ namespace ByteForge
         [[nodiscard]] const SceneTime& GetTime() const { return m_Time; }
         [[nodiscard]] Random& GetRandom() { return m_Random; }
 
-        void EnsureRuntimeBody(Entity entity);
-        void SyncRuntimeBodies(Entity root);
-        void RebuildRuntimeBody(Entity entity);
+        [[nodiscard]] ScenePhysics& GetPhysics() { return *m_Physics; }
+        [[nodiscard]] const ScenePhysics& GetPhysics() const { return *m_Physics; }
 
-        [[nodiscard]] ScriptInstance* FindScriptInstance(Entity entity, UUID entry) const;
+        [[nodiscard]] bool IsRunning() const { return m_Runtime != nullptr; }
 
-        [[nodiscard]] bool IsRunning() const { return m_ScriptRuntime != nullptr; }
-
-        [[nodiscard]] RaycastHit2D Raycast2D(const glm::vec2& origin, const glm::vec2& direction,
-                                             f32 maxDistance, u32 layerMask = PhysicsLayers::AllLayers) const;
+        [[nodiscard]] SceneRuntime* GetRuntime() { return m_Runtime.get(); }
+        [[nodiscard]] const SceneRuntime* GetRuntime() const { return m_Runtime.get(); }
 
         template<typename... Components, typename Func>
         void Each(Func func)
@@ -103,32 +97,22 @@ namespace ByteForge
         void Clear();
 
     private:
-        void ResetPhysicsWorld();
-
-        void FlushPendingDestroy();
-        void ApplyPendingSceneLoad();
+        void LoadSceneAtRuntime(UUID handle);
 
         [[nodiscard]] Entity CopyEntityTree(Entity source, std::unordered_map<UUID, UUID>& remap);
 
-        [[nodiscard]] static u32 ToPickingId(entt::entity handle);
-
-        static void DispatchSensorEvent(Entity self, Entity other, bool entered);
-        static void DispatchCollisionEvent(Entity self, Entity other, bool entered);
-
     private:
         friend class Entity;
-        friend class Physics2DWorld;
-        friend class ScriptRuntime;
 
         entt::registry m_Registry;
         std::unordered_map<UUID, entt::entity> m_EntityByUUID;
 
         std::vector<UUID> m_RootOrder;
 
-        std::vector<UUID> m_PendingDestroy;
-        std::optional<UUID> m_PendingSceneLoad;
-        Scope<Physics2DWorld> m_PhysicsWorld;
-        Scope<ScriptRuntime> m_ScriptRuntime;
+        EnvironmentSettings m_Environment;
+
+        Scope<ScenePhysics> m_Physics;
+        Scope<SceneRuntime> m_Runtime;
 
         InputActionSystem* m_InputActions = nullptr;
 

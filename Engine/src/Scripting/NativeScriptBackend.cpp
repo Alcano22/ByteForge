@@ -32,6 +32,7 @@ namespace ByteForge
                 case ContactEvent::SensorExit:     m_Script->OnSensorExit(other);     break;
                 case ContactEvent::CollisionEnter: m_Script->OnCollisionEnter(other); break;
                 case ContactEvent::CollisionExit:  m_Script->OnCollisionExit(other);  break;
+                case ContactEvent::ControllerHit:  m_Script->OnControllerHit(other);  break;
             }
         }
 

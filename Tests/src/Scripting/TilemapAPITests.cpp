@@ -28,14 +28,14 @@ namespace
             fs::create_directories(m_Directory / "assets");
             AssetRegistry::Init(m_Directory / "assets");
 
-            const Result<UUID> tileset = AssetManager::CreateTileset("Ground.bftileset");
+            const Result<UUID> tileset = AssetManager::Create<TilesetAsset>("Ground.bftileset");
             RequireSuccess(tileset);
             m_Tileset = *tileset;
 
             TilesetData data;
             AddTile(data, UUID(501));
             AddTile(data, UUID(502));
-            AssetManager::SetTileset(m_Tileset, data);
+            AssetManager::Set<TilesetAsset>(m_Tileset, data);
 
             m_Entity = m_Scene.CreateEntity("Map");
             m_Entity.AddComponent<TilemapComponent>();
@@ -117,8 +117,8 @@ TEST_CASE_METHOD(TilemapAPIFixture, "World points map to cells through the entit
 {
     auto& transform = m_Entity.GetComponent<TransformComponent>();
     transform.Position = { 10.0f, 0.0f, 0.0f };
-    transform.Rotation = glm::half_pi<f32>();
-    transform.Scale = { 2.0f, 2.0f };
+    transform.SetRotation2D(glm::half_pi<f32>());
+    transform.Scale = { 2.0f, 2.0f, 1.0f };
 
     CHECK(CallAs<glm::vec2>("Tilemap.WorldToCell", { Map(), glm::vec2(9.0f, 3.0f) }) == glm::vec2(1.0f, 0.0f));
 

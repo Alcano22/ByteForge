@@ -7,6 +7,7 @@
 #include <Engine/Assets/TextureAsset.h>
 #include <Engine/Assets/AssetType.h>
 #include <Engine/Assets/Sprite.h>
+#include <Engine/Assets/ShaderAsset.h>
 #include <Engine/Scene/UUID.h>
 #include <Engine/Renderer/Texture2D.h>
 
@@ -53,7 +54,7 @@ namespace ByteForge
             Ref<TextureAsset> Texture;
 
             std::optional<UUID> Owner;
-            bool HasSprites = false;
+            bool HasSubAssets = false;
             Ref<Sprite> SpritePreview;
         };
 
@@ -81,7 +82,8 @@ namespace ByteForge
 
         void DrawContextMenu();
         void CreateFolder();
-        void CreatePhysicsMaterial();
+        void CreatePhysicsMaterial2D();
+        void CreatePhysicsMaterial3D();
         void CreateAnimationClip();
         void CreateAnimatorController();
         void CreateScriptGraph();
@@ -89,6 +91,7 @@ namespace ByteForge
         void CreateScript();
         void CreateScene();
         void CreateMaterial();
+        void CreateShader(ShaderDomain domain);
         void CreateTileset();
         void CreatePrefab(Entity entity);
 
@@ -104,7 +107,7 @@ namespace ByteForge
         void Select(const Entry& entry);
         void Activate(const Entry& entry);
 
-        [[nodiscard]] static Ref<Texture2D> GetThumbnail(Entry& entry);
+        [[nodiscard]] Ref<Texture2D> GetThumbnail(Entry& entry);
 
         [[nodiscard]] static const Sprite* GetSpritePreview(Entry& entry);
 

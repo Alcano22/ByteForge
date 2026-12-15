@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/Core/NonCopyable.h"
+#include "Engine/Renderer/MaterialLimits.h"
 
 #include <vulkan/vulkan.h>
 
@@ -28,10 +29,10 @@ namespace ByteForge
                              std::vector<VkDescriptorSet>& sets) const;
 
     public:
-        static constexpr u32 SetsPerPool = 64;
+        static constexpr u32 SetsPerPool             = 64;
         static constexpr u32 MaxUniformBuffersPerSet = 4;
-        static constexpr u32 MaxSampledImagesPerSet = 8;
-        static constexpr u32 MaxSamplersPerSet = 8;
+        static constexpr u32 MaxSampledImagesPerSet  = MaxMaterialSetTextures;
+        static constexpr u32 MaxSamplersPerSet       = MaxMaterialSetSamplers;
 
     private:
         const VulkanDevice& m_Device;

@@ -16,7 +16,12 @@ public enum AssetType : byte
     InputActions,
     Material,
     Sprite,
-    Tileset
+    Tileset,
+    Model,
+    Mesh,
+    Shader,
+    EnvironmentMap,
+    PhysicsMaterial3D
 }
 
 public abstract class Asset

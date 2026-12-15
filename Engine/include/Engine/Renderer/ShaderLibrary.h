@@ -4,6 +4,7 @@
 #include "Engine/Renderer/ShaderStage.h"
 
 #include <cstdint>
+#include <cstddef>
 #include <span>
 #include <string>
 #include <string_view>
@@ -32,7 +33,7 @@ namespace ByteForge
     public:
         static constexpr const char* ArchiveName = "engine.bfpak";
 
-        [[nodiscard]] static std::span<const ShaderVariant> GetBuiltinVariants();
+        [[nodiscard]] static std::span<const ShaderVariant> GetBuiltInVariants();
 
         [[nodiscard]] static Result<usize> Precompile(PakWriter& writer);
 
@@ -41,5 +42,12 @@ namespace ByteForge
         [[nodiscard]] static bool IsMounted();
 
         [[nodiscard]] static Result<ShaderBinaries> Find(std::string_view file, std::span<const std::string> defines);
+
+        [[nodiscard]] static std::string MakeVariantName(std::span<const std::string> defines);
+
+        [[nodiscard]] static Result<std::vector<u32>> ParseSpirv(std::span<const std::byte> bytes,
+                                                                 std::string_view name);
+
+        [[nodiscard]] static Result<std::string> ReadSource(std::string_view file);
     };
 }

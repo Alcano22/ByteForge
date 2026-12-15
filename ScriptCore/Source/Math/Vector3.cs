@@ -7,12 +7,14 @@ namespace ByteForge;
 [StructLayout(LayoutKind.Sequential)]
 public struct Vector3 : IEquatable<Vector3>
 {
-    public static Vector3 Zero  => new( 0f,  0f, 0f);
-    public static Vector3 One   => new( 1f,  1f, 1f);
-    public static Vector3 Up    => new( 0f,  1f, 0f);
-    public static Vector3 Down  => new( 0f, -1f, 0f);
-    public static Vector3 Left  => new(-1f,  0f, 0f);
-    public static Vector3 Right => new( 1f,  0f, 0f);
+    public static Vector3 Zero    => new( 0f,  0f,  0f);
+    public static Vector3 One     => new( 1f,  1f,  1f);
+    public static Vector3 Up      => new( 0f,  1f,  0f);
+    public static Vector3 Down    => new( 0f, -1f,  0f);
+    public static Vector3 Left    => new(-1f,  0f,  0f);
+    public static Vector3 Right   => new( 1f,  0f,  0f);
+    public static Vector3 Forward => new( 0f,  0f, -1f);
+    public static Vector3 Back    => new( 0f,  0f,  1f);
 
     public float X;
     public float Y;
@@ -47,6 +49,9 @@ public struct Vector3 : IEquatable<Vector3>
     public void Normalize() => this = Normalized;
 
     public static float Dot(Vector3 a, Vector3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+
+    public static Vector3 Cross(Vector3 a, Vector3 b) =>
+        new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
 
     public static float Distance(Vector3 a, Vector3 b) => (a - b).Magnitude;
 

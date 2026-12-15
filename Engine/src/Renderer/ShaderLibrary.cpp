@@ -1,9 +1,10 @@
 #include "Engine/Renderer/ShaderLibrary.h"
-#include "Engine/Assets/Pak.h"
-#include "Engine/Core/Log.h"
+#include "Engine/Renderer/ShaderCache.h"
 #include "Renderer/BuiltInShaders.h"
 #include "Renderer/RenderBackend.h"
 #include "Renderer/ShaderSource.h"
+#include "Engine/Assets/Pak.h"
+#include "Engine/Core/Log.h"
 
 #include <algorithm>
 #include <array>
@@ -22,34 +23,11 @@ namespace ByteForge
         std::string MakeEntryPath(const std::string_view file, const std::span<const std::string> defines,
                                   const ShaderStage stage)
         {
-            std::vector<std::string> sorted(defines.begin(), defines.end());
-            std::ranges::sort(sorted);
-
-            std::string variant;
-            for (const std::string& define : sorted)
-            {
-                if (!variant.empty())
-                    variant += '+';
-                variant += define;
-            }
-
-            return std::format("shaders/{}/{}.{}.spv",
-                               file, variant.empty() ? "default" : variant, stage == ShaderStage::Vertex ? "vs" : "ps");
+            return std::format("shaders/{}/{}.{}.spv", file, ShaderLibrary::MakeVariantName(defines),
+                               stage == ShaderStage::Vertex ? "vs" : "ps");
         }
 
-        Result<std::vector<u32>> ToWords(const std::span<const std::byte> bytes, const std::string& path)
-        {
-            if (bytes.size() < sizeof(u32) || bytes.size() % sizeof(u32) != 0)
-                return Unexpected("'{}' is not valid SPIR-V", path);
-
-            std::vector<u32> words(bytes.size() / sizeof(u32));
-            std::memcpy(words.data(), bytes.data(), bytes.size());
-
-            if (words.front() != SpirvMagic)
-                return Unexpected("'{}' is not valid SPIR-V (wrong magic number)", path);
-
-            return words;
-        }
+        std::string MakeSourceEntry(const std::string_view file) { return std::format("sources/{}", file); }
 
         Result<> AddStage(PakWriter& writer, const ShaderVariant& variant,
                           const ShaderStage stage, const std::vector<u32>& words)
@@ -58,17 +36,47 @@ namespace ByteForge
         }
     }
 
-    std::span<const ShaderVariant> ShaderLibrary::GetBuiltinVariants()
+    std::span<const ShaderVariant> ShaderLibrary::GetBuiltInVariants()
     {
-        static const std::array<ShaderVariant, 8> variants{{
-            { .File = "Renderer2D.hlsl", .Defines = {}                     },
-            { .File = "Renderer2D.hlsl", .Defines = { "ENTITY_ID" }        },
-            { .File = "Renderer2D.hlsl", .Defines = { "LIT" }              },
-            { .File = "Renderer2D.hlsl", .Defines = { "ENTITY_ID", "LIT" } },
-            { .File = "UI.hlsl",         .Defines = {}                     },
-            { .File = "UI.hlsl",         .Defines = { "ENTITY_ID" }        },
-            { .File = "Line.hlsl",       .Defines = {}                     },
-            { .File = "Mesh.hlsl",       .Defines = {}                     }
+        static const std::array<ShaderVariant, 38> variants{{
+            { .File = "SpriteUnlit.hlsl",              .Defines = {}                  },
+            { .File = "SpriteUnlit.hlsl",              .Defines = { "ENTITY_ID" }     },
+            { .File = "SpriteLit.hlsl",                .Defines = {}                  },
+            { .File = "SpriteLit.hlsl",                .Defines = { "ENTITY_ID" }     },
+            { .File = "SpriteError.hlsl",              .Defines = {}                  },
+            { .File = "SpriteError.hlsl",              .Defines = { "ENTITY_ID" }     },
+            { .File = "MeshStandard.hlsl",             .Defines = {}                  },
+            { .File = "MeshUnlit.hlsl",                .Defines = {}                  },
+            { .File = "MeshError.hlsl",                .Defines = {}                  },
+            { .File = "UI.hlsl",                       .Defines = {}                  },
+            { .File = "UI.hlsl",                       .Defines = { "ENTITY_ID" }     },
+            { .File = "Line.hlsl",                     .Defines = {}                  },
+            { .File = "Skybox.hlsl",                   .Defines = {}                  },
+            { .File = "Skybox.hlsl",                   .Defines = { "ENTITY_ID" }     },
+            { .File = "MeshWireframe.hlsl",            .Defines = {}                  },
+            { .File = "MeshWireframe.hlsl",            .Defines = { "ENTITY_ID" }     },
+            { .File = "EnvironmentPrefilter.hlsl",     .Defines = {}                  },
+            { .File = "ShadowCaster.hlsl",             .Defines = {}                  },
+            { .File = "ShadowCaster.hlsl",             .Defines = { "ALPHA_CUTOUT" }  },
+            { .File = "Tonemap.hlsl",                  .Defines = {}                  },
+            { .File = "Tonemap.hlsl",                  .Defines = { "LDR_OUTPUT" }    },
+            { .File = "FXAA.hlsl",                     .Defines = {}                  },
+            { .File = "FXAA.hlsl",                     .Defines = { "ENTITY_IDS" }    },
+            { .File = "TemporalResolve.hlsl",          .Defines = {}                  },
+            { .File = "Sharpen.hlsl",                  .Defines = {}                  },
+            { .File = "Sharpen.hlsl",                  .Defines = { "ENTITY_IDS" }    },
+            { .File = "MotionDebug.hlsl",              .Defines = {}                  },
+            { .File = "MotionDebug.hlsl",              .Defines = { "ENTITY_IDS" }    },
+            { .File = "BloomDownsample.hlsl",          .Defines = {}                  },
+            { .File = "BloomDownsample.hlsl",          .Defines = { "KARIS_AVERAGE" } },
+            { .File = "BloomUpsample.hlsl",            .Defines = {}                  },
+            { .File = "DepthPrepass.hlsl",             .Defines = {}                  },
+            { .File = "DepthPrepass.hlsl",             .Defines = { "ALPHA_CUTOUT" }  },
+            { .File = "AmbientOcclusion.hlsl",         .Defines = {}                  },
+            { .File = "AmbientOcclusionFilter.hlsl",   .Defines = {}                  },
+            { .File = "AmbientOcclusionUpsample.hlsl", .Defines = {}                  },
+            { .File = "AmbientOcclusionTemporal.hlsl", .Defines = {}                  },
+            { .File = "Copy.hlsl",                     .Defines = {}                  }
         }};
         return variants;
     }
@@ -76,7 +84,9 @@ namespace ByteForge
     Result<usize> ShaderLibrary::Precompile(PakWriter& writer)
     {
         usize stages = 0;
-        for (const ShaderVariant& variant : GetBuiltinVariants())
+        std::vector<std::string> sources;
+
+        for (const ShaderVariant& variant : GetBuiltInVariants())
         {
             const fs::path path = GetBuiltInShaderPath(variant.File);
 
@@ -93,7 +103,7 @@ namespace ByteForge
             ShaderBinaries binaries;
             try
             {
-                binaries = RenderBackend::Get().CompileShader(source);
+                binaries = ShaderCache::GetOrCompile(source);
             } catch (const std::exception& e)
             {
                 return Unexpected(e.what());
@@ -105,6 +115,13 @@ namespace ByteForge
                 return Unexpected(added.error());
 
             stages += 2;
+
+            if (!std::ranges::contains(sources, variant.File))
+            {
+                if (const auto added = writer.Add(MakeSourceEntry(variant.File), *code); !added)
+                    return Unexpected(added.error());
+                sources.push_back(variant.File);
+            }
         }
         return stages;
     }
@@ -140,12 +157,53 @@ namespace ByteForge
                 return Unexpected("shader variant '{}' was not precompiled, add it to "
                                   "ShaderLibrary::GetBuiltinVariants ({})", path, bytes.error());
 
-            Result<std::vector<u32>> words = ToWords(*bytes, path);
+            Result<std::vector<u32>> words = ParseSpirv(*bytes, path);
             if (!words)
                 return Unexpected(words.error());
 
             (stage == ShaderStage::Vertex ? binaries.Vertex : binaries.Fragment) = std::move(*words);
         }
         return binaries;
+    }
+
+    std::string ShaderLibrary::MakeVariantName(const std::span<const std::string> defines)
+    {
+        std::vector<std::string> sorted(defines.begin(), defines.end());
+        std::ranges::sort(sorted);
+
+        std::string variant;
+        for (const std::string& define : sorted)
+        {
+            if (!variant.empty())
+                variant += '+';
+            variant += define;
+        }
+
+        return variant.empty() ? "default" : variant;
+    }
+
+    Result<std::vector<u32> > ShaderLibrary::ParseSpirv(const std::span<const std::byte> bytes,
+                                                        const std::string_view name)
+    {
+        if (bytes.size() < sizeof(u32) || bytes.size() % sizeof(u32) != 0)
+            return Unexpected("'{}' is not valid SPIR-V", name);
+
+        std::vector<u32> words(bytes.size() / sizeof(u32));
+        std::memcpy(words.data(), bytes.data(), bytes.size());
+
+        if (words.front() != SpirvMagic)
+            return Unexpected("'{}' is not valid SPIR-V (wrong magic number)", name);
+
+        return words;
+    }
+
+    Result<std::string> ShaderLibrary::ReadSource(const std::string_view file)
+    {
+        const Result<std::vector<std::byte>> bytes = s_Archive ? s_Archive->Read(MakeSourceEntry(file))
+                                                               : ReadBinaryFile(GetBuiltInShaderPath(file));
+        if (!bytes)
+            return Unexpected(bytes.error());
+
+        return std::string(reinterpret_cast<const char*>(bytes->data()), bytes->size());
     }
 }

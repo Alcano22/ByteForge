@@ -39,6 +39,12 @@ namespace ByteForge
             StoredFontAtlas Kind = StoredFontAtlas::Cache;
         };
 
+        struct ShaderFile
+        {
+            UUID Handle{ 0 };
+            fs::path Source;
+        };
+
         fs::path PlayerDirectory;
         fs::path ScriptCoreDirectory;
         fs::path FontsDirectory;
@@ -50,6 +56,7 @@ namespace ByteForge
         std::string ExecutableName;
 
         std::vector<Font> Fonts;
+        std::vector<ShaderFile> Shaders;
     };
 
     class ExportProgress

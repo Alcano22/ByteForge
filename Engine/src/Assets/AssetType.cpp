@@ -1,11 +1,13 @@
 #include "Engine/Assets/AssetType.h"
 #include "Engine/Assets/Prefab.h"
-#include "Engine/Assets/PhysicsMaterial.h"
+#include "Engine/Assets/PhysicsMaterial2D.h"
+#include "Engine/Assets/PhysicsMaterial3D.h"
 #include "Engine/Assets/AnimationClip.h"
 #include "Engine/Assets/AnimatorController.h"
 #include "Engine/Assets/InputActions.h"
 #include "Engine/Assets/MaterialAsset.h"
 #include "Engine/Assets/Tileset.h"
+#include "Engine/Assets/ShaderAsset.h"
 #include "Engine/Scene/SceneSerializer.h"
 #include "Engine/Scripting/Visual/ScriptGraph.h"
 #include "Engine/Core/StringUtils.h"
@@ -34,7 +36,7 @@ namespace ByteForge
             return AssetType::Script;
         if (ext == SceneExtension)
             return AssetType::Scene;
-        if (ext == PhysicsMaterialExtension)
+        if (ext == PhysicsMaterial2DExtension)
             return AssetType::PhysicsMaterial2D;
         if (ext == ".wav" || ext == ".flac" || ext == ".mp3")
             return AssetType::AudioClip;
@@ -54,6 +56,14 @@ namespace ByteForge
             return AssetType::Material;
         if (ext == TilesetExtension)
             return AssetType::Tileset;
+        if (ext == ".gltf" || ext == ".glb")
+            return AssetType::Model;
+        if (ext == ShaderExtension)
+            return AssetType::Shader;
+        if (ext == ".hdr")
+            return AssetType::EnvironmentMap;
+        if (ext == PhysicsMaterial3DExtension)
+            return AssetType::PhysicsMaterial3D;
 
         return AssetType::None;
     }

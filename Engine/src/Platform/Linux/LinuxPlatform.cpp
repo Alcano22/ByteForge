@@ -103,6 +103,20 @@ namespace ByteForge::Platform::Detail
 
         return QueryExecutablePath().parent_path() / "UserData";
     }
+
+    fs::path QueryUserCacheDirectory()
+    {
+        if (const char* cache = std::getenv("XDG_CACHE_HOME"); cache != nullptr && fs::path(cache).is_absolute())
+            return cache;
+
+        if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0')
+            return fs::path(home) / ".cache";
+
+        if (const passwd* user = getpwuid(getuid()); user != nullptr && user->pw_dir != nullptr)
+            return fs::path(user->pw_dir) / ".cache";
+
+        return QueryExecutablePath().parent_path() / "UserData" / "Cache";
+    }
 }
 
 namespace ByteForge::Platform

@@ -82,7 +82,7 @@ namespace ByteForge
         json["gravityScale"]  = component.GravityScale;
         json["layer"]         = component.Layer;
         json["collisionMask"] = component.CollisionMask;
-        ComponentJson::WriteMaterial(json, component.Material);
+        ComponentJson::WritePhysicsMaterial2D(json, component.Material);
     }
 
     void Rigidbody2DComponent::Read(Rigidbody2DComponent& component, const nlohmann::json& json)
@@ -93,6 +93,6 @@ namespace ByteForge
         component.Layer         = std::min<u32>(json.value("layer", PhysicsLayers::DefaultLayer),
                                                 PhysicsLayers::Count - 1);
         component.CollisionMask = json.value("collisionMask", PhysicsLayers::AllLayers);
-        component.Material      = ComponentJson::ReadMaterial(json);
+        component.Material      = ComponentJson::ReadPhysicsMaterial2D(json);
     }
 }

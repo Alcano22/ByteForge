@@ -79,7 +79,6 @@ namespace ByteForge
             const auto size = fs::file_size(path, error);
             MixValue(hash, error ? std::uintmax_t{ 0 } : size);
 
-            // CHANGED
             const std::optional<fs::file_time_type> time = GetLastWriteTime(path);
             MixValue(hash, time ? static_cast<i64>(time->time_since_epoch().count()) : i64{ 0 });
         }

@@ -9,6 +9,7 @@
 #include "Editor/Panels/ScenePanel.h"
 #include "Editor/Panels/GamePanel.h"
 #include "Editor/Panels/SettingsPanel.h"
+#include "Editor/Panels/LightingPanel.h"
 #include "Editor/Viewport/TransformGizmo.h"
 
 #include <Engine/Core/Platform.h>
@@ -63,6 +64,7 @@ namespace ByteForge
         m_Context.CodeEditor.Init();
 
         AssetRegistry::Init(Project::GetActive().GetAssetDirectory());
+        m_HotReload = MakeScope<AssetHotReload>();
         AssetManager::SetFontCacheDirectory(GetStateDirectory() / "Cache" / "Fonts");
 
         m_Context.Scripts.RequestReload();
@@ -84,6 +86,7 @@ namespace ByteForge
         m_Context.Open<AssetsPanel>();
         m_Context.Open<ConsolePanel>();
         m_Context.Open<SettingsPanel>();
+        m_Context.Open<LightingPanel>().SetOpen(false);
     }
 
     void EditorLayer::OnEvent(Event& event)
@@ -97,6 +100,9 @@ namespace ByteForge
 
     void EditorLayer::OnUpdate(const Timestep ts)
     {
+        if (m_HotReload)
+            m_HotReload->Update(ts);
+
         m_Context.OnUpdate(ts);
     }
 

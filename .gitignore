@@ -35,7 +35,6 @@ CMakeUserPresets.json
 
 # IDE
 .idea/
-.vscode/
 *.iml
 
 context.txt

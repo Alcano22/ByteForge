@@ -21,6 +21,9 @@ namespace ByteForge
         VkImageAspectFlags Aspect = VK_IMAGE_ASPECT_COLOR_BIT;
         VkFormat AlternateViewFormat = VK_FORMAT_UNDEFINED;
         u32 MipLevels = 1;
+        u32 ArrayLayers = 1;
+        bool CubeCompatible = false;
+        bool ArrayView = false;
         bool DedicatedMemory = true;
     };
 

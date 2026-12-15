@@ -356,4 +356,6 @@ namespace ByteForge::Platform::Detail
 
         return QueryExecutablePath().parent_path() / "UserData";
     }
+
+    fs::path QueryUserCacheDirectory() { return QueryUserDataDirectory(); }
 }

@@ -1,0 +1,12 @@
+{
+    "slang.additionalSearchPaths": [
+        "${workspaceFolder}/Engine/resources/shaders"
+    ],
+    "slang.searchInAllWorkspaceDirectories": false,
+    "slang.format.clangFormatStyle": "{BasedOnStyle: LLVM, IndentWidth: 4, BreakBeforeBraces: Allman, ColumnLimit: 120, AllowShortFunctionsOnASingleLine: None, SortIncludes: Never}",
+    "[slang]": {
+        "editor.defaultFormatter": "shader-slang.slang-language-extension",
+        "editor.formatOnPaste": false,
+        "editor.formatOnType": false
+    }
+}

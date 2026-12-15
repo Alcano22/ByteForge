@@ -1,10 +1,12 @@
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Pak.h"
+#include "Engine/Assets/Model.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/FileSystem.h"
 #include "Engine/Core/Platform.h"
 
 #include <nlohmann/json.hpp>
+#include <magic_enum/magic_enum.hpp>
 
 #include <algorithm>
 #include <format>
@@ -112,14 +114,15 @@ namespace ByteForge
             return Unexpected(opened.error());
 
         s_AssetRoot = "assets";
+        s_Archive = std::move(*opened);
 
         usize skipped = 0;
-        for (const PakEntry& entry : (*opened)->GetEntries())
+        for (const PakEntry& entry : s_Archive->GetEntries())
         {
             const fs::path path = PathFromUtf8(entry.Path);
             if (IsMetaFile(path) || IsEngineData(path)) continue;
 
-            const Result<std::vector<std::byte>> meta = (*opened)->Read(entry.Path + MetaExtension);
+            const Result<std::vector<std::byte>> meta = s_Archive->Read(entry.Path + MetaExtension);
 
             AssetMetadata metadata;
             if (!meta || !ParseMetaBytes(*meta, entry.Path, metadata))
@@ -135,7 +138,6 @@ namespace ByteForge
             s_Assets[metadata.Handle] = std::move(metadata);
         }
 
-        s_Archive = std::move(*opened);
         ++s_Revision;
 
         CORE_DEBUG("AssetRegistry: mounted {} asset(s) from '{}'{}", s_Assets.size(), ToGenericUtf8(archive),
@@ -284,6 +286,123 @@ namespace ByteForge
 
         ++s_Revision;
         return {};
+    }
+
+    AssetSyncResult AssetRegistry::Synchronize(const FileChanges& changes)
+    {
+        AssetSyncResult result;
+        if (IsPacked() || changes.IsEmpty())
+            return result;
+
+        std::vector<std::pair<UUID, FileChange>> vanished;
+        for (const FileChange& change : changes.Removed)
+        {
+            const auto it = s_PathToHandle.find(ToGenericUtf8(change.Path));
+            if (it == s_PathToHandle.end()) continue;
+
+            const auto asset = s_Assets.find(it->second);
+            if (asset == s_Assets.end() || asset->second.Path != change.Path)
+            {
+                s_PathToHandle.erase(it);
+                continue;
+            }
+
+            vanished.emplace_back(it->second, change);
+        }
+
+        const auto relocate = [&](const auto vanishedIt, const fs::path& to)
+        {
+            Relocate(vanishedIt->first, to);
+            result.Moved.push_back(vanishedIt->first);
+            vanished.erase(vanishedIt);
+        };
+
+        for (const FileChange& change : changes.Added)
+        {
+            if (s_PathToHandle.contains(ToGenericUtf8(change.Path))) continue;
+
+            const fs::path absolute = s_AssetRoot / change.Path;
+
+            AssetMetadata metadata;
+            if (ReadMeta(GetMetaPath(absolute), metadata))
+            {
+                const auto moved = std::ranges::find(vanished, metadata.Handle, &std::pair<UUID, FileChange>::first);
+                if (moved != vanished.end())
+                {
+                    relocate(moved, change.Path);
+                    continue;
+                }
+
+                if (s_Assets.contains(metadata.Handle))
+                {
+                    metadata.Handle = UUID();
+                    metadata.Path = change.Path;
+                    WriteMeta(absolute, metadata);
+                    Register(metadata);
+                    result.Added.push_back(metadata.Handle);
+
+                    CORE_INFO("AssetRegistry: '{}' is a copy and gets an id of its own", ToGenericUtf8(change.Path));
+                    continue;
+                }
+            } else
+            {
+                const auto matches = [&](const std::pair<UUID, FileChange>& entry)
+                {
+                    return entry.second.Stamp == change.Stamp
+                        && entry.second.Path.extension() == change.Path.extension();
+                };
+
+                if (std::ranges::count_if(vanished, matches) == 1)
+                {
+                    const auto moved = std::ranges::find_if(vanished, matches);
+
+                    std::error_code error;
+                    fs::rename(GetMetaPath(s_AssetRoot / moved->second.Path), GetMetaPath(absolute), error);
+                    if (!error)
+                    {
+                        CORE_INFO("AssetRegistry: '{}' was renamed to '{}', its .meta moved along",
+                                  ToGenericUtf8(moved->second.Path), ToGenericUtf8(change.Path));
+                        relocate(moved, change.Path);
+                        continue;
+                    }
+                }
+            }
+
+            result.Added.push_back(Import(change.Path));
+        }
+
+        for (const auto& [handle, change] : vanished)
+        {
+            Forget(handle);
+            result.Removed.push_back(handle);
+        }
+
+        for (const FileChange& change : changes.Modified)
+        {
+            const auto it = s_PathToHandle.find(ToGenericUtf8(change.Path));
+            if (it == s_PathToHandle.end()) continue;
+
+            const UUID handle = it->second;
+
+            if (const auto asset = s_Assets.find(handle); asset != s_Assets.end() && asset->second.Type == AssetType::Model)
+            {
+                const AssetMetadata owner = asset->second;
+                UnregisterSubAssets(handle);
+                RegisterSubAssets(owner);
+            }
+
+            result.Modified.push_back(handle);
+        }
+
+        if (!result.IsEmpty())
+            ++s_Revision;
+
+        return result;
+    }
+
+    bool AssetRegistry::IsWatchedFile(const fs::path& relativePath)
+    {
+        return !IsMetaFile(relativePath) && !IsTemporaryFile(relativePath);
     }
 
     bool AssetRegistry::TryGetMetadata(const UUID handle, AssetMetadata& outMetadata)
@@ -447,8 +566,51 @@ namespace ByteForge
         return ParseMeta(*data, outMetadata);
     }
 
+    void AssetRegistry::Register(const AssetMetadata& metadata)
+    {
+        s_Assets[metadata.Handle] = metadata;
+        s_PathToHandle[ToGenericUtf8(metadata.Path)] = metadata.Handle;
+        RegisterSubAssets(metadata);
+        ++s_Revision;
+    }
+
+    void AssetRegistry::Forget(const UUID handle)
+    {
+        const auto it = s_Assets.find(handle);
+        if (it == s_Assets.end()) return;
+
+        s_PathToHandle.erase(ToGenericUtf8(it->second.Path));
+        UnregisterSubAssets(handle);
+        s_Assets.erase(handle);
+        ++s_Revision;
+    }
+
+    void AssetRegistry::Relocate(const UUID handle, const fs::path& to)
+    {
+        const auto it = s_Assets.find(handle);
+        if (it == s_Assets.end()) return;
+
+        s_PathToHandle.erase(ToGenericUtf8(it->second.Path));
+        s_PathToHandle[ToGenericUtf8(to)] = handle;
+        it->second.Path = to;
+
+        for (const UUID child : GetSubAssets(handle))
+        {
+            if (const auto sub = s_Assets.find(child); sub != s_Assets.end())
+                sub->second.Path = to;
+        }
+
+        ++s_Revision;
+    }
+
     void AssetRegistry::RegisterSubAssets(const AssetMetadata& owner)
     {
+        if (owner.Type == AssetType::Model)
+        {
+            RegisterModelSubAssets(owner);
+            return;
+        }
+
         const auto* texture = owner.GetSettings<TextureAssetSettings>();
         if (texture == nullptr) return;
 
@@ -491,5 +653,68 @@ namespace ByteForge
             s_Assets.erase(child);
 
         s_SubAssets.erase(it);
+    }
+
+    void AssetRegistry::RegisterModelSubAssets(const AssetMetadata& owner)
+    {
+        const Result<std::vector<std::byte>> file = ReadFile(owner.Path);
+        if (!file)
+        {
+            CORE_WARN("AssetRegistry: cannot read '{}': {}", ToGenericUtf8(owner.Path), file.error());
+            return;
+        }
+
+        const Result<ModelInfo> info = ReadModelInfo(*file);
+        if (!info)
+        {
+            CORE_WARN("AssetRegistry: '{}' is not a valid glTF file: {}", ToGenericUtf8(owner.Path), info.error());
+            return;
+        }
+
+        std::vector<UUID>& children = s_SubAssets[owner.Handle];
+
+        const auto add = [&](const UUID id, const AssetType type, const usize index, std::string name,
+                             AssetSettings settings)
+        {
+            if (s_Assets.contains(id))
+            {
+                CORE_ERROR("AssetRegistry: {} {} of '{}' clashes with another asset and is skipped",
+                           magic_enum::enum_name(type), static_cast<u64>(id), ToGenericUtf8(owner.Path));
+                return;
+            }
+
+            s_Assets[id] = AssetMetadata{
+                .Handle   = id,
+                .Type     = type,
+                .Path     = owner.Path,
+                .Settings = std::move(settings),
+                .Parent   = owner.Handle,
+                .Name     = std::move(name),
+                .SubIndex = index
+            };
+            children.push_back(id);
+        };
+
+        for (usize i = 0; i < info->MeshNames.size(); ++i)
+            add(GetModelMeshId(owner.Handle, i), AssetType::Mesh, i, info->MeshNames[i], std::monostate{});
+
+        for (usize i = 0; i < info->Materials.size(); ++i)
+            add(GetModelMaterialId(owner.Handle, i), AssetType::Material, i, info->Materials[i].Name, std::monostate{});
+
+        for (usize i = 0; i < info->Images.size(); ++i)
+        {
+            const ModelImageData& image = info->Images[i];
+            if (!image.Uri.empty()) continue;
+
+            if (image.Extension.empty())
+            {
+                CORE_WARN("AssetRegistry: image '{}' in '{}' is neither PNG nor JPEG and is skipped",
+                          image.Name, ToGenericUtf8(owner.Path));
+                continue;
+            }
+
+            add(GetModelTextureId(owner.Handle, i), AssetType::Texture2D, i, image.Name,
+                GetModelTextureSettings(image.Usage));
+        }
     }
 }

@@ -33,6 +33,8 @@ namespace ByteForge
     class BYTEFORGE_API AnimatorControllerAsset
     {
     public:
+        using DataType = AnimatorControllerData;
+
         AnimatorControllerAsset(UUID handle, AnimatorControllerData data);
 
         [[nodiscard]] UUID GetHandle() const { return m_Handle; }
@@ -51,7 +53,7 @@ namespace ByteForge
         void SetData(AnimatorControllerData data);
 
     private:
-        friend class AssetManager;
+        template<typename> friend class DocumentStore;
 
         UUID m_Handle;
         AnimatorControllerData m_Data;

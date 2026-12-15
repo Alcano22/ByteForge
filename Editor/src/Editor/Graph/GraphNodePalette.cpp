@@ -135,7 +135,10 @@ namespace ByteForge
 
         std::vector<const ScriptFunction*> functions;
         for (const ScriptFunction& function : ScriptAPI::Get().GetFunctions())
-            functions.push_back(&function);
+        {
+            if (!function.Hidden)
+                functions.push_back(&function);
+        }
 
         std::ranges::sort(functions, [](const ScriptFunction* a, const ScriptFunction* b)
         {

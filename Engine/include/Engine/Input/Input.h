@@ -21,6 +21,7 @@ namespace ByteForge
         glm::vec2 Size{ 0.0f };
         glm::vec2 MousePosition{ 0.0f };
         bool CapturesMouse = false;
+        bool CapturesKeyboard = false;
 
         glm::vec2 PixelSize{ 0.0f };
     };
@@ -82,6 +83,7 @@ namespace ByteForge
         [[nodiscard]] static glm::vec2 GetViewportMousePosition();
 
         [[nodiscard]] static bool ViewportCapturesMouse();
+        [[nodiscard]] static bool ViewportCapturesKeyboard();
 
         [[nodiscard]] static bool IsKeyboardBlocked();
         static void SetKeyboardBlocked(bool blocked);

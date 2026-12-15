@@ -8,12 +8,14 @@
 #include "Engine/Renderer/Light2D.h"
 #include "Engine/Renderer/Material.h"
 #include "Engine/Renderer/Mesh.h"
+#include "Engine/Renderer/Shader.h"
 #include "Engine/Renderer/Pipeline.h"
 #include "Engine/Renderer/Texture2D.h"
 #include "Engine/Renderer/SubTexture2D.h"
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -26,6 +28,8 @@
 
 namespace ByteForge
 {
+    class MaterialShaderCache;
+
     struct Renderer2DSpec
     {
         ImageFormat ColorFormat = ImageFormat::Swapchain;
@@ -47,6 +51,7 @@ namespace ByteForge
     {
     public:
         explicit Renderer2D(const Renderer2DSpec& spec = {});
+        ~Renderer2D();
 
         void BeginScene(const Camera& camera, std::span<const Light2D> lights = {});
         void EndScene();
@@ -75,6 +80,10 @@ namespace ByteForge
                              const Ref<Texture2D>& texture, const glm::vec2& uvMin, const glm::vec2& uvMax,
                              const glm::vec4& tint, const Ref<MaterialAsset>& material, u32 entityId = 0);
 
+        void DrawQuad(const glm::mat4& transform, const Ref<Texture2D>& texture, const glm::vec2& uvMin,
+                      const glm::vec2& uvMax, const glm::vec4& tint, const Ref<MaterialAsset>& material,
+                      u32 entityId = 0);
+
         [[nodiscard]] const Ref<Texture2D>& GetWhiteTexture() const { return m_WhiteTexture; }
 
         [[nodiscard]] const Renderer2DStats& GetStats() const { return m_Stats; }
@@ -84,16 +93,20 @@ namespace ByteForge
         void SubmitQuad(const glm::vec3& position, const glm::vec2& size, f32 rotation,
                         const Ref<Texture2D>& texture, const glm::vec2& uvMin, const glm::vec2& uvMax,
                         const glm::vec4& color, const Ref<MaterialAsset>& material, u32 entityId);
+
+        void AppendQuad(const std::array<glm::vec3, 4>& positions, const Ref<Texture2D>& texture,
+                        const glm::vec2& uvMin, const glm::vec2& uvMax, const glm::vec4& color,
+                        const Ref<MaterialAsset>& material, u32 entityId);
+
         void Flush();
 
-        [[nodiscard]] Ref<Pipeline> CreatePipeline(bool lit) const;
         void CreateBuffers(u32 capacity);
         [[nodiscard]] bool Grow();
 
+        [[nodiscard]] Ref<Pipeline> CreatePipeline(const Ref<Shader>& program, BlendMode blend) const;
+
         [[nodiscard]] Ref<Material> GetMaterial(const Ref<MaterialAsset>& asset, const Ref<Texture2D>& texture);
         void EvictUnusedMaterials();
-
-        void ApplyParameters(Material& material, const MaterialData& data) const;
 
     private:
         struct Vertex
@@ -127,19 +140,17 @@ namespace ByteForge
         {
             std::weak_ptr<MaterialAsset> Asset;
             std::weak_ptr<Texture2D> Texture;
-            u64 Revision = 0;
+            std::weak_ptr<Shader> Program;
             Ref<Material> Instance;
         };
 
         Renderer2DSpec m_Spec;
 
-        Ref<Pipeline> m_Pipeline;
-        Ref<Pipeline> m_LitPipeline;
         Ref<VertexBuffer> m_VertexBuffer;
         Ref<Mesh> m_Mesh;
         Ref<Texture2D> m_WhiteTexture;
-        Ref<MaterialAsset> m_DefaultMaterial;
         std::unordered_map<MaterialKey, MaterialEntry, MaterialKeyHash> m_Materials;
+        Scope<MaterialShaderCache> m_Shaders;
 
         std::vector<Vertex> m_Vertices;
 

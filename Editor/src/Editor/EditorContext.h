@@ -16,6 +16,8 @@
 #include "Editor/Tooling/CodeEditorLauncher.h"
 #include "Editor/Commands/CommandHistory.h"
 #include "Editor/Tilemap/TileBrush.h"
+#include "Editor/Inspectors/AudioSourcePreview.h"
+#include "Editor/Thumbnails/ThumbnailCache.h"
 
 #include <Engine/Core/Core.h>
 #include <Engine/Core/Timestep.h>
@@ -86,6 +88,9 @@ namespace ByteForge
             FlushDeferred();
             UpdateScene(ts);
 
+            AudioPreview.Update(IsEditing() ? SelectionContext.GetEntity() : Entity{});
+            Thumbnails.Update();
+
             for (const auto& [type, panel] : m_Panels)
             {
                 if (panel->IsOpen())
@@ -138,6 +143,8 @@ namespace ByteForge
         void MoveEntity(Entity entity, Entity newParent, i32 index = -1);
 
         void InstantiatePrefab(UUID handle, Entity parent = {}, std::optional<glm::vec2> position = std::nullopt);
+        void InstantiateModel(UUID handle, Entity parent = {}, std::optional<glm::vec2> position = std::nullopt);
+
         Result<UUID> CreatePrefab(Entity root, const fs::path& relativePath);
         void UnpackPrefab(Entity entity);
         void ApplyPrefabOverrides(Entity entity, PrefabOverrideScope scope, std::string path = {});
@@ -189,8 +196,10 @@ namespace ByteForge
         Selection SelectionContext;
         CommandHistory History;
         TileBrush Brush;
+        AudioSourcePreview AudioPreview;
         SceneState State = SceneState::Edit;
         EditorIcons Icons;
+        ThumbnailCache Thumbnails;
         EditorFonts Fonts;
         ScriptProject Scripts{ Project::GetActive().GetRoot() };
 

@@ -24,6 +24,8 @@ namespace ByteForge
         [[nodiscard]] std::vector<u32> Compile(const ShaderSource& source, ShaderStage stage,
                                                     const std::string& entryPoint) const;
 
+        [[nodiscard]] static const std::string& GetIdentity();
+
     private:
         VulkanShaderCompiler();
         ~VulkanShaderCompiler();

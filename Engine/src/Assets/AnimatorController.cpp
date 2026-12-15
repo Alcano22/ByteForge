@@ -49,7 +49,7 @@ namespace ByteForge
 
         for (const AnimatorState& state : m_Data.States)
         {
-            m_Clips.push_back(state.Clip.IsSet() ? AssetManager::LoadAnimationClip(state.Clip)
+            m_Clips.push_back(state.Clip.IsSet() ? AssetManager::Load<AnimationClipAsset>(state.Clip)
                                                  : Ref<AnimationClipAsset>{});
         }
     }

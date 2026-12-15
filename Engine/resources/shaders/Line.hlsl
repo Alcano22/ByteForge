@@ -1,4 +1,4 @@
-#include "Scene.hlsl"
+#include "ByteForge/Scene.hlsl"
 
 struct VSInput
 {

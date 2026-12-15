@@ -7,9 +7,12 @@
 #include "Platform/Vulkan/VulkanIndexBuffer.h"
 #include "Platform/Vulkan/VulkanUniformBuffer.h"
 #include "Platform/Vulkan/VulkanShaderProgram.h"
+#include "Platform/Vulkan/VulkanShaderCompiler.h"
 #include "Platform/Vulkan/VulkanPipeline.h"
 #include "Platform/Vulkan/VulkanMaterial.h"
 #include "Platform/Vulkan/VulkanTexture2D.h"
+#include "Platform/Vulkan/VulkanTextureCube.h"
+#include "Platform/Vulkan/VulkanTextureArray.h"
 #include "Platform/Vulkan/VulkanRenderTarget.h"
 #include "Platform/Vulkan/VulkanImGuiRenderer.h"
 #include "Platform/Vulkan/VulkanSwapchain.h"
@@ -52,6 +55,8 @@ namespace ByteForge
         return VulkanShaderProgram::Compile(source);
     }
 
+    const std::string& VulkanContext::GetShaderCompilerIdentity() const { return VulkanShaderCompiler::GetIdentity(); }
+
     Ref<Pipeline> VulkanContext::CreatePipeline(const PipelineSpec& spec)
     {
         return MakeVulkanObject<Pipeline, VulkanPipeline>(spec);
@@ -67,6 +72,16 @@ namespace ByteForge
                                                   const TextureSettings& settings)
     {
         return MakeVulkanObject<Texture2D, VulkanTexture2D>(width, height, pixels, settings);
+    }
+
+    Ref<TextureCube> VulkanContext::CreateTextureCube(const TextureCubeSpec& spec)
+    {
+        return MakeVulkanObject<TextureCube, VulkanTextureCube>(spec);
+    }
+
+    Ref<TextureArray> VulkanContext::CreateTextureArray(const TextureArraySpec& spec)
+    {
+        return MakeVulkanObject<TextureArray, VulkanTextureArray>(spec);
     }
 
     Ref<RenderTarget> VulkanContext::CreateRenderTarget(const RenderTargetSpec& spec)
@@ -90,9 +105,9 @@ namespace ByteForge
         m_Renderer->Submit(material, mesh, pushConstants, range);
     }
 
-    void VulkanContext::BeginRenderTarget(const RenderTarget& target)
+    void VulkanContext::BeginRenderTarget(const RenderTarget& target, const RenderTargetLoad load)
     {
-        m_Renderer->BeginRenderTarget(target);
+        m_Renderer->BeginRenderTarget(target, load);
     }
 
     void VulkanContext::EndRenderTarget()
@@ -108,6 +123,11 @@ namespace ByteForge
     u64 VulkanContext::GetFrameNumber() const
     {
         return m_FrameData->GetFrameNumber();
+    }
+
+    bool VulkanContext::IsFrameSkipped() const
+    {
+        return m_Renderer->IsFrameSkipped();
     }
 
     bool VulkanContext::IsSwapchainSrgb() const

@@ -20,10 +20,23 @@ namespace ByteForge
     {
         const ImageFormat idFormat = m_Spec.EntityIds ? EntityIdFormat : ImageFormat::None;
 
+        m_Tonemap = MakeScope<TonemapRenderer>(TonemapRendererSpec{
+            .ColorFormat = ColorFormat,
+            .DepthFormat = DepthFormat,
+            .EntityIds   = m_Spec.EntityIds
+        });
+
         m_Renderer2D = MakeScope<Renderer2D>(Renderer2DSpec{
             .ColorFormat    = ColorFormat,
             .DepthFormat    = DepthFormat,
             .EntityIdFormat = idFormat
+        });
+
+        m_MeshRenderer = MakeScope<MeshRenderer>(MeshRendererSpec{
+            .ColorFormat    = TonemapRenderer::SceneColorFormat,
+            .VelocityFormat = TonemapRenderer::SceneVelocityFormat,
+            .DepthFormat    = TonemapRenderer::SceneDepthFormat,
+            .EntityIdFormat = m_Tonemap->GetSceneEntityIdFormat()
         });
 
         if (m_Spec.UI)
@@ -47,6 +60,7 @@ namespace ByteForge
     void ViewportCanvas::Draw()
     {
         m_Hovered = false;
+        m_Active = false;
 
         const ImVec2 available = ImGui::GetContentRegionAvail();
         if (available.x < 1.0f || available.y < 1.0f) return;
@@ -70,6 +84,22 @@ namespace ByteForge
 
         UI::Image(m_Target, imageSize);
         m_Hovered = ImGui::IsItemHovered();
+
+        if (m_Spec.InputItem)
+        {
+            ImGui::SetCursorScreenPos(m_ScreenMin);
+            ImGui::InvisibleButton("##ViewportInput", imageSize, ImGuiButtonFlags_MouseButtonMask_);
+            m_Hovered = ImGui::IsItemHovered();
+            m_Active = ImGui::IsItemActive();
+        }
+    }
+
+    void ViewportCanvas::DrawOverlay(const Ref<RenderTarget>& overlay) const
+    {
+        if (!overlay || m_Size.x == 0 || m_Size.y == 0) return;
+
+        const ImVec2 max{ m_ScreenMin.x + static_cast<f32>(m_Size.x), m_ScreenMin.y + static_cast<f32>(m_Size.y) };
+        UI::DrawImage(*ImGui::GetWindowDrawList(), overlay, m_ScreenMin, max);
     }
 
     u32 ViewportCanvas::ReadEntityId(const glm::vec2& viewportPoint) const
@@ -87,6 +117,8 @@ namespace ByteForge
 
     void ViewportCanvas::EnsureTargetSize()
     {
+        m_Tonemap->Resize(m_Size);
+
         if (m_Target && m_Target->GetWidth() == m_Size.x && m_Target->GetHeight() == m_Size.y
             && m_TargetClearColor == m_Spec.ClearColor) return;
 

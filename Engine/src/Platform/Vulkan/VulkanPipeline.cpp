@@ -33,9 +33,9 @@ namespace ByteForge
             throw LogicError("Unknown PrimitiveTopology");
         }
 
-        VkCullModeFlags ToVk(const CullMode cullMode)
+        VkCullModeFlags ToVk(const CullMode mode)
         {
-            switch (cullMode)
+            switch (mode)
             {
                 case CullMode::None:  return VK_CULL_MODE_NONE;
                 case CullMode::Front: return VK_CULL_MODE_FRONT_BIT;
@@ -43,6 +43,11 @@ namespace ByteForge
             }
 
             throw LogicError("Unknown CullMode");
+        }
+
+        VkPolygonMode ToVk(const PolygonMode mode)
+        {
+            return mode == PolygonMode::Line ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
         }
 
         VkFrontFace ToVk(const FrontFace frontFace)
@@ -91,6 +96,42 @@ namespace ByteForge
                         .alphaBlendOp        = VK_BLEND_OP_ADD,
                         .colorWriteMask      = writeMask
                     };
+
+                case BlendMode::Additive:
+                    return {
+                        .blendEnable         = VK_TRUE,
+                        .srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA,
+                        .dstColorBlendFactor = VK_BLEND_FACTOR_ONE,
+                        .colorBlendOp        = VK_BLEND_OP_ADD,
+                        .srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO,
+                        .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
+                        .alphaBlendOp        = VK_BLEND_OP_ADD,
+                        .colorWriteMask      = writeMask
+                    };
+
+                case BlendMode::Multiply:
+                    return {
+                        .blendEnable         = VK_TRUE,
+                        .srcColorBlendFactor = VK_BLEND_FACTOR_DST_COLOR,
+                        .dstColorBlendFactor = VK_BLEND_FACTOR_ZERO,
+                        .colorBlendOp        = VK_BLEND_OP_ADD,
+                        .srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO,
+                        .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
+                        .alphaBlendOp        = VK_BLEND_OP_ADD,
+                        .colorWriteMask      = writeMask
+                    };
+
+                case BlendMode::Premultiplied:
+                    return {
+                        .blendEnable         = VK_TRUE,
+                        .srcColorBlendFactor = VK_BLEND_FACTOR_ONE,
+                        .dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+                        .colorBlendOp        = VK_BLEND_OP_ADD,
+                        .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE,
+                        .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
+                        .alphaBlendOp        = VK_BLEND_OP_ADD,
+                        .colorWriteMask      = writeMask
+                    };
             }
 
             throw LogicError("Unknown BlendMode");
@@ -110,7 +151,7 @@ namespace ByteForge
             }
         }
 
-        void ValidateShaderResources(const ShaderReflection& reflection)
+        void ValidateShaderResources(const ShaderReflection& reflection, const VkPhysicalDeviceLimits& limits)
         {
             u32 uniformBuffers = 0;
             u32 sampledImages = 0;
@@ -169,6 +210,14 @@ namespace ByteForge
                     sampledImages, samplers);
             }
 
+            if (sampledImages > limits.maxPerStageDescriptorSampledImages ||
+                samplers > limits.maxPerStageDescriptorSamplers)
+            {
+                throw Error("This GPU supports {} textures and {} samplers per shader stage, but the material shader "
+                            "declares {} and {}", limits.maxPerStageDescriptorSampledImages,
+                            limits.maxPerStageDescriptorSamplers, sampledImages, samplers);
+            }
+
             for (const ReflectedDescriptorBinding& sampler : reflection.Bindings)
             {
                 if (sampler.Set != 1 || sampler.Type != VK_DESCRIPTOR_TYPE_SAMPLER) continue;
@@ -202,7 +251,10 @@ namespace ByteForge
         const ShaderReflection& reflection = shader.GetReflection();
         ValidateVertexLayout(reflection, spec.VertexLayout);
 
-        ValidateShaderResources(reflection);
+        VkPhysicalDeviceProperties deviceProperties;
+        vkGetPhysicalDeviceProperties(m_Device.GetPhysicalDevice(), &deviceProperties);
+
+        ValidateShaderResources(reflection, deviceProperties.limits);
         CreateMaterialSetLayout(reflection);
         CreatePipelineLayout(reflection.PushConstants);
         CreatePipeline(spec, shader);
@@ -287,11 +339,8 @@ namespace ByteForge
 
     void VulkanPipeline::CreatePipeline(const PipelineSpec& spec, const VulkanShaderProgram& shader)
     {
-        if (spec.ColorAttachments.empty())
-        {
-            throw LogicError("PipelineSpec::ColorAttachments must not be empty "
-                             "(depth-only pipelines are not supported yet)");
-        }
+        if (spec.ColorAttachments.empty() && spec.DepthFormat == ImageFormat::None)
+            throw LogicError("PipelineSpec: a pipeline needs color attachments, a DepthFormat, or both");
 
         m_ColorFormats.clear();
         std::vector<VkPipelineColorBlendAttachmentState> blendAttachments;
@@ -340,11 +389,19 @@ namespace ByteForge
         };
 
         std::vector<VkVertexInputAttributeDescription> attributeDescriptions;
+        const std::vector<ReflectedVertexInput>& inputs = shader.GetReflection().VertexInputs;
         u32 location = 0;
         for (const auto& element : spec.VertexLayout)
         {
+            const u32 current = location++;
+            const bool consumed = std::ranges::any_of(inputs, [current](const ReflectedVertexInput& input)
+            {
+                return input.Location == current;
+            });
+            if (!consumed) continue;
+
             attributeDescriptions.push_back({
-                .location = location++,
+                .location = current,
                 .binding  = 0,
                 .format   = ShaderDataTypeToVkFormat(element.Type),
                 .offset   = static_cast<u32>(element.Offset)
@@ -386,7 +443,7 @@ namespace ByteForge
             .sType                   = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
             .depthClampEnable        = VK_FALSE,
             .rasterizerDiscardEnable = VK_FALSE,
-            .polygonMode             = VK_POLYGON_MODE_FILL,
+            .polygonMode             = ToVk(spec.Polygon),
             .cullMode                = ToVk(spec.Cull),
             .frontFace               = ToVk(spec.Front),
             .depthBiasEnable         = VK_FALSE,

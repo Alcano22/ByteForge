@@ -25,6 +25,8 @@ namespace ByteForge
 
         [[nodiscard]] BYTEFORGE_API SpriteQuad GetWorldQuad(const TransformComponent& world) const;
 
+        [[nodiscard]] BYTEFORGE_API glm::mat4 GetWorldMatrix(const TransformComponent& world) const;
+
         static void Write(const SpriteRendererComponent& component, nlohmann::json& json);
         static void Read(SpriteRendererComponent& component, const nlohmann::json& json);
     };

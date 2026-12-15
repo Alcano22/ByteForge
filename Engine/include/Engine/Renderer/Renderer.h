@@ -40,17 +40,23 @@ namespace ByteForge
 
         static void EndFrame();
 
-        static void BeginRenderTarget(const Ref<RenderTarget>& target);
+        static void BeginRenderTarget(const Ref<RenderTarget>& target,
+                                      RenderTargetLoad load = RenderTargetLoad::Clear);
         static void EndRenderTarget();
 
         static void SetViewport(const ViewportRect& rect);
         static void ResetViewport();
+
+        static void SetTargetViewport(const ViewportRect& rect);
 
         static void OnFramebufferResized();
 
         static void WaitIdle();
 
         [[nodiscard]] static u64 GetFrameNumber();
+        [[nodiscard]] static bool IsFrameSkipped();
+
         [[nodiscard]] static bool IsSrgb(ImageFormat format);
+        [[nodiscard]] static bool StoresLinearColor(ImageFormat format);
     };
 }

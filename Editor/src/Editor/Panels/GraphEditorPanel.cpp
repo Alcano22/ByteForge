@@ -9,8 +9,9 @@
 #include <Engine/Core/Log.h>
 #include <Engine/Core/StringUtils.h>
 #include <Engine/Assets/AssetRegistry.h>
-#include <Engine/Scene/Components/ScriptComponent.h>
 #include <Engine/Scene/Scene.h>
+#include <Engine/Scene/SceneRuntime.h>
+#include <Engine/Scene/Components/ScriptComponent.h>
 #include <Engine/Scripting/API/ScriptAPI.h>
 #include <Engine/Scripting/Visual/GraphClipboard.h>
 #include <Engine/Scripting/Visual/GraphEvaluator.h>
@@ -586,9 +587,9 @@ namespace ByteForge
         if (!entity.IsValid())
             return nullptr;
 
-        Scene& scene = entity.GetScene();
+        const SceneRuntime* runtime = entity.GetScene().GetRuntime();
         const auto* scripts = entity.TryGetComponent<ScriptComponent>();
-        if (!scene.IsRunning() || scripts == nullptr)
+        if (runtime == nullptr || scripts == nullptr)
             return nullptr;
 
         const std::string className = ScriptGraphClassName(m_Document->GetAsset());
@@ -596,7 +597,7 @@ namespace ByteForge
         {
             if (entry.ClassName != className) continue;
 
-            if (ScriptInstance* instance = scene.FindScriptInstance(entity, entry.Id))
+            if (ScriptInstance* instance = runtime->FindScriptInstance(entity, entry.Id))
                 return instance;
         }
         return nullptr;

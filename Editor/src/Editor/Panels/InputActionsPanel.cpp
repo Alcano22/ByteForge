@@ -156,7 +156,7 @@ namespace ByteForge
 
         m_Asset = asset;
         m_Name = ToUtf8(metadata.Path.stem());
-        m_Working = AssetManager::LoadInputActions(asset)->GetData();
+        m_Working = AssetManager::Load<InputActionsAsset>(asset)->GetData();
 
         m_UndoStack.clear();
         m_RedoStack.clear();
@@ -180,8 +180,8 @@ namespace ByteForge
             return false;
         }
 
-        AssetManager::SetInputActions(*m_Asset, m_Working);
-        if (!AssetManager::SaveInputActions(*m_Asset))
+        AssetManager::Set<InputActionsAsset>(*m_Asset, m_Working);
+        if (!AssetManager::Save<InputActionsAsset>(*m_Asset))
             return false;
 
         m_Dirty = false;

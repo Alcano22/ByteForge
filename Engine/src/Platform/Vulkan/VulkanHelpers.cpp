@@ -65,14 +65,15 @@ namespace ByteForge
     {
         switch (format)
         {
-            case VK_FORMAT_UNDEFINED:      return "none";
-            case VK_FORMAT_B8G8R8A8_UNORM: return "B8G8R8A8_UNORM";
-            case VK_FORMAT_B8G8R8A8_SRGB:  return "B8G8R8A8_SRGB";
-            case VK_FORMAT_R8G8B8A8_UNORM: return "R8G8B8A8_UNORM";
-            case VK_FORMAT_R8G8B8A8_SRGB:  return "R8G8B8A8_SRGB";
-            case VK_FORMAT_R32_UINT:       return "R32_UINT";
-            case VK_FORMAT_D32_SFLOAT:     return "D32_SFLOAT";
-            default:                       return "another format";
+            case VK_FORMAT_UNDEFINED:           return "none";
+            case VK_FORMAT_B8G8R8A8_UNORM:      return "B8G8R8A8_UNORM";
+            case VK_FORMAT_B8G8R8A8_SRGB:       return "B8G8R8A8_SRGB";
+            case VK_FORMAT_R8G8B8A8_UNORM:      return "R8G8B8A8_UNORM";
+            case VK_FORMAT_R8G8B8A8_SRGB:       return "R8G8B8A8_SRGB";
+            case VK_FORMAT_R16G16B16A16_SFLOAT: return "R16G16B16A16_SFLOAT";
+            case VK_FORMAT_R32_UINT:            return "R32_UINT";
+            case VK_FORMAT_D32_SFLOAT:          return "D32_SFLOAT";
+            default:                            return "another format";
         }
     }
 
@@ -83,6 +84,8 @@ namespace ByteForge
             case ImageFormat::None:        return VK_FORMAT_UNDEFINED;
             case ImageFormat::RGBA8_SRGB:  return VK_FORMAT_R8G8B8A8_SRGB;
             case ImageFormat::RGBA8_UNORM: return VK_FORMAT_R8G8B8A8_UNORM;
+            case ImageFormat::RGBA16F:     return VK_FORMAT_R16G16B16A16_SFLOAT;
+            case ImageFormat::RG16F:       return VK_FORMAT_R16G16_SFLOAT;
             case ImageFormat::R32_UINT:    return VK_FORMAT_R32_UINT;
             case ImageFormat::Depth32F:    return VK_FORMAT_D32_SFLOAT;
             case ImageFormat::Swapchain:   break;
@@ -110,7 +113,7 @@ namespace ByteForge
                          const VkPipelineStageFlags2 srcStage, const VkAccessFlags2 srcAccess,
                          const VkPipelineStageFlags2 dstStage, const VkAccessFlags2 dstAccess,
                          const VkImageAspectFlags aspect, const u32 baseMipLevel,
-                         const u32 levelCount)
+                         const u32 levelCount, const u32 baseArrayLayer, const u32 layerCount)
     {
         const VkImageMemoryBarrier2 barrier{
             .sType               = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
@@ -124,10 +127,11 @@ namespace ByteForge
             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .image               = image,
             .subresourceRange    = {
-                .aspectMask   = aspect,
-                .baseMipLevel = baseMipLevel,
-                .levelCount   = levelCount,
-                .layerCount   = 1
+                .aspectMask     = aspect,
+                .baseMipLevel   = baseMipLevel,
+                .levelCount     = levelCount,
+                .baseArrayLayer = baseArrayLayer,
+                .layerCount     = layerCount
             }
         };
 

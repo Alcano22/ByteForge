@@ -23,6 +23,7 @@ namespace ByteForge
                 case ContactEvent::SensorExit:     return GraphEvent::OnSensorExit;
                 case ContactEvent::CollisionEnter: return GraphEvent::OnCollisionEnter;
                 case ContactEvent::CollisionExit:  return GraphEvent::OnCollisionExit;
+                case ContactEvent::ControllerHit:  return GraphEvent::OnControllerHit;
             }
             return GraphEvent::OnCollisionExit;
         }

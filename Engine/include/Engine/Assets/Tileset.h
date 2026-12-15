@@ -47,6 +47,8 @@ namespace ByteForge
     class BYTEFORGE_API TilesetAsset
     {
     public:
+        using DataType = TilesetData;
+
         TilesetAsset(UUID handle, TilesetData data);
 
         [[nodiscard]] UUID GetHandle() const { return m_Handle; }
@@ -60,7 +62,7 @@ namespace ByteForge
         void RebuildIndex();
 
     private:
-        friend class AssetManager;
+        template<typename> friend class DocumentStore;
 
         UUID m_Handle;
         TilesetData m_Data;

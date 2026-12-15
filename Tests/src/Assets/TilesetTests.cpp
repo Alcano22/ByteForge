@@ -98,13 +98,13 @@ TEST_CASE("New tilesets start empty and are typed by their extension", "[assets]
     fs::create_directories(directory / "assets");
     AssetRegistry::Init(directory / "assets");
 
-    const Result<UUID> created = AssetManager::CreateTileset("Ground.bftileset");
+    const Result<UUID> created = AssetManager::Create<TilesetAsset>("Ground.bftileset");
     Tests::RequireSuccess(created);
 
     AssetMetadata metadata;
     REQUIRE(AssetRegistry::TryGetMetadata(*created, metadata));
     CHECK(metadata.Type == AssetType::Tileset);
-    CHECK(AssetManager::LoadTileset(*created)->GetData().Tiles.empty());
+    CHECK(AssetManager::Load<TilesetAsset>(*created)->GetData().Tiles.empty());
 
     AssetManager::Clear();
     AssetRegistry::Clear();

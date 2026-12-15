@@ -56,7 +56,7 @@ namespace ByteForge
     void AnimatorComponent::ResolveController()
     {
         m_LoadedController = Controller;
-        m_Controller = Controller.IsSet() ? AssetManager::LoadAnimatorController(Controller)
+        m_Controller = Controller.IsSet() ? AssetManager::Load<AnimatorControllerAsset>(Controller)
                                           : Ref<AnimatorControllerAsset>{};
         m_State.reset();
         m_Time = 0.0f;

@@ -10,14 +10,29 @@ add_executable(ByteForgeTests
         src/Core/RandomTests.cpp
         src/Core/DotNetLocatorTests.cpp
         src/Core/StringUtilsTests.cpp
+        src/Math/FrustumTests.cpp
         src/Scene/UUIDTests.cpp
+        src/Scene/TransformTests.cpp
         src/Scene/SceneTests.cpp
+        src/Scene/SceneRuntimeTests.cpp
         src/Scene/SpriteRendererTests.cpp
         src/Scene/Light2DTests.cpp
+        src/Scene/Light3DTests.cpp
         src/Scene/TilemapTests.cpp
         src/Scene/TilemapEditingTests.cpp
         src/Scene/TilemapCollisionTests.cpp
+        src/Scene/SceneCameraTests.cpp
+        src/Scene/MeshRendererTests.cpp
+        src/Audio/AudioSpatialTests.cpp
+        src/Audio/AudioWaveformTests.cpp
         src/Renderer/Light2DPreparationTests.cpp
+        src/Renderer/Light3DPreparationTests.cpp
+        src/Renderer/MeshTangentsTests.cpp
+        src/Renderer/EnvironmentTests.cpp
+        src/Renderer/ShadowCascadesTests.cpp
+        src/Renderer/ShadowAtlasTests.cpp
+        src/Renderer/ImageEncoderTests.cpp
+        src/Renderer/MaterialSetTests.cpp
         src/Scripting/InputAPITests.cpp
         src/Scripting/MathAPITests.cpp
         src/Scripting/LogicAPITests.cpp
@@ -26,6 +41,7 @@ add_executable(ByteForgeTests
         src/Scripting/TimeAPITests.cpp
         src/Scripting/RandomAPITests.cpp
         src/Scripting/TilemapAPITests.cpp
+        src/Scripting/Physics3DAPITests.cpp
         src/Scripting/ScriptAPICompatibilityTests.cpp
         src/Scripting/ScriptGraphTests.cpp
         src/Scripting/ScriptGraphFlowTests.cpp
@@ -57,6 +73,14 @@ add_executable(ByteForgeTests
         src/Assets/SpriteSheetTests.cpp
         src/Assets/SpriteTests.cpp
         src/Assets/TilesetTests.cpp
+        src/Assets/ModelTests.cpp
+        src/Assets/ShaderAssetTests.cpp
+        src/Assets/DirectoryWatcherTests.cpp
+        src/Assets/AssetSyncTests.cpp
+        src/Assets/AnimationClipAssetTests.cpp
+        src/Assets/PhysicsMaterialTests.cpp
+        src/Assets/AsyncStoreTests.cpp
+        src/Assets/ModelCacheTests.cpp
         src/Project/ProjectTests.cpp
         src/Project/ProjectSettingsTests.cpp
         src/Project/RecentProjectsTests.cpp
@@ -69,10 +93,11 @@ add_executable(ByteForgeTests
         src/Hub/DotNetPackageTests.cpp
 )
 
-target_include_directories(ByteForgeTests PRIVATE src)
+target_include_directories(ByteForgeTests PRIVATE src ${CMAKE_SOURCE_DIR}/Engine/src)
 
 target_compile_definitions(ByteForgeTests PRIVATE
         BYTEFORGE_TEST_FONT="${CMAKE_SOURCE_DIR}/Engine/resources/fonts/inter_regular.ttf"
+        BYTEFORGE_SHADER_DIR="${CMAKE_SOURCE_DIR}/Engine/resources/shaders"
 )
 
 target_link_libraries(ByteForgeTests PRIVATE

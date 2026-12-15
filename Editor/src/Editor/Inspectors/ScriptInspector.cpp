@@ -7,6 +7,7 @@
 #include <Engine/Core/StringUtils.h>
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/Scene.h>
+#include <Engine/Scene/SceneRuntime.h>
 #include <Engine/Scripting/ScriptEngine.h>
 #include <Engine/Scripting/ScriptField.h>
 #include <Engine/Scripting/Visual/ScriptGraph.h>
@@ -137,7 +138,8 @@ namespace ByteForge::EditorUI
             }
 
             Scene& scene = entity.GetScene();
-            ScriptInstance* live = scene.FindScriptInstance(entity, script.Id);
+            const SceneRuntime* runtime = scene.GetRuntime();
+            ScriptInstance* live = runtime != nullptr ? runtime->FindScriptInstance(entity, script.Id) : nullptr;
 
             for (const ScriptFieldInfo& field : fields)
             {

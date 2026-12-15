@@ -45,6 +45,7 @@ namespace ByteForge
         [[nodiscard]] Ref<Shader> CreateShader(const ShaderSource& source) override;
 
         [[nodiscard]] ShaderBinaries CompileShader(const ShaderSource& source) override;
+        [[nodiscard]] const std::string& GetShaderCompilerIdentity() const override;
 
         [[nodiscard]] Ref<Pipeline> CreatePipeline(const PipelineSpec& spec) override;
 
@@ -53,6 +54,10 @@ namespace ByteForge
         [[nodiscard]] Ref<Texture2D> CreateTexture2D(u32 width, u32 height,
                                                      std::span<const std::byte> pixels,
                                                      const TextureSettings& settings) override;
+
+        [[nodiscard]] Ref<TextureCube> CreateTextureCube(const TextureCubeSpec& spec) override;
+
+        [[nodiscard]] Ref<TextureArray> CreateTextureArray(const TextureArraySpec& spec) override;
 
         [[nodiscard]] Ref<RenderTarget> CreateRenderTarget(const RenderTargetSpec& spec) override;
 
@@ -63,12 +68,14 @@ namespace ByteForge
         void BeginScene(const SceneUniforms& uniforms) override;
         void Submit(Material& material, const Mesh& mesh, std::span<const std::byte> pushConstants,
                     const DrawRange& range) override;
-        void BeginRenderTarget(const RenderTarget& target) override;
+        void BeginRenderTarget(const RenderTarget& target, RenderTargetLoad load) override;
         void EndRenderTarget() override;
         void SetViewport(const std::optional<ViewportRect>& rect) override;
+        void SetTargetViewport(const ViewportRect& rect) override;
         void OnFramebufferResized() override { m_FramebufferResized = true; }
         void WaitIdle() override;
         [[nodiscard]] u64 GetFrameNumber() const override;
+        [[nodiscard]] bool IsFrameSkipped() const override;
         [[nodiscard]] bool IsSwapchainSrgb() const override;
 
         [[nodiscard]] VkInstance GetInstanceHandle() const { return m_Instance->GetHandle(); }

@@ -12,7 +12,7 @@ namespace ByteForge
     public:
         UUID();
 
-        explicit UUID(const u64 uuid)
+        constexpr explicit UUID(const u64 uuid)
             : m_UUID(uuid) {}
 
         [[nodiscard]] operator u64() const { return m_UUID; }

@@ -2,8 +2,13 @@
 #include "Engine/Renderer/Renderer.h"
 #include "Renderer/ColorSpace.h"
 #include "Renderer/BuiltInShaders.h"
+#include "Renderer/MaterialShaderCache.h"
+#include "Engine/Assets/AssetManager.h"
+#include "Engine/Assets/AssetRegistry.h"
 
+#include <algorithm>
 #include <array>
+#include <exception>
 #include <format>
 #include <limits>
 #include <stdexcept>
@@ -28,17 +33,6 @@ namespace ByteForge
                 { ShaderDataType::UInt,   "EntityId" }
             };
         }
-
-        std::string ShaderParameterName(const std::string_view parameter)
-        {
-            std::string name = "u_";
-            for (const char c : parameter)
-            {
-                if (c != ' ')
-                    name += c;
-            }
-            return name;
-        }
     }
 
     Renderer2D::Renderer2D(const Renderer2DSpec& spec)
@@ -53,36 +47,30 @@ namespace ByteForge
                              MaxSupportedQuads);
         }
 
-        m_LinearizeColors = Renderer::IsSrgb(spec.ColorFormat);
+        m_LinearizeColors = Renderer::StoresLinearColor(spec.ColorFormat);
 
         CreateBuffers(spec.MaxQuads);
-
-        m_Pipeline = CreatePipeline(false);
-        m_LitPipeline = CreatePipeline(true);
 
         constexpr std::array<std::byte, 4> white{ std::byte{ 255 }, std::byte{ 255 },
                                                   std::byte{ 255 }, std::byte{ 255 } };
         m_WhiteTexture = Texture2D::Create(1, 1, white, { .Filter = TextureFilter::Nearest, .GenerateMips = false });
 
-        m_DefaultMaterial = MakeRef<MaterialAsset>(UUID(0), MaterialData{});
+        m_Shaders = MakeScope<MaterialShaderCache>(
+            "Renderer2D", ShaderDomain::Sprite, spec.EntityIdFormat != ImageFormat::None, m_LinearizeColors,
+            [this](const Ref<Shader>& program, const BlendMode blend, bool) { return CreatePipeline(program, blend); },
+            GetBuiltInShaderPath("SpriteError.hlsl"), m_WhiteTexture);
     }
 
-    Ref<Pipeline> Renderer2D::CreatePipeline(const bool lit) const
-    {
-        const bool writesEntityIds = m_Spec.EntityIdFormat != ImageFormat::None;
+    Renderer2D::~Renderer2D() = default;
 
-        std::vector<ColorAttachment> attachments{ { .Format = m_Spec.ColorFormat, .Blend = BlendMode::Alpha } };
-        if (writesEntityIds)
+    Ref<Pipeline> Renderer2D::CreatePipeline(const Ref<Shader>& program, const BlendMode blend) const
+    {
+        std::vector<ColorAttachment> attachments{ { .Format = m_Spec.ColorFormat, .Blend = blend } };
+        if (m_Spec.EntityIdFormat != ImageFormat::None)
             attachments.push_back({ .Format = m_Spec.EntityIdFormat });
 
-        std::vector<std::string> defines;
-        if (writesEntityIds)
-            defines.emplace_back("ENTITY_ID");
-        if (lit)
-            defines.emplace_back("LIT");
-
         return Pipeline::Create({
-            .Shader           = Shader::Load(GetBuiltInShaderPath("Renderer2D.hlsl"), std::move(defines)),
+            .Shader           = program,
             .VertexLayout     = MakeVertexLayout(),
             .ColorAttachments = std::move(attachments),
             .DepthFormat      = m_Spec.DepthFormat,
@@ -198,9 +186,47 @@ namespace ByteForge
         SubmitQuad(position, size, rotation, texture, uvMin, uvMax, tint, material, entityId);
     }
 
+    void Renderer2D::DrawQuad(const glm::mat4& transform, const Ref<Texture2D>& texture, const glm::vec2& uvMin,
+                              const glm::vec2& uvMax, const glm::vec4& tint, const Ref<MaterialAsset>& material,
+                              const u32 entityId)
+    {
+        static constexpr std::array<glm::vec4, VerticesPerQuad> corners{{
+            { -0.5f, -0.5f, 0.0f, 1.0f }, { 0.5f, -0.5f, 0.0f, 1.0f },
+            {  0.5f,  0.5f, 0.0f, 1.0f }, { -0.5f, 0.5f, 0.0f, 1.0f }
+        }};
+
+        std::array<glm::vec3, VerticesPerQuad> positions;
+        for (usize i = 0; i < VerticesPerQuad; ++i)
+            positions[i] = glm::vec3(transform * corners[i]);
+
+        AppendQuad(positions, texture, uvMin, uvMax, tint, material, entityId);
+    }
+
     void Renderer2D::SubmitQuad(const glm::vec3& position, const glm::vec2& size, const f32 rotation,
                                 const Ref<Texture2D>& texture, const glm::vec2& uvMin, const glm::vec2& uvMax,
                                 const glm::vec4& color, const Ref<MaterialAsset>& material, const u32 entityId)
+    {
+        static constexpr std::array<glm::vec2, VerticesPerQuad> corners{{
+            { -0.5f, -0.5f }, { 0.5f, -0.5f }, { 0.5f, 0.5f }, { -0.5f, 0.5f }
+        }};
+
+        const f32 sine = glm::sin(rotation);
+        const f32 cosine = glm::cos(rotation);
+
+        std::array<glm::vec3, VerticesPerQuad> positions;
+        for (usize i = 0; i < VerticesPerQuad; ++i)
+        {
+            const glm::vec2 local = corners[i] * size;
+            const glm::vec2 rotated{ local.x * cosine - local.y * sine, local.x * sine + local.y * cosine };
+            positions[i] = { position.x + rotated.x, position.y + rotated.y, position.z };
+        }
+
+        AppendQuad(positions, texture, uvMin, uvMax, color, material, entityId);
+    }
+
+    void Renderer2D::AppendQuad(const std::array<glm::vec3, 4>& positions, const Ref<Texture2D>& texture,
+                                const glm::vec2& uvMin, const glm::vec2& uvMax, const glm::vec4& color,
+                                const Ref<MaterialAsset>& material, const u32 entityId)
     {
         if (!m_InScene)
             throw LogicError("Renderer2D: quads can only be drawn between BeginScene and EndScene");
@@ -208,7 +234,8 @@ namespace ByteForge
         if (!texture)
             throw LogicError("Renderer2D: the texture of a quad must not be null");
 
-        const Ref<MaterialAsset>& resolvedMaterial = material ? material : m_DefaultMaterial;
+        const Ref<MaterialAsset>& resolvedMaterial = material ? material
+                                                              : AssetManager::GetDefaultMaterial(ShaderDomain::Sprite);
         if (texture != m_CurrentTexture || resolvedMaterial != m_CurrentMaterial)
         {
             Flush();
@@ -227,27 +254,17 @@ namespace ByteForge
             return;
         }
 
-        static constexpr std::array<glm::vec2, VerticesPerQuad> corners{{
-            { -0.5f, -0.5f }, { 0.5f, -0.5f }, { 0.5f, 0.5f }, { -0.5f, 0.5f }
-        }};
-
         const std::array<glm::vec2, VerticesPerQuad> uvs{{
             { uvMin.x, uvMax.y }, { uvMax.x, uvMax.y }, { uvMax.x, uvMin.y }, { uvMin.x, uvMin.y }
         }};
 
         const glm::vec4 vertexColor = m_LinearizeColors ? SrgbToLinear(color) : color;
 
-        const f32 sine = glm::sin(rotation);
-        const f32 cosine = glm::cos(rotation);
-
         Vertex* vertices = &m_Vertices[static_cast<usize>(m_FrameQuads) * VerticesPerQuad];
         for (usize i = 0; i < VerticesPerQuad; ++i)
         {
-            const glm::vec2 local = corners[i] * size;
-            const glm::vec2 rotated{ local.x * cosine - local.y * sine, local.x * sine + local.y * cosine };
-
             vertices[i] = {
-                .Position = { position.x + rotated.x, position.y + rotated.y, position.z },
+                .Position = positions[i],
                 .UV       = uvs[i],
                 .Color    = vertexColor,
                 .EntityId = entityId
@@ -317,65 +334,42 @@ namespace ByteForge
 
     Ref<Material> Renderer2D::GetMaterial(const Ref<MaterialAsset>& asset, const Ref<Texture2D>& texture)
     {
+        const MaterialShaderCache::Resolved shader = m_Shaders->Resolve(*asset);
         const MaterialKey key{ .Asset = asset.get(), .Texture = texture.get() };
 
-        if (const auto it = m_Materials.find(key); it != m_Materials.end())
+        Ref<Material> material;
+        if (const auto it = m_Materials.find(key); it != m_Materials.end() && it->second.Asset.lock() == asset &&
+            it->second.Texture.lock() == texture && it->second.Program.lock() == shader.Program)
         {
-            const MaterialEntry& entry = it->second;
-            if (entry.Asset.lock() == asset && entry.Texture.lock() == texture && entry.Revision == asset->GetRevision())
-                return entry.Instance;
+            material = it->second.Instance;
+        } else
+        {
+            material = Material::Create(shader.Pipeline);
+            m_Materials.insert_or_assign(key, MaterialEntry{
+                .Asset    = asset,
+                .Texture  = texture,
+                .Program  = shader.Program,
+                .Instance = material
+            });
         }
 
-        const bool lit = asset->GetData().Shader == SpriteLitShader;
-        Ref<Material> material = Material::Create(lit ? m_LitPipeline : m_Pipeline);
-        material->Set("u_Texture", texture);
-        ApplyParameters(*material, asset->GetData());
+        if (MaterialShaderCache::HasTexture(*shader.Program, "u_Texture"))
+            material->Set("u_Texture", texture);
 
-        m_Materials.insert_or_assign(key, MaterialEntry{
-            .Asset    = asset,
-            .Texture  = texture,
-            .Revision = asset->GetRevision(),
-            .Instance = material
-        });
+        if (!shader.IsError)
+            m_Shaders->ApplyParameters(*material, *asset, *shader.Program);
+
         return material;
-    }
-
-    void Renderer2D::ApplyParameters(Material& material, const MaterialData& data) const
-    {
-        const MaterialShaderInfo* shader = FindMaterialShader(data.Shader);
-        if (shader == nullptr)
-            shader = FindMaterialShader(SpriteUnlitShader);
-
-        for (const MaterialParameterInfo& parameter : shader->Parameters)
-        {
-            const MaterialValue value = ResolveMaterialParameter(data, parameter);
-            const std::string name = ShaderParameterName(parameter.Name);
-
-            switch (parameter.Type)
-            {
-                case MaterialParameterType::Float:
-                    material.Set(name, std::get<f32>(value));
-                    break;
-
-                case MaterialParameterType::Color:
-                {
-                    const glm::vec4 color = std::get<glm::vec4>(value);
-                    material.Set(name, m_LinearizeColors ? SrgbToLinear(color) : color);
-                    break;
-                }
-
-                case MaterialParameterType::Texture:
-                    throw LogicError("Renderer2D: material parameter '{}' is a texture, which sprite shaders "
-                                     "don't support yet", parameter.Name);
-            }
-        }
     }
 
     void Renderer2D::EvictUnusedMaterials()
     {
         std::erase_if(m_Materials, [](const auto& entry)
         {
-            return entry.second.Asset.expired() || entry.second.Texture.use_count() <= 1;
+            return entry.second.Asset.expired() || entry.second.Texture.use_count() <= 1 ||
+                   entry.second.Program.expired();
         });
+
+        m_Shaders->Evict();
     }
 }

@@ -131,7 +131,7 @@ namespace ByteForge
 
     bool IsCollidingTile(const TileRef& tile)
     {
-        const TileData* data = AssetManager::LoadTileset(tile.Tileset)->FindTile(tile.Tile);
+        const TileData* data = AssetManager::Load<TilesetAsset>(tile.Tileset)->FindTile(tile.Tile);
         return data != nullptr && data->Collision == TileCollision::Full;
     }
 

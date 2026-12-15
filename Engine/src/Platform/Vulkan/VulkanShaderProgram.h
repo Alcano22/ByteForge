@@ -26,10 +26,12 @@ namespace ByteForge
         [[nodiscard]] const std::string& GetVertexEntryPoint() const { return m_Vertex.GetEntryPoint(); }
         [[nodiscard]] const std::string& GetFragmentEntryPoint() const { return m_Fragment.GetEntryPoint(); }
         [[nodiscard]] const ShaderReflection& GetReflection() const { return m_Reflection; }
+        [[nodiscard]] const ShaderMaterialLayout& GetMaterialLayout() const override { return m_MaterialLayout; }
 
     private:
         VulkanShader m_Vertex;
         VulkanShader m_Fragment;
         ShaderReflection m_Reflection;
+        ShaderMaterialLayout m_MaterialLayout;
     };
 }

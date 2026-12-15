@@ -94,12 +94,7 @@ namespace ByteForge
             nlohmann::json& rootJson = entities.at(0);
             rootJson.erase("parent");
 
-            const TransformComponent world = root.GetWorldTransform();
-            rootJson["transform"] = {
-                { "position", ToJson(world.Position) },
-                { "rotation", world.Rotation         },
-                { "scale",    ToJson(world.Scale)    }
-            };
+            TransformComponent::Write(root.GetWorldTransform(), rootJson["transform"]);
 
             return { { "version", FormatVersion }, { "entities", std::move(entities) } };
         }

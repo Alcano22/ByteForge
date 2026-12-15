@@ -5,6 +5,7 @@
 #include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Assets/Pak.h>
+#include <Engine/Assets/ShaderAsset.h>
 #include <Engine/Core/DotNetLocator.h>
 #include <Engine/Core/JobSystem.h>
 #include <Engine/Core/Log.h>
@@ -231,16 +232,44 @@ namespace ByteForge
             return {};
         }
 
+        Result<> PackShaderAssets(PakWriter& writer, const std::span<const ExportPlan::ShaderFile> shaders,
+                                  ExportProgress& progress)
+        {
+            usize stages = 0;
+            for (const ExportPlan::ShaderFile& shader : shaders)
+            {
+                if (progress.IsCancelled())
+                    return Cancelled();
+
+                const Result<usize> added = PrecompileShaderAsset(writer, shader.Handle, shader.Source);
+                if (!added)
+                {
+                    return Unexpected("the shader '{}' does not compile: {}",
+                                      ToGenericUtf8(shader.Source.filename()), added.error());
+                }
+
+                stages += *added;
+                progress.Advance();
+            }
+
+            if (stages > 0)
+                APP_INFO("Precompiled {} shader asset stage(s)", stages);
+
+            return {};
+        }
+
         Result<PakStats> PackAssets(const fs::path& assetsDirectory, const fs::path& archive,
                                     const std::optional<fs::path>& gameScripts,
-                                    const std::span<const ExportPlan::Font> fonts, ExportProgress& progress)
+                                    const std::span<const ExportPlan::Font> fonts,
+                                    const std::span<const ExportPlan::ShaderFile> shaders,
+                                    ExportProgress& progress)
         {
             const Result<std::vector<fs::path>> files = ListFiles(assetsDirectory,
                 [](const fs::path& relative) { return !IsScriptSource(relative); });
             if (!files)
                 return Unexpected(files.error());
 
-            progress.AddWork(files->size() + (gameScripts ? 1 : 0) + fonts.size());
+            progress.AddWork(files->size() + (gameScripts ? 1 : 0) + fonts.size() + shaders.size());
 
             Result<Scope<PakWriter>> writer = PakWriter::Create(archive);
             if (!writer)
@@ -266,6 +295,9 @@ namespace ByteForge
             }
 
             if (const Result<> packed = PackFontAtlases(**writer, fonts, progress); !packed)
+                return Unexpected(packed.error());
+
+            if (const Result<> packed = PackShaderAssets(**writer, shaders, progress); !packed)
                 return Unexpected(packed.error());
 
             return (*writer)->Finish();
@@ -414,6 +446,9 @@ namespace ByteForge
             });
         }
 
+        for (const AssetMetadata& shader : AssetRegistry::GetAssetsOfType(AssetType::Shader))
+            plan.Shaders.push_back({ .Handle = shader.Handle, .Source = plan.AssetsDirectory / shader.Path });
+
         const bool hasScripts = !AssetRegistry::GetAssetsOfType(AssetType::Script).empty();
         const bool hasAssembly = fs::exists(gameScripts);
         if (hasScripts && !hasAssembly)
@@ -528,8 +563,8 @@ namespace ByteForge
 
         const fs::path archive = output / std::format("assets{}", PakExtension);
 
-        const Result<PakStats> packed = PackAssets(plan.AssetsDirectory, archive,
-                                                   plan.GameScripts, plan.Fonts, progress);
+        const Result<PakStats> packed = PackAssets(plan.AssetsDirectory, archive, plan.GameScripts,
+                                                   plan.Fonts, plan.Shaders, progress);
         if (!packed)
             return Unexpected(packed.error());
 

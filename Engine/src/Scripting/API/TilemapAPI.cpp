@@ -24,7 +24,7 @@ namespace ByteForge
                 metadata.Type != AssetType::Tileset)
                 throw ScriptError("{} needs an existing tileset", function);
 
-            return AssetManager::LoadTileset(tileset.Handle)->GetData();
+            return AssetManager::Load<TilesetAsset>(tileset.Handle)->GetData();
         }
 
         TileRef RequireTile(const TilesetHandle tileset, const i32 tile, const std::string_view function)

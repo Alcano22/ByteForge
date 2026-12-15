@@ -3,6 +3,7 @@
 #include "Engine/Core/NonCopyable.h"
 #include "Engine/Renderer/DrawRange.h"
 #include "Engine/Renderer/ViewportRect.h"
+#include "Engine/Renderer/RenderTarget.h"
 
 #include <vulkan/vulkan.h>
 
@@ -15,7 +16,6 @@ namespace ByteForge
 {
     class Material;
     class Mesh;
-    class RenderTarget;
 
     class VulkanDevice;
     class VulkanSwapchain;
@@ -38,19 +38,21 @@ namespace ByteForge
                     const DrawRange& range);
         FrameResult EndFrame();
 
-        void BeginRenderTarget(const RenderTarget& renderTarget);
+        void BeginRenderTarget(const RenderTarget& renderTarget, RenderTargetLoad load);
         void EndRenderTarget();
 
         void BeginImGuiRendering();
         void EndImGuiRendering();
 
         void SetSwapchainViewport(const std::optional<ViewportRect>& rect);
+        void SetTargetViewport(const ViewportRect& rect);
 
         void UpdateSwapchain(VulkanSwapchain& swapchain) { m_Swapchain = &swapchain; }
 
         [[nodiscard]] u32 GetCurrentFrameIndex() const { return m_CurrentFrame; }
         [[nodiscard]] VkCommandBuffer GetCurrentCommandBuffer() const { return m_CurrentCommandBuffer; }
         [[nodiscard]] bool IsFrameSkipped() const { return m_FrameSkipped; }
+        [[nodiscard]] bool IsInPass() const { return m_ActivePass != Pass::None; }
 
     private:
         enum class Pass { None, Swapchain, Target, ImGui };

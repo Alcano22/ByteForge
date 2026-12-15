@@ -74,6 +74,7 @@ namespace ByteForge
         OnSensorExit,
         OnCollisionEnter,
         OnCollisionExit,
+        OnControllerHit,
         OnClick
     };
     inline constexpr usize GraphEventCount = static_cast<usize>(GraphEvent::OnClick) + 1;

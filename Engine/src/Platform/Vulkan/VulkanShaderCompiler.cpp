@@ -84,6 +84,8 @@ namespace ByteForge
         {
             return stage == ShaderStage::Vertex ? "vertex" : "fragment";
         }
+
+        constexpr u32 ArgumentsVersion = 1;
     }
 
     struct VulkanShaderCompiler::Impl
@@ -134,8 +136,31 @@ namespace ByteForge
 
     VulkanShaderCompiler::~VulkanShaderCompiler() = default;
 
+    const std::string& VulkanShaderCompiler::GetIdentity()
+    {
+        static const std::string identity = []
+        {
+            std::string id = std::format("dxc|spirv|vulkan1.3|vs_6_0|ps_6_0|VSMain|PSMain|args{}", ArgumentsVersion);
+
+            try
+            {
+                const fs::path library = FindDxcLibrary();
+
+                std::error_code error;
+                const std::uintmax_t size = fs::file_size(library, error);
+                const fs::file_time_type time = fs::last_write_time(library, error);
+                id += std::format("|{}|{}", size, time.time_since_epoch().count());
+            } catch (const std::exception&)
+            {
+                id += "|missing";
+            }
+            return id;
+        }();
+        return identity;
+    }
+
     std::vector<u32> VulkanShaderCompiler::Compile(const ShaderSource& source, const ShaderStage stage,
-                                                        const std::string& entryPoint) const
+                                                   const std::string& entryPoint) const
     {
         std::scoped_lock lock(m_Impl->Mutex);
 
@@ -153,6 +178,11 @@ namespace ByteForge
         for (const std::string& define : source.Defines)
             defines.emplace_back(define.begin(), define.end());
 
+        std::vector<std::wstring> includeDirectories;
+        includeDirectories.reserve(source.IncludeDirectories.size());
+        for (const fs::path& includeRoot : source.IncludeDirectories)
+            includeDirectories.push_back(includeRoot.wstring());
+
         std::vector<LPCWSTR> arguments;
         if (fromFile)
             arguments.push_back(path.c_str());
@@ -168,6 +198,12 @@ namespace ByteForge
         {
             arguments.push_back(L"-I");
             arguments.push_back(includeDirectory.c_str());
+
+            for (const std::wstring& includeRoot : includeDirectories)
+            {
+                arguments.push_back(L"-I");
+                arguments.push_back(includeRoot.c_str());
+            }
         }
 
         for (const std::wstring& define : defines)

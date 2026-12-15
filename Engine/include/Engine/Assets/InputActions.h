@@ -8,6 +8,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ByteForge
@@ -79,6 +80,8 @@ namespace ByteForge
     class BYTEFORGE_API InputActionsAsset
     {
     public:
+        using DataType = InputActionsData;
+
         InputActionsAsset(UUID handle, InputActionsData data);
 
         [[nodiscard]] UUID GetHandle() const { return m_Handle; }
@@ -89,7 +92,10 @@ namespace ByteForge
         [[nodiscard]] const InputActionData* FindAction(UUID id) const;
 
     private:
-        friend class AssetManager;
+        void SetData(InputActionsData data) { m_Data = std::move(data); }
+
+    private:
+        template<typename> friend class DocumentStore;
 
         UUID m_Handle;
         InputActionsData m_Data;

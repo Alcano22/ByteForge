@@ -4,9 +4,14 @@
 #include "Editor/Panels/TilePalettePanel.h"
 
 #include <Engine/Assets/AssetManager.h>
+#include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Scene/ComponentRegistry.h>
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/TilemapCollision.h>
+#include <Engine/Scene/SceneCamera.h>
+#include <Engine/Scene/ScenePhysics.h>
+#include <Engine/Scene/ColliderGeometry3D.h>
+#include <Engine/Scene/Collider3DQueries.h>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
@@ -32,21 +37,49 @@ namespace ByteForge
         template<typename T>
         void ResetComponent(T& component) { component = T{}; }
 
-        void DrawTransform(TransformComponent& transform, const Entity entity, EditorContext&)
+        class EulerAngleCache
         {
-            bool changed = ImGui::DragFloat3("Position", glm::value_ptr(transform.Position), 0.1f);
-
-            f32 rotationDeg = glm::degrees(transform.Rotation);
-            if (ImGui::DragFloat("Rotation", &rotationDeg, 0.5f))
+        public:
+            [[nodiscard]] glm::vec3 Get(const UUID entity, const glm::quat& rotation)
             {
-                transform.Rotation = glm::radians(rotationDeg);
-                changed = true;
+                if (entity != m_Entity || rotation != m_Rotation)
+                    Set(entity, rotation, glm::degrees(glm::eulerAngles(rotation)));
+
+                return m_Degrees;
             }
 
-            changed |= ImGui::DragFloat2("Scale", glm::value_ptr(transform.Scale), 0.1f);
+            void Set(const UUID entity, const glm::quat& rotation, const glm::vec3& degrees)
+            {
+                m_Entity = entity;
+                m_Rotation = rotation;
+                m_Degrees = degrees;
+            }
+
+        private:
+            UUID m_Entity{ 0 };
+            glm::quat m_Rotation{ 1.0f, 0.0f, 0.0f, 0.0f };
+            glm::vec3 m_Degrees{ 0.0f };
+        };
+
+        void DrawTransform(TransformComponent& transform, const Entity entity, EditorContext&)
+        {
+            static EulerAngleCache s_EulerAngles;
+
+            bool changed = ImGui::DragFloat3("Position", glm::value_ptr(transform.Position), 0.1f);
+
+            glm::vec3 degrees = s_EulerAngles.Get(entity.GetUUID(), transform.Rotation);
+            if (ImGui::DragFloat3("Rotation", glm::value_ptr(degrees), 0.5f))
+            {
+                transform.Rotation = glm::quat(glm::radians(degrees));
+                s_EulerAngles.Set(entity.GetUUID(), transform.Rotation, degrees);
+                changed = true;
+            }
+            ImGui::SetItemTooltip("Euler angles in degrees, 2D objects only use Z");
+
+            changed |= ImGui::DragFloat3("Scale", glm::value_ptr(transform.Scale), 0.1f);
 
             if (changed && entity.GetScene().IsRunning())
-                entity.GetScene().SyncRuntimeBodies(entity);
+                entity.GetScene().GetPhysics().SyncRuntimeBodies(entity);
         }
 
         void DrawSpriteRenderer(SpriteRendererComponent& spriteRenderer, Entity, EditorContext& context)
@@ -58,7 +91,7 @@ namespace ByteForge
             UUID material = spriteRenderer.Material ? spriteRenderer.Material->GetHandle() : UUID(0);
             if (EditorUI::AssetReferenceField("Material", AssetType::Material, material, context.SelectionContext,
                                               "None (Sprite Unlit)"))
-                spriteRenderer.Material = material.IsSet() ? AssetManager::LoadMaterial(material) : nullptr;
+                spriteRenderer.Material = material.IsSet() ? AssetManager::Load<MaterialAsset>(material) : nullptr;
 
             ImGui::DragInt("Sorting Layer", &spriteRenderer.SortingLayer, 0.1f);
             if (ImGui::IsItemHovered())
@@ -79,7 +112,7 @@ namespace ByteForge
             UUID material = tilemap.Material ? tilemap.Material->GetHandle() : UUID(0);
             if (EditorUI::AssetReferenceField("Material", AssetType::Material, material, context.SelectionContext,
                                               "None (Sprite Unlit)"))
-                tilemap.Material = material.IsSet() ? AssetManager::LoadMaterial(material) : nullptr;
+                tilemap.Material = material.IsSet() ? AssetManager::Load<MaterialAsset>(material) : nullptr;
 
             ImGui::DragInt("Sorting Layer", &tilemap.SortingLayer, 0.1f);
             ImGui::SetItemTooltip("Sorted together with sprites: higher layers are drawn in front");
@@ -103,17 +136,147 @@ namespace ByteForge
             ImGui::EndDisabled();
         }
 
-        void DrawCamera(CameraComponent& camera, Entity, EditorContext&)
+        void DrawCamera(CameraComponent& camera, Entity, EditorContext& context)
         {
+            constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
+
             ImGui::Checkbox("Primary", &camera.Primary);
-            ImGui::DragFloat("Size", &camera.OrthographicSize, 0.05f, 0.01f, MaxFloat);
-            ImGui::DragFloat("Near", &camera.Near, 0.05f);
-            ImGui::DragFloat("Far", &camera.Far, 0.05f);
-            ImGui::ColorEdit4("Clear Color", glm::value_ptr(camera.ClearColor));
+
+            EditorUI::EnumCombo<CameraProjection>("Projection", camera.Projection,
+                                                  magic_enum::enum_values<CameraProjection>());
+
+            if (camera.Projection == CameraProjection::Orthographic)
+            {
+                ImGui::DragFloat("Size", &camera.OrthographicSize, 0.05f, 0.01f, MaxFloat);
+                ImGui::DragFloat("Near", &camera.OrthographicNear, 0.05f);
+                ImGui::DragFloat("Far", &camera.OrthographicFar, 0.05f);
+            } else
+            {
+                ImGui::SliderFloat("Field of View", &camera.FieldOfView, SceneCamera::MinFieldOfView,
+                                   SceneCamera::MaxFieldOfView, "%.0f deg", clamp);
+                ImGui::SetItemTooltip("Vertical field of view");
+                ImGui::DragFloat("Near", &camera.PerspectiveNear, 0.01f, SceneCamera::MinNearPlane, MaxFloat, "%.3f", clamp);
+                ImGui::DragFloat("Far", &camera.PerspectiveFar, 1.0f, SceneCamera::MinNearPlane, MaxFloat, "%.1f", clamp);
+            }
+
+            EditorUI::EnumCombo<CameraBackground>("Background", camera.Background,
+                                                  magic_enum::enum_values<CameraBackground>());
+            ImGui::SetItemTooltip("Skybox shows the scene's environment (Lighting window) behind meshes");
+
+            if (camera.Background == CameraBackground::SolidColor)
+                ImGui::ColorEdit4("Clear Color", glm::value_ptr(camera.ClearColor));
 
             ImGui::Checkbox("Fixed Aspect", &camera.UseFixedAspect);
             if (camera.UseFixedAspect)
                 ImGui::DragFloat("Aspect Ratio", &camera.FixedAspect, 0.01f, 0.1f, 10.0f);
+
+            EditorUI::EnumCombo<Tonemapper>("Tonemapping", camera.Tonemap.Mode, magic_enum::enum_values<Tonemapper>());
+            ImGui::SetItemTooltip("Maps HDR mesh lighting to the screen; sprites and UI are not affected");
+            ImGui::DragFloat("Exposure", &camera.Tonemap.Exposure, 0.01f, -10.0f, 10.0f, "%.2f EV", clamp);
+            ImGui::SetItemTooltip("Brightness in stops before tonemapping, +1 doubles it");
+
+            EditorUI::EnumCombo<AntiAliasingMode>("Anti-Aliasing", camera.Tonemap.AntiAliasing,
+                                                  magic_enum::enum_values<AntiAliasingMode>());
+            ImGui::SetItemTooltip("FXAA smooths edges in one pass. TAA collects samples over frames: smoother, "
+                                  "also for small details and shadow edges, but can trail behind fast motion");
+
+            if (camera.Tonemap.AntiAliasing == AntiAliasingMode::TAA)
+            {
+                ImGui::SliderFloat("Sharpness", &camera.Tonemap.Sharpness, 0.0f, 1.0f, "%.2f",
+                                   ImGuiSliderFlags_AlwaysClamp);
+                ImGui::SetItemTooltip("TAA softens the image a little, this sharpens it again; 0 turns it off");
+            }
+
+            ImGui::SeparatorText("Bloom");
+            BloomSettings& bloom = camera.Tonemap.Bloom;
+            ImGui::Checkbox("Enabled##Bloom", &bloom.Enabled);
+
+            ImGui::BeginDisabled(!bloom.Enabled);
+            ImGui::SliderFloat("Intensity##Bloom", &bloom.Intensity, 0.0f, 1.0f, "%.3f",
+                               ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+            ImGui::SetItemTooltip("Share of the blurred image mixed in. Small values look natural, "
+                                  "only bright light glows visibly");
+            ImGui::SliderFloat("Radius##Bloom", &bloom.Radius, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("How far the glow spreads");
+            ImGui::ColorEdit3("Tint##Bloom", glm::value_ptr(bloom.Tint));
+            EditorUI::AssetReferenceField("Lens Dirt", AssetType::Texture2D, bloom.LensDirt, context.SelectionContext);
+            ImGui::SetItemTooltip("Dust and smudges on the lens: a dark texture with bright spots, "
+                                  "only visible where light glows");
+
+            ImGui::BeginDisabled(!bloom.LensDirt.IsSet());
+            ImGui::SliderFloat("Dirt Intensity##Bloom", &bloom.LensDirtIntensity, 0.0f, MaxLensDirtIntensity,
+                               "%.1f", clamp);
+            ImGui::EndDisabled();
+            ImGui::EndDisabled();
+        }
+
+        void DrawMaterialSlot(const char* label, MeshRendererComponent& meshRenderer,
+                              const usize slot, const UUID fallback, EditorContext& context)
+        {
+            std::string noneText = "Default (Mesh Standard)";
+            AssetMetadata fallbackMetadata;
+            if (fallback.IsSet() && AssetRegistry::TryGetMetadata(fallback, fallbackMetadata))
+                noneText = std::format("From Model ({})", fallbackMetadata.GetDisplayName());
+
+            UUID material = meshRenderer.GetMaterial(slot);
+            if (EditorUI::AssetReferenceField(label, AssetType::Material, material, context.SelectionContext,
+                                              noneText.c_str()))
+                meshRenderer.SetMaterial(slot, material);
+
+            if (!material.IsSet()) return;
+
+            const Ref<ShaderAsset>& shader = AssetManager::Load<MaterialAsset>(material)->GetShader();
+            if (shader && shader->GetProgram() && shader->GetDomain() != ShaderDomain::Mesh)
+                EditorUI::ErrorTextWrapped("This material uses a sprite shader, this part is drawn magenta");
+        }
+
+        void DrawMeshRenderer(MeshRendererComponent& meshRenderer, Entity, EditorContext& context)
+        {
+            EditorUI::AssetReferenceField("Mesh", AssetType::Mesh, meshRenderer.Mesh, context.SelectionContext,
+                                          "Built-in Shape");
+
+            if (!meshRenderer.Mesh.IsSet())
+                EditorUI::EnumCombo<PrimitiveShape>("Shape", meshRenderer.Shape, magic_enum::enum_values<PrimitiveShape>());
+
+            usize slots = 1;
+            std::vector<UUID> fallbacks;
+            if (meshRenderer.Mesh.IsSet())
+            {
+                if (const Ref<Mesh> mesh = AssetManager::LoadMesh(meshRenderer.Mesh))
+                    slots = mesh->GetSubmeshes().size();
+
+                const std::span<const UUID> assigned = AssetManager::GetMeshMaterials(meshRenderer.Mesh);
+                fallbacks.assign(assigned.begin(), assigned.end());
+            }
+
+            const auto fallbackOf = [&](const usize slot) { return slot < fallbacks.size() ? fallbacks[slot] : UUID{ 0 }; };
+
+            if (slots == 1 && meshRenderer.Materials.size() <= 1)
+                DrawMaterialSlot("Material", meshRenderer, 0, fallbackOf(0), context);
+            else if (ImGui::TreeNodeEx("Materials", ImGuiTreeNodeFlags_DefaultOpen, "Materials (%zu)", slots))
+            {
+                const usize shown = std::max(slots, meshRenderer.Materials.size());
+                for (usize slot = 0; slot < shown; ++slot)
+                {
+                    ImGui::PushID(static_cast<int>(slot));
+                    const std::string label = std::format("Element {}", slot);
+                    DrawMaterialSlot(label.c_str(), meshRenderer, slot, fallbackOf(slot), context);
+                    if (slot >= slots)
+                        ImGui::TextDisabled("Unused, the mesh has only %zu part(s)", slots);
+                    ImGui::PopID();
+                }
+
+                if (meshRenderer.Materials.size() > slots && ImGui::Button("Remove Unused Slots"))
+                    meshRenderer.Materials.resize(slots);
+
+                ImGui::TreePop();
+            }
+
+            ImGui::ColorEdit3("Color", glm::value_ptr(meshRenderer.Color));
+            ImGui::SetItemTooltip("Multiplied with the material's base color");
+
+            ImGui::Checkbox("Cast Shadows", &meshRenderer.CastShadows);
+            ImGui::Checkbox("Receive Shadows", &meshRenderer.ReceiveShadows);
         }
 
         void DrawLight2D(Light2DComponent& light, Entity, EditorContext&)
@@ -152,18 +315,81 @@ namespace ByteForge
             ImGui::TextDisabled("Shines along the entity's local X axis, turn it with the rotation");
         }
 
-        bool EditPhysicsMaterial(const char* label, Ref<PhysicsMaterialAsset>& material,
+        void DrawLightShadows(Light3DComponent& light)
+        {
+            constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
+
+            ImGui::Checkbox("Cast Shadows", &light.CastShadows);
+            ImGui::SetItemTooltip("%s", light.Type == Light3DType::Directional
+                ? "Only the brightest directional light with shadows casts them"
+                : "Shares the light atlas with other lights; the nearer to the camera, the sharper its shadow");
+            if (!light.CastShadows) return;
+
+            ImGui::SliderFloat("Shadow Strength", &light.ShadowStrength, 0.0f, 1.0f, "%.2f", clamp);
+            ImGui::DragFloat("Depth Bias", &light.ShadowDepthBias, 0.01f, 0.0f, 10.0f, "%.2f", clamp);
+            ImGui::SetItemTooltip("Pushes shadows away from the light; raise it against stripes on lit surfaces "
+                                  "(shadow acne), lower it if shadows come loose from their objects");
+            ImGui::DragFloat("Normal Bias", &light.ShadowNormalBias, 0.01f, 0.0f, 10.0f, "%.2f", clamp);
+            ImGui::SetItemTooltip("Shrinks shadows along the surface normal; helps against acne on steep surfaces");
+
+            if (light.Type != Light3DType::Directional)
+                ImGui::TextDisabled("Turn off Cast Shadows on the lamp's own mesh, or it blocks the light");
+        }
+
+        void DrawLight3D(Light3DComponent& light, Entity, EditorContext&)
+        {
+            constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
+
+            EditorUI::EnumCombo<Light3DType>("Type", light.Type, magic_enum::enum_values<Light3DType>());
+            ImGui::ColorEdit3("Color", glm::value_ptr(light.Color));
+            ImGui::DragFloat("Intensity", &light.Intensity, 0.01f, 0.0f, MaxFloat, "%.2f", clamp);
+
+            if (light.Type == Light3DType::Directional)
+            {
+                ImGui::TextDisabled("Shines along the entity's local -Z axis "
+                                    "like the sun, its position does not matter");
+                DrawLightShadows(light);
+                return;
+            }
+
+            ImGui::DragFloat("Range", &light.Range, 0.05f, 0.0f, MaxFloat, "%.2f", clamp);
+            ImGui::SetItemTooltip("Full strength at the light, fading out to nothing at this distance");
+
+            if (light.Type == Light3DType::Spot)
+            {
+                const f32 maxDegrees = glm::degrees(Light3D::MaxSpotAngle);
+
+                f32 outerDegrees = glm::degrees(light.OuterAngle);
+                if (ImGui::DragFloat("Outer Angle", &outerDegrees, 0.5f, 0.0f, maxDegrees, "%.1f deg", clamp))
+                    light.OuterAngle = glm::radians(outerDegrees);
+                if (light.CastShadows && outerDegrees > 160.0f)
+                    ImGui::SetItemTooltip("Shadows cover at most 160 degrees of the cone");
+
+                f32 innerDegrees = glm::degrees(light.InnerAngle);
+                if (ImGui::DragFloat("Inner Angle", &innerDegrees, 0.5f, 0.0f, outerDegrees, "%.1f deg", clamp))
+                    light.InnerAngle = glm::radians(innerDegrees);
+                ImGui::SetItemTooltip("Full strength inside this cone, fading out towards the outer angle");
+
+                light.InnerAngle = std::min(light.InnerAngle, light.OuterAngle);
+
+                ImGui::TextDisabled("Shines along the entity's local -Z axis, turn it with the rotation");
+            }
+
+            DrawLightShadows(light);
+        }
+
+        bool EditPhysicsMaterial(const char* label, Ref<PhysicsMaterial2DAsset>& material,
                                  Selection& selection, const char* noneText)
         {
             UUID handle = material ? material->GetHandle() : UUID(0);
             if (!EditorUI::AssetReferenceField(label, AssetType::PhysicsMaterial2D, handle, selection, noneText))
                 return false;
 
-            material = handle.IsSet() ? AssetManager::LoadPhysicsMaterial(handle) : nullptr;
+            material = handle.IsSet() ? AssetManager::Load<PhysicsMaterial2DAsset>(handle) : nullptr;
             return true;
         }
 
-        bool DrawColliderSettings(f32& density, bool& isSensor, Ref<PhysicsMaterialAsset>& material,
+        bool DrawColliderSettings(f32& density, bool& isSensor, Ref<PhysicsMaterial2DAsset>& material,
                                   Selection& selection)
         {
             bool changed = ImGui::DragFloat("Density", &density, 0.05f, 0.0f, MaxFloat);
@@ -221,7 +447,7 @@ namespace ByteForge
             changed |= EditPhysicsMaterial("Material", rigidbody.Material, context.SelectionContext, "None (default)");
 
             if (changed && rigidbody.HasRuntimeBody())
-                entity.GetScene().RebuildRuntimeBody(entity);
+                entity.GetScene().GetPhysics().RebuildRuntimeBody(entity);
         }
 
         void DrawBoxCollider2D(BoxCollider2DComponent& collider, const Entity entity, EditorContext& context)
@@ -232,7 +458,7 @@ namespace ByteForge
                                             context.SelectionContext);
 
             if (changed && entity.GetScene().IsRunning())
-                entity.GetScene().RebuildRuntimeBody(entity);
+                entity.GetScene().GetPhysics().RebuildRuntimeBody(entity);
         }
 
         void DrawCircleCollider2D(CircleCollider2DComponent& collider, const Entity entity, EditorContext& context)
@@ -243,7 +469,7 @@ namespace ByteForge
                                             context.SelectionContext);
 
             if (changed && entity.GetScene().IsRunning())
-                entity.GetScene().RebuildRuntimeBody(entity);
+                entity.GetScene().GetPhysics().RebuildRuntimeBody(entity);
         }
 
         void DrawTilemapCollider2D(TilemapCollider2DComponent& collider, const Entity entity, EditorContext& context)
@@ -251,7 +477,7 @@ namespace ByteForge
             const bool changed = DrawColliderSettings(collider.Density, collider.IsSensor,
                                                       collider.Material, context.SelectionContext);
             if (changed && entity.GetScene().IsRunning())
-                entity.GetScene().RebuildRuntimeBody(entity);
+                entity.GetScene().GetPhysics().RebuildRuntimeBody(entity);
 
             ImGui::Spacing();
 
@@ -272,6 +498,240 @@ namespace ByteForge
                 ImGui::TextDisabled("Add a Rigidbody 2D (usually Static) so it takes part in physics");
         }
 
+        bool DrawAxisLocks(const char* label, glm::bvec3& locks)
+        {
+            constexpr std::array<const char*, 3> axes{ "X", "Y", "Z" };
+
+            ImGui::PushID(label);
+            ImGui::TextUnformatted(label);
+
+            bool changed = false;
+            for (glm::length_t i = 0; i < 3; ++i)
+            {
+                ImGui::SameLine();
+                bool locked = locks[i];
+                if (!ImGui::Checkbox(axes[static_cast<usize>(i)], &locked)) continue;
+
+                locks[i] = locked;
+                changed = true;
+            }
+
+            ImGui::PopID();
+            return changed;
+        }
+
+        bool EditPhysicsMaterial3D(const char* label, Ref<PhysicsMaterial3DAsset>& material,
+                                   Selection& selection, const char* noneText)
+        {
+            UUID handle = material ? material->GetHandle() : UUID(0);
+            if (!EditorUI::AssetReferenceField(label, AssetType::PhysicsMaterial3D, handle, selection, noneText))
+                return false;
+
+            material = handle.IsSet() ? AssetManager::Load<PhysicsMaterial3DAsset>(handle) : nullptr;
+            return true;
+        }
+
+        void RebuildWhileRunning(const Entity entity, const bool changed)
+        {
+            if (changed && entity.GetScene().IsRunning())
+                entity.GetScene().GetPhysics().RebuildRuntimeBody(entity);
+        }
+
+        void DrawRigidbody3DHint(const Entity entity)
+        {
+            if (!FindRigidbody3DOwner(entity).IsValid())
+                ImGui::TextDisabled("Add a Rigidbody 3D here or on a parent so it takes part in physics");
+        }
+
+        bool DrawCollider3DSettings(Ref<PhysicsMaterial3DAsset>& material, bool& isSensor, EditorContext& context)
+        {
+            bool changed = EditPhysicsMaterial3D("Material", material, context.SelectionContext, "None (from Rigidbody)");
+            changed |= ImGui::Checkbox("Is Sensor", &isSensor);
+            ImGui::SetItemTooltip("Reports overlaps as sensor events instead of blocking other bodies");
+            return changed;
+        }
+
+        void DrawRigidbody3D(Rigidbody3DComponent& rigidbody, const Entity entity, EditorContext& context)
+        {
+            bool changed = EditorUI::EnumCombo<Rigidbody3DComponent::BodyType>(
+                "Body Type", rigidbody.Type, magic_enum::enum_values<Rigidbody3DComponent::BodyType>());
+
+            ImGui::BeginDisabled(rigidbody.Type != Rigidbody3DComponent::BodyType::Dynamic);
+            changed |= ImGui::DragFloat("Mass", &rigidbody.Mass, 0.05f, Rigidbody3DComponent::MinMass, MaxFloat,
+                                        "%.2f kg", ImGuiSliderFlags_AlwaysClamp);
+            changed |= ImGui::DragFloat("Linear Damping", &rigidbody.LinearDamping, 0.01f, 0.0f, 10.0f, "%.2f",
+                                        ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("Slows movement down over time, like air resistance");
+            changed |= ImGui::DragFloat("Angular Damping", &rigidbody.AngularDamping, 0.01f, 0.0f, 10.0f, "%.2f",
+                                        ImGuiSliderFlags_AlwaysClamp);
+            changed |= ImGui::DragFloat("Gravity Scale", &rigidbody.GravityScale, 0.05f);
+            changed |= ImGui::Checkbox("Continuous Collision", &rigidbody.ContinuousCollision);
+            ImGui::SetItemTooltip("For fast, small bodies like bullets: sweeps them so they cannot pass through "
+                                  "thin walls between two steps");
+            changed |= DrawAxisLocks("Lock Position", rigidbody.LockPosition);
+            changed |= DrawAxisLocks("Lock Rotation", rigidbody.LockRotation);
+            ImGui::EndDisabled();
+
+            i32 layer = static_cast<i32>(rigidbody.Layer);
+            if (ImGui::SliderInt("Layer", &layer, 0, static_cast<i32>(PhysicsLayers::Count) - 1))
+            {
+                rigidbody.Layer = static_cast<u32>(layer);
+                changed = true;
+            }
+            changed |= DrawCollisionMask("Collides with", rigidbody.CollisionMask);
+            changed |= EditPhysicsMaterial3D("Material", rigidbody.Material, context.SelectionContext, "None (default)");
+
+            RebuildWhileRunning(entity, changed);
+
+            if (!HasBodyCollider3D(entity))
+                ImGui::TextDisabled("Add a 3D collider here or on a child to give the body a shape");
+        }
+
+        void DrawBoxCollider3D(BoxCollider3DComponent& collider, const Entity entity, EditorContext& context)
+        {
+            bool changed = ImGui::DragFloat3("Center", glm::value_ptr(collider.Center), 0.02f);
+            changed |= ImGui::DragFloat3("Size", glm::value_ptr(collider.Size), 0.02f, MinColliderExtent, MaxFloat);
+            changed |= DrawCollider3DSettings(collider.Material, collider.IsSensor, context);
+            RebuildWhileRunning(entity, changed);
+            DrawRigidbody3DHint(entity);
+        }
+
+        void DrawSphereCollider3D(SphereCollider3DComponent& collider, const Entity entity, EditorContext& context)
+        {
+            bool changed = ImGui::DragFloat3("Center", glm::value_ptr(collider.Center), 0.02f);
+            changed |= ImGui::DragFloat("Radius", &collider.Radius, 0.02f, MinColliderExtent, MaxFloat);
+            changed |= DrawCollider3DSettings(collider.Material, collider.IsSensor, context);
+            RebuildWhileRunning(entity, changed);
+            DrawRigidbody3DHint(entity);
+        }
+
+        void DrawCapsuleCollider3D(CapsuleCollider3DComponent& collider, const Entity entity, EditorContext& context)
+        {
+            bool changed = ImGui::DragFloat3("Center", glm::value_ptr(collider.Center), 0.02f);
+            changed |= ImGui::DragFloat("Radius", &collider.Radius, 0.02f, MinColliderExtent, MaxFloat);
+            changed |= ImGui::DragFloat("Height", &collider.Height, 0.02f, MinColliderExtent, MaxFloat);
+            ImGui::SetItemTooltip("Total height including both rounded ends; below twice the radius it is a sphere");
+            changed |= EditorUI::EnumCombo<ColliderAxis>("Axis", collider.Axis, magic_enum::enum_values<ColliderAxis>());
+            changed |= DrawCollider3DSettings(collider.Material, collider.IsSensor, context);
+            RebuildWhileRunning(entity, changed);
+            DrawRigidbody3DHint(entity);
+        }
+
+        void DrawConvexHullCollider3D(ConvexHullCollider3DComponent& collider,
+                                      const Entity entity, EditorContext& context)
+        {
+            bool changed = EditorUI::AssetReferenceField("Mesh", AssetType::Mesh, collider.Mesh,
+                                                         context.SelectionContext, "None");
+            ImGui::SetItemTooltip("The hull wraps all vertices of this mesh; a simple version of the model is faster");
+            changed |= DrawCollider3DSettings(collider.Material, collider.IsSensor, context);
+            RebuildWhileRunning(entity, changed);
+
+            if (!collider.Mesh.IsSet())
+                ImGui::TextDisabled("Pick a mesh, e.g. from a model in the Assets panel");
+            DrawRigidbody3DHint(entity);
+        }
+
+        void DrawMeshCollider3D(MeshCollider3DComponent& collider, const Entity entity, EditorContext& context)
+        {
+            bool changed = EditorUI::AssetReferenceField("Mesh", AssetType::Mesh, collider.Mesh,
+                                                         context.SelectionContext, "None");
+            ImGui::SetItemTooltip("Collides with exactly these triangles; use a low-poly collision mesh where you can");
+            changed |= DrawCollider3DSettings(collider.Material, collider.IsSensor, context);
+            RebuildWhileRunning(entity, changed);
+
+            if (!collider.Mesh.IsSet())
+                ImGui::TextDisabled("Pick a mesh, e.g. from a model in the Assets panel");
+
+            const Entity owner = FindRigidbody3DOwner(entity);
+            if (owner.IsValid() && owner.GetComponent<Rigidbody3DComponent>().Type != Rigidbody3DComponent::BodyType::Static)
+            {
+                EditorUI::ErrorText("Only static bodies can use exact triangles; this one uses the convex hull of "
+                                    "the mesh instead");
+            }
+            DrawRigidbody3DHint(entity);
+        }
+
+        void DrawCharacterController3D(CharacterController3DComponent& controller, const Entity entity, EditorContext&)
+        {
+            bool changed = ImGui::DragFloat3("Center", glm::value_ptr(controller.Center), 0.02f);
+            changed |= ImGui::DragFloat("Radius", &controller.Radius, 0.02f, MinColliderExtent, MaxFloat);
+            changed |= ImGui::DragFloat("Height", &controller.Height, 0.02f, MinColliderExtent, MaxFloat);
+            ImGui::SetItemTooltip("Total height including both rounded ends; the capsule always stands upright");
+            changed |= ImGui::DragFloat("Slope Limit", &controller.SlopeLimit, 0.5f, 0.0f, 89.0f, "%.1f deg",
+                                        ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("The steepest slope it can walk up");
+            changed |= ImGui::DragFloat("Step Offset", &controller.StepOffset, 0.01f, 0.0f, MaxFloat, "%.2f",
+                                        ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("The highest step it climbs without jumping");
+            changed |= ImGui::DragFloat("Skin Width", &controller.SkinWidth, 0.001f, 0.001f, 0.5f, "%.3f",
+                                        ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("Gap kept to other colliders: too small and it can get stuck, too large and it floats");
+            changed |= ImGui::DragFloat("Mass", &controller.Mass, 0.5f, CharacterController3DComponent::MinMass,
+                                        MaxFloat, "%.1f kg", ImGuiSliderFlags_AlwaysClamp);
+            changed |= ImGui::DragFloat("Push Strength", &controller.PushStrength, 1.0f, 0.0f, MaxFloat, "%.0f N",
+                                        ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("The strongest push it gives to dynamic bodies in its way");
+
+            i32 layer = static_cast<i32>(controller.Layer);
+            if (ImGui::SliderInt("Layer", &layer, 0, static_cast<i32>(PhysicsLayers::Count) - 1))
+            {
+                controller.Layer = static_cast<u32>(layer);
+                changed = true;
+            }
+            changed |= DrawCollisionMask("Collides with", controller.CollisionMask);
+
+            RebuildWhileRunning(entity, changed);
+
+            if (entity.HasComponent<Rigidbody3DComponent>())
+            {
+                EditorUI::ErrorText("A Character Controller 3D moves on its own; with a Rigidbody 3D on the same "
+                                    "entity the controller is skipped");
+            }
+        }
+
+        void DrawAudioSpatial(AudioSpatialSettings& spatial)
+        {
+            constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
+
+            ImGui::SeparatorText("3D Sound");
+
+            const char* blendFormat = spatial.SpatialBlend <= 0.0f ? "2D" : spatial.SpatialBlend >= 1.0f ? "3D" : "%.2f";
+            ImGui::SliderFloat("Spatial Blend", &spatial.SpatialBlend, 0.0f, 1.0f, blendFormat, clamp);
+            ImGui::SetItemTooltip("2D plays the clip as it is; 3D places it at the entity, quieter with distance "
+                                  "and panned to its side");
+            if (spatial.SpatialBlend <= 0.0f) return;
+
+            ImGui::DragFloat("Min Distance", &spatial.MinDistance, 0.05f, AudioSpatialSettings::MinRange, MaxFloat,
+                             "%.2f m", clamp);
+            ImGui::SetItemTooltip("Full volume up to this distance");
+            ImGui::DragFloat("Max Distance", &spatial.MaxDistance, 0.1f, spatial.MinDistance, MaxFloat, "%.1f m", clamp);
+            ImGui::SetItemTooltip("Silent from this distance on");
+
+            EditorUI::EnumCombo<AudioRolloff>("Rolloff", spatial.Rolloff, magic_enum::enum_values<AudioRolloff>());
+            ImGui::SetItemTooltip("Logarithmic sounds natural, Linear fades evenly, Exponential drops quickly "
+                                  "near the source");
+
+            ImGui::DragFloat("Doppler", &spatial.DopplerLevel, 0.01f, 0.0f, AudioSpatialSettings::MaxDopplerLevel,
+                             "%.2f", clamp);
+            ImGui::SetItemTooltip("How much the pitch shifts when the source or the listener moves fast; 0 turns it off");
+            ImGui::DragFloat("Spread", &spatial.Spread, 1.0f, 0.0f, AudioSpatialSettings::MaxAngle, "%.0f deg", clamp);
+            ImGui::SetItemTooltip("0 pans fully to the source's side, 360 keeps it centered");
+
+            if (ImGui::TreeNodeEx("Cone", ImGuiTreeNodeFlags_SpanAvailWidth))
+            {
+                ImGui::DragFloat("Inner Angle", &spatial.ConeInnerAngle, 0.5f, 0.0f, AudioSpatialSettings::MaxAngle,
+                                 "%.0f deg", clamp);
+                ImGui::SetItemTooltip("Full volume inside this cone around the entity's -Z axis");
+                ImGui::DragFloat("Outer Angle", &spatial.ConeOuterAngle, 0.5f, spatial.ConeInnerAngle,
+                                 AudioSpatialSettings::MaxAngle, "%.0f deg", clamp);
+                ImGui::SetItemTooltip("Outside this cone the volume is the outer volume; 360 turns the cone off");
+                ImGui::SliderFloat("Outer Volume", &spatial.ConeOuterVolume, 0.0f, 1.0f, "%.2f", clamp);
+                ImGui::TreePop();
+            }
+
+            spatial = spatial.Sanitized();
+        }
+
         void DrawAudioSource(AudioSourceComponent& source, const Entity entity, EditorContext& context)
         {
             EditorUI::AssetReferenceField("Clip", AssetType::AudioClip, source.Clip, context.SelectionContext);
@@ -280,17 +740,53 @@ namespace ByteForge
             ImGui::Checkbox("Loop", &source.Loop);
             ImGui::Checkbox("Play On Start", &source.PlayOnStart);
 
-            if (!entity.GetScene().IsRunning()) return;
+            DrawAudioSpatial(source.Spatial);
 
             ImGui::Separator();
-            const bool playing = source.IsPlaying();
-            if (ImGui::Button(playing ? "Stop###playback" : "Play###playback"))
+
+            if (entity.GetScene().IsRunning())
             {
-                if (playing)
-                    source.Stop();
-                else
-                    source.Play();
+                const bool playing = source.IsPlaying();
+                if (ImGui::Button(playing ? "Stop###playback" : "Play###playback"))
+                {
+                    if (playing)
+                        source.Stop();
+                    else
+                        source.Play();
+                }
+                return;
             }
+
+            AudioSourcePreview& preview = context.AudioPreview;
+            const bool previewing = preview.IsPlaying(entity);
+
+            ImGui::BeginDisabled(!source.Clip.IsSet());
+            if (ImGui::Button(previewing ? "Stop Preview###preview" : "Preview###preview"))
+            {
+                if (previewing)
+                    preview.Stop();
+                else
+                    preview.Play(entity, source);
+            }
+            ImGui::EndDisabled();
+            ImGui::SetItemTooltip("Plays the clip with this volume, pitch and loop; the 3D settings apply in play mode");
+        }
+
+        void DrawAudioListener(AudioListenerComponent& listener, const Entity entity, EditorContext&)
+        {
+            ImGui::SliderFloat("Volume", &listener.Volume, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("Scales everything the game plays");
+
+            usize listeners = 0;
+            entity.GetScene().Each<AudioListenerComponent>([&listeners](const Entity, AudioListenerComponent&)
+            {
+                ++listeners;
+            });
+
+            if (listeners > 1)
+                EditorUI::ErrorText("%zu audio listeners in the scene, only one of them is used", listeners);
+            else
+                ImGui::TextDisabled("Hears the 3D sounds; without a listener the main camera hears them");
         }
 
         void DrawAnimator(AnimatorComponent& animator, const Entity entity, EditorContext& context)
@@ -314,7 +810,7 @@ namespace ByteForge
 
             if (!animator.Controller.IsSet()) return;
 
-            const Ref<AnimatorControllerAsset> controller = AssetManager::LoadAnimatorController(animator.Controller);
+            const Ref<AnimatorControllerAsset> controller = AssetManager::Load<AnimatorControllerAsset>(animator.Controller);
             for (u32 i = 0; i < controller->GetStateCount(); ++i)
             {
                 const std::string& name = controller->GetState(i).Name;
@@ -614,20 +1110,30 @@ namespace ByteForge
         constexpr std::array Inspectors{
             InspectTransform(),
             Inspect<SpriteRendererComponent, DrawSpriteRenderer>("Sprite Renderer", EditorIcon::ComponentSprite),
-            Inspect<TilemapComponent, DrawTilemap>("Tilemap", EditorIcon::FileTileset),
+            Inspect<TilemapComponent, DrawTilemap>("Tilemap", EditorIcon::ComponentTilemap),
+            Inspect<MeshRendererComponent, DrawMeshRenderer>("Mesh Renderer", EditorIcon::ComponentMeshRenderer),
             Inspect<CameraComponent, DrawCamera>("Camera", EditorIcon::ComponentCamera),
-            Inspect<Light2DComponent, DrawLight2D>("Light 2D", EditorIcon::ComponentLight),
-            Inspect<Rigidbody2DComponent, DrawRigidbody2D>("Rigidbody 2D", EditorIcon::ComponentRigidbody),
-            Inspect<BoxCollider2DComponent, DrawBoxCollider2D>("Box Collider 2D", EditorIcon::ComponentBoxCollider),
+            Inspect<Light2DComponent, DrawLight2D>("Light 2D", EditorIcon::ComponentLight2D),
+            Inspect<Light3DComponent, DrawLight3D>("Light 3D", EditorIcon::ComponentLight3D),
+            Inspect<Rigidbody2DComponent, DrawRigidbody2D>("Rigidbody 2D", EditorIcon::ComponentRigidbody2D),
+            Inspect<BoxCollider2DComponent, DrawBoxCollider2D>("Box Collider 2D", EditorIcon::ComponentBoxCollider2D),
             Inspect<CircleCollider2DComponent, DrawCircleCollider2D>("Circle Collider 2D", EditorIcon::ComponentCircleCollider),
-            Inspect<TilemapCollider2DComponent, DrawTilemapCollider2D>("Tilemap Collider 2D", EditorIcon::ComponentBoxCollider),
+            Inspect<TilemapCollider2DComponent, DrawTilemapCollider2D>("Tilemap Collider 2D", EditorIcon::ComponentTilemapCollider),
             Inspect<AudioSourceComponent, DrawAudioSource>("Audio Source", EditorIcon::ComponentAudioSource),
-            Inspect<AnimatorComponent, DrawAnimator>("Animator", EditorIcon::FileAnimationClip),
+            Inspect<AudioListenerComponent, DrawAudioListener>("Audio Listener", EditorIcon::ComponentAudioListener),
+            Inspect<AnimatorComponent, DrawAnimator>("Animator", EditorIcon::ComponentAnimator),
             Inspect<RectTransformComponent, DrawRectTransform>("Rect Transform", EditorIcon::ComponentTransform, false),
-            Inspect<CanvasComponent, DrawCanvas>("Canvas", EditorIcon::FileGeneric),
-            InspectUIElement<ImageComponent, DrawImage>("Image", EditorIcon::ComponentSprite),
-            InspectUIElement<ButtonComponent, DrawButton>("Button", EditorIcon::ComponentSprite),
-            InspectUIElement<TextComponent, DrawTextComponent>("Text", EditorIcon::FileFont)
+            Inspect<CanvasComponent, DrawCanvas>("Canvas", EditorIcon::ComponentCanvas),
+            Inspect<Rigidbody3DComponent, DrawRigidbody3D>("Rigidbody 3D", EditorIcon::ComponentRigidbody3D),
+            Inspect<BoxCollider3DComponent, DrawBoxCollider3D>("Box Collider 3D", EditorIcon::ComponentBoxCollider3D),
+            Inspect<SphereCollider3DComponent, DrawSphereCollider3D>("Sphere Collider 3D", EditorIcon::ComponentSphereCollider),
+            Inspect<CapsuleCollider3DComponent, DrawCapsuleCollider3D>("Capsule Collider 3D", EditorIcon::ComponentCapsuleCollider),
+            Inspect<ConvexHullCollider3DComponent, DrawConvexHullCollider3D>("Convex Hull Collider 3D", EditorIcon::ComponentConvexCollider),
+            Inspect<MeshCollider3DComponent, DrawMeshCollider3D>("Mesh Collider 3D", EditorIcon::ComponentMeshCollider),
+            Inspect<CharacterController3DComponent, DrawCharacterController3D>("Character Controller 3D", EditorIcon::ComponentCharacterController),
+            InspectUIElement<ImageComponent, DrawImage>("Image", EditorIcon::ComponentImage),
+            InspectUIElement<ButtonComponent, DrawButton>("Button", EditorIcon::ComponentButton),
+            InspectUIElement<TextComponent, DrawTextComponent>("Text", EditorIcon::ComponentText)
         };
     }
 

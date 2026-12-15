@@ -35,20 +35,19 @@ public static class Physics
         return mask;
     }
 
-    public static bool Raycast(Vector2 origin, Vector2 direction, float maxDistance, 
+    public static bool Raycast(Vector2 origin, Vector2 direction, float maxDistance,
                                out RaycastHit hit, int layerMask = AllLayers)
     {
-        ulong id = ScriptAPI.Physics_Raycast(origin, direction, maxDistance, layerMask);
-        if (id == 0)
+        if (ScriptAPI.Physics_QueryRaycast2D(origin, direction, maxDistance, layerMask) == 0)
         {
             hit = default;
             return false;
         }
 
-        hit = new RaycastHit(new Entity(id),
-                             ScriptAPI.Physics_RaycastPoint(origin, direction, maxDistance, layerMask),
-                             ScriptAPI.Physics_RaycastNormal(origin, direction, maxDistance, layerMask),
-                             ScriptAPI.Physics_RaycastDistance(origin, direction, maxDistance, layerMask));
+        Vector3 point = ScriptAPI.Physics_GetHitPoint(0);
+        Vector3 normal = ScriptAPI.Physics_GetHitNormal(0);
+        hit = new RaycastHit(new Entity(ScriptAPI.Physics_GetHitEntity(0)), new Vector2(point.X, point.Y),
+                             new Vector2(normal.X, normal.Y), ScriptAPI.Physics_GetHitDistance(0));
         return true;
     }
 }

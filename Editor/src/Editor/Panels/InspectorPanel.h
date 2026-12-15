@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Editor/EditorPanel.h"
+#include "Editor/Previews/AssetPreviewArea.h"
 #include "Editor/Commands/EntityEditTracker.h"
 
 #include <Engine/Scene/Entity.h>
@@ -19,17 +20,22 @@ namespace ByteForge
         explicit InspectorPanel(EditorContext& context)
             : EditorPanel(context, Name) {}
 
+        void OnUpdate(Timestep) override;
+
         void OnImGuiRender() override;
 
     private:
         void DrawEntity(Entity entity) const;
         void DrawSection(const InspectorSection& section, Entity entity, const nlohmann::json& overrides) const;
         void DrawPrefabBar(Entity entity, const nlohmann::json& overrides) const;
+        void DrawAsset(UUID handle);
 
         static void DrawHeader(Entity entity);
         static void DrawAddComponentPopup(Entity entity);
 
     private:
         EntityEditTracker m_EditTracker;
+        AssetPreviewArea m_Preview;
+        f32 m_PreviewHeight = 280.0f;
     };
 }

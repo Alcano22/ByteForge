@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/Core/Core.h"
+#include "Engine/Renderer/Environment.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -23,4 +24,7 @@ namespace ByteForge
 
     [[nodiscard]] BYTEFORGE_API Result<DecodedImage> DecodeImage(std::span<const std::byte> encoded,
                                                                  std::string_view name);
+
+    [[nodiscard]] BYTEFORGE_API Result<EnvironmentImage> DecodeHdrImage(std::span<const std::byte> encoded,
+                                                                        std::string_view name);
 }

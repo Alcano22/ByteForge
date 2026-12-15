@@ -298,6 +298,15 @@ namespace ByteForge
                 && !AssetRegistry::GetSubAssets(texture).empty();
         }
 
+        bool HasVisibleSubAssets(const AssetType type, const UUID handle)
+        {
+            if (type == AssetType::Texture2D)
+                return HasSheetSprites(handle);
+            if (type == AssetType::Model)
+                return !AssetRegistry::GetSubAssets(handle).empty();
+            return false;
+        }
+
         void DrawExpandArrow(ImDrawList& drawList, const ImVec2& min,
                              const f32 size, const bool expanded, const bool hovered)
         {
@@ -457,35 +466,36 @@ namespace ByteForge
                 entry.Handle = AssetRegistry::Import(entry.Path);
         }
 
-        std::vector<Entry> withSprites;
-        withSprites.reserve(m_Entries.size());
+        std::vector<Entry> withSubAssets;
+        withSubAssets.reserve(m_Entries.size());
 
         for (Entry& entry : m_Entries)
         {
-            const std::optional<UUID> texture = entry.Type == AssetType::Texture2D ? entry.Handle : std::nullopt;
-            entry.HasSprites = texture && HasSheetSprites(*texture);
-            const bool expanded = entry.HasSprites && m_Expanded.contains(*texture);
+            const std::optional<UUID> owner = entry.Handle && HasVisibleSubAssets(entry.Type, *entry.Handle)
+                                            ? entry.Handle : std::nullopt;
+            entry.HasSubAssets = owner.has_value();
+            const bool expanded = owner && m_Expanded.contains(*owner);
             const fs::path path = entry.Path;
 
-            withSprites.push_back(std::move(entry));
+            withSubAssets.push_back(std::move(entry));
             if (!expanded) continue;
 
-            for (const UUID sprite : AssetRegistry::GetSubAssets(*texture))
+            for (const UUID child : AssetRegistry::GetSubAssets(*owner))
             {
                 AssetMetadata metadata;
-                if (!AssetRegistry::TryGetMetadata(sprite, metadata)) continue;
+                if (!AssetRegistry::TryGetMetadata(child, metadata)) continue;
 
-                withSprites.push_back(Entry{
+                withSubAssets.push_back(Entry{
                     .Path   = path,
                     .Name   = metadata.GetDisplayName(),
-                    .Type   = AssetType::Sprite,
-                    .Handle = sprite,
-                    .Owner  = *texture
+                    .Type   = metadata.Type,
+                    .Handle = child,
+                    .Owner  = *owner
                 });
             }
         }
 
-        m_Entries = std::move(withSprites);
+        m_Entries = std::move(withSubAssets);
 
         m_SeenAssetRevision = AssetRegistry::GetRevision();
     }
@@ -620,7 +630,7 @@ namespace ByteForge
         const Sprite* sprite = nullptr;
         if (ImGui::IsRectVisible(tileSize))
         {
-            if (isSprite)
+            if (isSprite && entry.Type == AssetType::Sprite)
                 sprite = GetSpritePreview(entry);
             else
                 thumbnail = GetThumbnail(entry);
@@ -630,7 +640,7 @@ namespace ByteForge
         const Ref<Texture2D> image = isIcon ? GetContext().Icons.Get(GetIcon(entry)) : thumbnail;
         const ImVec4 tint = isIcon ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
 
-        const bool expandable = entry.HasSprites && !renaming;
+        const bool expandable = entry.HasSubAssets && !renaming;
         if (expandable)
             ImGui::SetNextItemAllowOverlap();
 
@@ -650,7 +660,7 @@ namespace ByteForge
         {
             if (isSprite)
             {
-                if (ImGui::MenuItem("Open in Sprite Editor"))
+                if (entry.Type == AssetType::Sprite && ImGui::MenuItem("Open in Sprite Editor"))
                     Activate(entry);
             } else
             {
@@ -659,7 +669,13 @@ namespace ByteForge
 
                 if (ImGui::MenuItem("Rename", "F2"))
                     BeginRename(entry);
+            }
 
+            if (entry.Handle && ThumbnailCache::Supports(entry.Type) && ImGui::MenuItem("Refresh Thumbnail"))
+                GetContext().Thumbnails.Refresh(*entry.Handle);
+
+            if (!isSprite)
+            {
                 ImGui::Separator();
                 if (ImGui::MenuItem("Delete", "Del"))
                     RequestDelete(entry);
@@ -718,7 +734,7 @@ namespace ByteForge
                 m_RefreshRequested = true;
             }
             arrowHovered = ImGui::IsItemHovered();
-            ImGui::SetItemTooltip(expanded ? "Hide sprites" : "Show sprites");
+            ImGui::SetItemTooltip(expanded ? "Hide contents" : "Show contents");
         }
 
         ImDrawList& drawList = *ImGui::GetWindowDrawList();
@@ -1007,10 +1023,24 @@ namespace ByteForge
 
             if (ImGui::MenuItem("Material"))
                 CreateMaterial();
+
+            if (ImGui::BeginMenu("Shader"))
+            {
+                if (ImGui::MenuItem("Sprite Shader"))
+                    CreateShader(ShaderDomain::Sprite);
+                if (ImGui::MenuItem("Mesh Shader"))
+                    CreateShader(ShaderDomain::Mesh);
+                if (ImGui::MenuItem("Shader Include"))
+                    CreateShader(ShaderDomain::None);
+                ImGui::EndMenu();
+            }
+
             if (ImGui::MenuItem("Tileset"))
                 CreateTileset();
             if (ImGui::MenuItem("Physics Material 2D"))
-                CreatePhysicsMaterial();
+                CreatePhysicsMaterial2D();
+            if (ImGui::MenuItem("Physics Material 3D"))
+                CreatePhysicsMaterial3D();
             if (ImGui::MenuItem("Animation Clip"))
                 CreateAnimationClip();
             if (ImGui::MenuItem("Animator Controller"))
@@ -1059,11 +1089,24 @@ namespace ByteForge
         RenameAfterRefresh(path);
     }
 
-    void AssetsPanel::CreatePhysicsMaterial()
+    void AssetsPanel::CreatePhysicsMaterial2D()
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Physics Material", PhysicsMaterialExtension);
+        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Physics Material 2D", PhysicsMaterial2DExtension);
 
-        if (const auto created = AssetManager::CreatePhysicsMaterial(path); !created)
+        if (const auto created = AssetManager::Create<PhysicsMaterial2DAsset>(path); !created)
+        {
+            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
+            return;
+        }
+
+        RenameAfterRefresh(path);
+    }
+
+    void AssetsPanel::CreatePhysicsMaterial3D()
+    {
+        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Physics Material 3D", PhysicsMaterial3DExtension);
+
+        if (const auto created = AssetManager::Create<PhysicsMaterial3DAsset>(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;
@@ -1076,7 +1119,7 @@ namespace ByteForge
     {
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Animation", AnimationClipExtension);
 
-        if (const auto created = AssetManager::CreateAnimationClip(path); !created)
+        if (const auto created = AssetManager::Create<AnimationClipAsset>(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;
@@ -1089,7 +1132,7 @@ namespace ByteForge
     {
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Animator", AnimatorControllerExtension);
 
-        if (const auto created = AssetManager::CreateAnimatorController(path); !created)
+        if (const auto created = AssetManager::Create<AnimatorControllerAsset>(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;
@@ -1115,7 +1158,7 @@ namespace ByteForge
     {
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Input Actions", InputActionsExtension);
 
-        if (const auto created = AssetManager::CreateInputActions(path); !created)
+        if (const auto created = AssetManager::Create<InputActionsAsset>(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;
@@ -1167,7 +1210,22 @@ namespace ByteForge
     {
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Material", MaterialExtension);
 
-        if (const auto created = AssetManager::CreateMaterial(path); !created)
+        if (const auto created = AssetManager::Create<MaterialAsset>(path); !created)
+        {
+            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
+            return;
+        }
+
+        RenameAfterRefresh(path);
+    }
+
+    void AssetsPanel::CreateShader(const ShaderDomain domain)
+    {
+        const fs::path path = MakeUniquePath(m_CurrentDirectory,
+                                             domain == ShaderDomain::None ? "New Shader Include" : "New Shader",
+                                             ShaderExtension);
+
+        if (const auto created = AssetManager::CreateShader(path, domain); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;
@@ -1180,7 +1238,7 @@ namespace ByteForge
     {
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Tileset", TilesetExtension);
 
-        if (const auto created = AssetManager::CreateTileset(path); !created)
+        if (const auto created = AssetManager::Create<TilesetAsset>(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;
@@ -1264,7 +1322,13 @@ namespace ByteForge
 
     Ref<Texture2D> AssetsPanel::GetThumbnail(Entry& entry)
     {
-        if (!entry.Handle || entry.Type != AssetType::Texture2D)
+        if (!entry.Handle)
+            return nullptr;
+
+        if (ThumbnailCache::Supports(entry.Type))
+            return GetContext().Thumbnails.Get(*entry.Handle);
+
+        if (entry.Type != AssetType::Texture2D)
             return nullptr;
 
         if (!entry.Texture)

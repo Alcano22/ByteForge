@@ -114,7 +114,7 @@ namespace ByteForge
 
         m_Asset = asset;
         m_Name = ToUtf8(metadata.Path.stem());
-        m_Working = AssetManager::LoadAnimationClip(asset)->GetData();
+        m_Working = AssetManager::Load<AnimationClipAsset>(asset)->GetData();
 
         m_UndoStack.clear();
         m_RedoStack.clear();
@@ -133,8 +133,8 @@ namespace ByteForge
         if (!m_Asset)
             return false;
 
-        AssetManager::SetAnimationClip(*m_Asset, m_Working);
-        if (!AssetManager::SaveAnimationClip(*m_Asset))
+        AssetManager::Set<AnimationClipAsset>(*m_Asset, m_Working);
+        if (!AssetManager::Save<AnimationClipAsset>(*m_Asset))
             return false;
 
         m_Dirty = false;

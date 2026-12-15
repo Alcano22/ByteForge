@@ -110,7 +110,9 @@ namespace ByteForge
 
     void ProjectGeneralPage::Apply()
     {
-        ProjectSettings settings;
+        const Project& project = Project::GetActive();
+        ProjectSettings settings = project.LoadSettings().value_or(project.MakeDefaultSettings());
+
         settings.Name = std::string(Trim(m_Name));
         settings.WindowTitle = std::string(Trim(m_WindowTitle));
         if (settings.WindowTitle.empty())

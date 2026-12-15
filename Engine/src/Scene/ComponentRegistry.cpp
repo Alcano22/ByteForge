@@ -56,6 +56,7 @@ namespace ByteForge
             Describe<BoxCollider2DComponent>("boxCollider2D"),
             Describe<CircleCollider2DComponent>("circleCollider2D"),
             Describe<AudioSourceComponent>("audioSource"),
+            Describe<AudioListenerComponent>("audioListener"),
             Describe<AnimatorComponent>("animator"),
             Describe<ScriptComponent>("script", true, true),
             Describe<ComponentOrderComponent>("componentOrder", true, true),
@@ -66,8 +67,17 @@ namespace ByteForge
             Describe<ButtonComponent>("button"),
             Describe<TextComponent>("text"),
             Describe<Light2DComponent>("light2D"),
+            Describe<Light3DComponent>("light3D"),
             Describe<TilemapComponent>("tilemap"),
-            Describe<TilemapCollider2DComponent>("tilemapCollider2D")
+            Describe<TilemapCollider2DComponent>("tilemapCollider2D"),
+            Describe<MeshRendererComponent>("meshRenderer"),
+            Describe<Rigidbody3DComponent>("rigidbody3D"),
+            Describe<BoxCollider3DComponent>("boxCollider3D"),
+            Describe<SphereCollider3DComponent>("sphereCollider3D"),
+            Describe<CapsuleCollider3DComponent>("capsuleCollider3D"),
+            Describe<ConvexHullCollider3DComponent>("convexHullCollider3D"),
+            Describe<MeshCollider3DComponent>("meshCollider3D"),
+            Describe<CharacterController3DComponent>("characterController3D")
         };
 
         constexpr bool HasUniqueKeys()

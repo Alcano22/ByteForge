@@ -3,6 +3,7 @@
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Scene.h"
+#include "Engine/Scene/SceneRuntime.h"
 #include "Engine/Scene/RaycastHit2D.h"
 #include "Engine/Scene/TilemapCollision.h"
 
@@ -14,6 +15,8 @@
 #include <span>
 #include <utility>
 #include <vector>
+
+#include "Engine/Scene/SceneRuntime.h"
 
 namespace ByteForge
 {
@@ -49,13 +52,13 @@ namespace ByteForge
             return Entity(UnpackEntity(b2Body_GetUserData(b2Shape_GetBody(shapeId))), const_cast<Scene*>(&scene));
         }
 
-        PhysicsMaterial2D ResolveMaterial(const Ref<PhysicsMaterialAsset>& colliderMaterial,
+        PhysicsMaterial2D ResolveMaterial(const Ref<PhysicsMaterial2DAsset>& colliderMaterial,
                                           const Rigidbody2DComponent& rigidbody)
         {
             if (colliderMaterial)
-                return colliderMaterial->GetMaterial();
+                return colliderMaterial->GetData();
             if (rigidbody.Material)
-                return rigidbody.Material->GetMaterial();
+                return rigidbody.Material->GetData();
             return {};
         }
 
@@ -138,18 +141,19 @@ namespace ByteForge
         if (rigidbody.m_RuntimeBodyId != 0) return;
 
         const TransformComponent transform = entity.GetWorldTransform();
+        const glm::vec2 scale = transform.GetScale2D();
 
         b2BodyDef bodyDef = b2DefaultBodyDef();
         bodyDef.type = ToBox2DBodyType(rigidbody.Type);
         bodyDef.position = { transform.Position.x, transform.Position.y };
-        bodyDef.rotation = b2MakeRot(transform.Rotation);
+        bodyDef.rotation = b2MakeRot(transform.GetRotation2D());
         bodyDef.fixedRotation = rigidbody.FixedRotation;
         bodyDef.gravityScale = rigidbody.GravityScale;
-        bodyDef.userData = PackEntity(entity.m_Handle);
+        bodyDef.userData = PackEntity(entity.GetHandle());
 
         const b2BodyId body = b2CreateBody(m_World, &bodyDef);
         rigidbody.m_RuntimeBodyId = b2StoreBodyId(body);
-        rigidbody.m_RuntimeScale = transform.Scale;
+        rigidbody.m_RuntimeScale = scale;
 
         if (entity.HasComponent<BoxCollider2DComponent>())
         {
@@ -157,7 +161,7 @@ namespace ByteForge
             const b2ShapeDef shapeDef = MakeShapeDef(collider.Density, collider.IsSensor,
                                                      ResolveMaterial(collider.Material, rigidbody), rigidbody);
 
-            const b2Polygon box = MakeBox(GetColliderGeometry(collider, transform.Scale));
+            const b2Polygon box = MakeBox(GetColliderGeometry(collider, scale));
             b2CreatePolygonShape(body, &shapeDef, &box);
         }
 
@@ -167,7 +171,7 @@ namespace ByteForge
             const b2ShapeDef shapeDef = MakeShapeDef(collider.Density, collider.IsSensor,
                                                      ResolveMaterial(collider.Material, rigidbody), rigidbody);
 
-            const b2Circle circle = MakeCircle(GetColliderGeometry(collider, transform.Scale));
+            const b2Circle circle = MakeCircle(GetColliderGeometry(collider, scale));
             b2CreateCircleShape(body, &shapeDef, &circle);
         }
 
@@ -178,7 +182,7 @@ namespace ByteForge
                 const b2ShapeDef shapeDef = MakeShapeDef(collider->Density, collider->IsSensor,
                                                          ResolveMaterial(collider->Material, rigidbody), rigidbody);
 
-                for (const BoxColliderGeometry& geometry : GetTilemapColliderBoxes(*tilemap, transform.Scale))
+                for (const BoxColliderGeometry& geometry : GetTilemapColliderBoxes(*tilemap, scale))
                 {
                     const b2Polygon box = MakeBox(geometry);
                     b2CreatePolygonShape(body, &shapeDef, &box);
@@ -264,7 +268,7 @@ namespace ByteForge
         {
             if (rigidbody.m_RuntimeBodyId == 0) return;
 
-            const glm::vec2 scale = entity.GetWorldTransform().Scale;
+            const glm::vec2 scale = entity.GetWorldTransform().GetScale2D();
             if (scale == rigidbody.m_RuntimeScale) return;
 
             rigidbody.m_RuntimeScale = scale;
@@ -345,7 +349,7 @@ namespace ByteForge
             TransformComponent world = entity.GetWorldTransform();
             world.Position.x = position.x;
             world.Position.y = position.y;
-            world.Rotation = b2Rot_GetAngle(b2Body_GetRotation(body));
+            world.SetRotation2D(b2Rot_GetAngle(b2Body_GetRotation(body)));
             scene.SetWorldTransform(entity, world);
         }
     }
@@ -362,8 +366,8 @@ namespace ByteForge
 
             if (!sensorEntity.IsValid() || !visitorEntity.IsValid()) continue;
 
-            scene.DispatchSensorEvent(sensorEntity, visitorEntity, true);
-            scene.DispatchSensorEvent(visitorEntity, sensorEntity, true);
+            SceneRuntime::DispatchSensorEvent(sensorEntity, visitorEntity, true);
+            SceneRuntime::DispatchSensorEvent(visitorEntity, sensorEntity, true);
         }
 
         for (i32 i = 0; i < events.endCount; ++i)
@@ -374,8 +378,8 @@ namespace ByteForge
 
             if (!sensorEntity.IsValid() || !visitorEntity.IsValid()) continue;
 
-            scene.DispatchSensorEvent(sensorEntity, visitorEntity, false);
-            scene.DispatchSensorEvent(visitorEntity, sensorEntity, false);
+            SceneRuntime::DispatchSensorEvent(sensorEntity, visitorEntity, false);
+            SceneRuntime::DispatchSensorEvent(visitorEntity, sensorEntity, false);
         }
     }
 
@@ -391,8 +395,8 @@ namespace ByteForge
 
             if (!entityA.IsValid() || !entityB.IsValid()) continue;
 
-            scene.DispatchCollisionEvent(entityA, entityB, true);
-            scene.DispatchCollisionEvent(entityB, entityA, true);
+            SceneRuntime::DispatchCollisionEvent(entityA, entityB, true);
+            SceneRuntime::DispatchCollisionEvent(entityB, entityA, true);
         }
 
         for (i32 i = 0; i < events.endCount; ++i)
@@ -403,8 +407,8 @@ namespace ByteForge
 
             if (!entityA.IsValid() || !entityB.IsValid()) continue;
 
-            scene.DispatchCollisionEvent(entityA, entityB, false);
-            scene.DispatchCollisionEvent(entityB, entityA, false);
+            SceneRuntime::DispatchCollisionEvent(entityA, entityB, false);
+            SceneRuntime::DispatchCollisionEvent(entityB, entityA, false);
         }
     }
 }
