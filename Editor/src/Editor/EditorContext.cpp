@@ -51,7 +51,7 @@ namespace ByteForge
             if (!settings->InputActions.IsSet())
                 return nullptr;
 
-            return AssetManager::LoadInputActions(settings->InputActions);
+            return AssetManager::Load<InputActionsAsset>(settings->InputActions);
         }
     }
 

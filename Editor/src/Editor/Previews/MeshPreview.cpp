@@ -52,7 +52,7 @@ namespace ByteForge
 
         if (material)
         {
-            const Ref<MaterialAsset> asset = AssetManager::LoadMaterial(metadata.Handle);
+            const Ref<MaterialAsset> asset = AssetManager::Load<MaterialAsset>(metadata.Handle);
             if (const Ref<ShaderAsset> shader = asset->GetShader(); shader && shader->GetDomain() == ShaderDomain::Sprite)
             {
                 m_Preview.reset();

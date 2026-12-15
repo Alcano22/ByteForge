@@ -27,9 +27,11 @@ namespace ByteForge
         bool operator==(const PhysicsMaterial3D&) const = default;
     };
 
-    class PhysicsMaterial3DAsset
+    class BYTEFORGE_API PhysicsMaterial3DAsset
     {
     public:
+        using DataType = PhysicsMaterial3D;
+
         PhysicsMaterial3DAsset(const UUID handle, const PhysicsMaterial3D& material)
             : m_Handle(handle), m_Data(material) {}
 

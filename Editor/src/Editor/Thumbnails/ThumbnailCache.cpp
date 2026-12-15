@@ -147,7 +147,7 @@ namespace ByteForge
         if (const std::optional<UUID> model = PreviewScene::FindModel(metadata);
             model && !AssetManager::IsModelLoaded(*model)) return;
 
-        const u64 revision = AssetManager::LoadMaterial(handle)->GetRevision();
+        const u64 revision = AssetManager::Load<MaterialAsset>(handle)->GetRevision();
         if (entry.MaterialRevision && *entry.MaterialRevision != revision)
         {
             entry.ForceRender = true;

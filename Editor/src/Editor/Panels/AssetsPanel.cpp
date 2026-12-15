@@ -1093,7 +1093,7 @@ namespace ByteForge
     {
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Physics Material 2D", PhysicsMaterial2DExtension);
 
-        if (const auto created = AssetManager::CreatePhysicsMaterial2D(path); !created)
+        if (const auto created = AssetManager::Create<PhysicsMaterial2DAsset>(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;
@@ -1106,7 +1106,7 @@ namespace ByteForge
     {
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Physics Material 3D", PhysicsMaterial3DExtension);
 
-        if (const auto created = AssetManager::CreatePhysicsMaterial3D(path); !created)
+        if (const auto created = AssetManager::Create<PhysicsMaterial3DAsset>(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;
@@ -1119,7 +1119,7 @@ namespace ByteForge
     {
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Animation", AnimationClipExtension);
 
-        if (const auto created = AssetManager::CreateAnimationClip(path); !created)
+        if (const auto created = AssetManager::Create<AnimationClipAsset>(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;
@@ -1132,7 +1132,7 @@ namespace ByteForge
     {
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Animator", AnimatorControllerExtension);
 
-        if (const auto created = AssetManager::CreateAnimatorController(path); !created)
+        if (const auto created = AssetManager::Create<AnimatorControllerAsset>(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;
@@ -1158,7 +1158,7 @@ namespace ByteForge
     {
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Input Actions", InputActionsExtension);
 
-        if (const auto created = AssetManager::CreateInputActions(path); !created)
+        if (const auto created = AssetManager::Create<InputActionsAsset>(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;
@@ -1210,7 +1210,7 @@ namespace ByteForge
     {
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Material", MaterialExtension);
 
-        if (const auto created = AssetManager::CreateMaterial(path); !created)
+        if (const auto created = AssetManager::Create<MaterialAsset>(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;
@@ -1238,7 +1238,7 @@ namespace ByteForge
     {
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Tileset", TilesetExtension);
 
-        if (const auto created = AssetManager::CreateTileset(path); !created)
+        if (const auto created = AssetManager::Create<TilesetAsset>(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;

@@ -83,7 +83,7 @@ namespace ByteForge
             if (!ref.IsSet())
                 return std::nullopt;
 
-            const TileData* tile = AssetManager::LoadTileset(ref.Tileset)->FindTile(ref.Tile);
+            const TileData* tile = AssetManager::Load<TilesetAsset>(ref.Tileset)->FindTile(ref.Tile);
             if (tile == nullptr)
                 return std::nullopt;
 
@@ -171,7 +171,7 @@ namespace ByteForge
             if (!handle.IsSet() && slot < modelMaterials.size())
                 handle = modelMaterials[slot];
 
-            return handle.IsSet() ? AssetManager::LoadMaterial(handle) : nullptr;
+            return handle.IsSet() ? AssetManager::Load<MaterialAsset>(handle) : nullptr;
         }
 
         std::vector<Light3D> CollectLights3D(const Scene& scene, Scene::WorldCache& worlds)

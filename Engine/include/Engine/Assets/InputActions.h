@@ -80,6 +80,8 @@ namespace ByteForge
     class BYTEFORGE_API InputActionsAsset
     {
     public:
+        using DataType = InputActionsData;
+
         InputActionsAsset(UUID handle, InputActionsData data);
 
         [[nodiscard]] UUID GetHandle() const { return m_Handle; }

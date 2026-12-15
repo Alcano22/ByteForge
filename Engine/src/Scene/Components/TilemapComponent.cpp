@@ -263,7 +263,7 @@ namespace ByteForge
             component.Color = ToVec4(json.at("color"));
         component.SortingLayer = json.value("sortingLayer", 0);
         if (json.contains("material"))
-            component.Material = AssetManager::LoadMaterial(UUID(json.at("material").get<u64>()));
+            component.Material = AssetManager::Load<MaterialAsset>(UUID(json.at("material").get<u64>()));
 
         std::vector<TileRef> palette;
         if (json.contains("palette"))

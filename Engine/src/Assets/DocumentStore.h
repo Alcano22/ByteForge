@@ -21,11 +21,12 @@ namespace ByteForge
     template<typename TAsset>
     class DocumentStore final : public AssetStore
     {
-        static_assert(DocumentAsset<TAsset>,
-                      "DocumentAssetTraits<TAsset> is missing or lacks Data, Type, Name, Parse or Serialize");
+        static_assert(CompleteDocumentAssetTraits<TAsset>,
+                      "DocumentAssetTraits<TAsset> is missing or lacks Type, Name, "
+                      "Parse or Serialize, or TAsset has no DataType");
 
         using Traits = DocumentAssetTraits<TAsset>;
-        using Data = typename Traits::Data;
+        using Data = typename TAsset::DataType;
 
     public:
         [[nodiscard]] Ref<TAsset> Load(const UUID handle)

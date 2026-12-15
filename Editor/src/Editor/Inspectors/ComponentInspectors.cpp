@@ -91,7 +91,7 @@ namespace ByteForge
             UUID material = spriteRenderer.Material ? spriteRenderer.Material->GetHandle() : UUID(0);
             if (EditorUI::AssetReferenceField("Material", AssetType::Material, material, context.SelectionContext,
                                               "None (Sprite Unlit)"))
-                spriteRenderer.Material = material.IsSet() ? AssetManager::LoadMaterial(material) : nullptr;
+                spriteRenderer.Material = material.IsSet() ? AssetManager::Load<MaterialAsset>(material) : nullptr;
 
             ImGui::DragInt("Sorting Layer", &spriteRenderer.SortingLayer, 0.1f);
             if (ImGui::IsItemHovered())
@@ -112,7 +112,7 @@ namespace ByteForge
             UUID material = tilemap.Material ? tilemap.Material->GetHandle() : UUID(0);
             if (EditorUI::AssetReferenceField("Material", AssetType::Material, material, context.SelectionContext,
                                               "None (Sprite Unlit)"))
-                tilemap.Material = material.IsSet() ? AssetManager::LoadMaterial(material) : nullptr;
+                tilemap.Material = material.IsSet() ? AssetManager::Load<MaterialAsset>(material) : nullptr;
 
             ImGui::DragInt("Sorting Layer", &tilemap.SortingLayer, 0.1f);
             ImGui::SetItemTooltip("Sorted together with sprites: higher layers are drawn in front");
@@ -225,7 +225,7 @@ namespace ByteForge
 
             if (!material.IsSet()) return;
 
-            const Ref<ShaderAsset>& shader = AssetManager::LoadMaterial(material)->GetShader();
+            const Ref<ShaderAsset>& shader = AssetManager::Load<MaterialAsset>(material)->GetShader();
             if (shader && shader->GetProgram() && shader->GetDomain() != ShaderDomain::Mesh)
                 EditorUI::ErrorTextWrapped("This material uses a sprite shader, this part is drawn magenta");
         }
@@ -385,7 +385,7 @@ namespace ByteForge
             if (!EditorUI::AssetReferenceField(label, AssetType::PhysicsMaterial2D, handle, selection, noneText))
                 return false;
 
-            material = handle.IsSet() ? AssetManager::LoadPhysicsMaterial2D(handle) : nullptr;
+            material = handle.IsSet() ? AssetManager::Load<PhysicsMaterial2DAsset>(handle) : nullptr;
             return true;
         }
 
@@ -527,7 +527,7 @@ namespace ByteForge
             if (!EditorUI::AssetReferenceField(label, AssetType::PhysicsMaterial3D, handle, selection, noneText))
                 return false;
 
-            material = handle.IsSet() ? AssetManager::LoadPhysicsMaterial3D(handle) : nullptr;
+            material = handle.IsSet() ? AssetManager::Load<PhysicsMaterial3DAsset>(handle) : nullptr;
             return true;
         }
 
@@ -810,7 +810,7 @@ namespace ByteForge
 
             if (!animator.Controller.IsSet()) return;
 
-            const Ref<AnimatorControllerAsset> controller = AssetManager::LoadAnimatorController(animator.Controller);
+            const Ref<AnimatorControllerAsset> controller = AssetManager::Load<AnimatorControllerAsset>(animator.Controller);
             for (u32 i = 0; i < controller->GetStateCount(); ++i)
             {
                 const std::string& name = controller->GetState(i).Name;

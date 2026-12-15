@@ -58,7 +58,7 @@ namespace ByteForge
         component.Sprite = json.contains("sprite") ? ReadSpriteReference(json.at("sprite")) : nullptr;
 
         component.Material = json.contains("material")
-                           ? AssetManager::LoadMaterial(UUID(json.at("material").get<u64>()))
+                           ? AssetManager::Load<MaterialAsset>(UUID(json.at("material").get<u64>()))
                            : nullptr;
     }
 }

@@ -18,7 +18,7 @@ namespace ByteForge::ComponentJson
         if (!json.contains("material"))
             return nullptr;
 
-        return AssetManager::LoadPhysicsMaterial2D(UUID(json.at("material").get<u64>()));
+        return AssetManager::Load<PhysicsMaterial2DAsset>(UUID(json.at("material").get<u64>()));
     }
 
     inline void WritePhysicsMaterial3D(nlohmann::json& json, const Ref<PhysicsMaterial3DAsset>& material)
@@ -32,6 +32,6 @@ namespace ByteForge::ComponentJson
         if (!json.contains("material"))
             return nullptr;
 
-        return AssetManager::LoadPhysicsMaterial3D(UUID(json.at("material").get<u64>()));
+        return AssetManager::Load<PhysicsMaterial3DAsset>(UUID(json.at("material").get<u64>()));
     }
 }

@@ -28,14 +28,14 @@ namespace
             fs::create_directories(m_Directory / "assets");
             AssetRegistry::Init(m_Directory / "assets");
 
-            const Result<UUID> tileset = AssetManager::CreateTileset("Ground.bftileset");
+            const Result<UUID> tileset = AssetManager::Create<TilesetAsset>("Ground.bftileset");
             RequireSuccess(tileset);
             m_Tileset = *tileset;
 
             TilesetData data;
             AddTile(data, UUID(501));
             AddTile(data, UUID(502));
-            AssetManager::SetTileset(m_Tileset, data);
+            AssetManager::Set<TilesetAsset>(m_Tileset, data);
 
             m_Entity = m_Scene.CreateEntity("Map");
             m_Entity.AddComponent<TilemapComponent>();

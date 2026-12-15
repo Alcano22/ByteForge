@@ -109,7 +109,7 @@ namespace ByteForge::EditorUI
                 s_SelectedTile.reset();
             }
 
-            TilesetData data = AssetManager::LoadTileset(metadata.Handle)->GetData();
+            TilesetData data = AssetManager::Load<TilesetAsset>(metadata.Handle)->GetData();
             bool changed = false;
 
             ImGui::TextDisabled("%zu tiles", data.Tiles.size());
@@ -184,8 +184,8 @@ namespace ByteForge::EditorUI
 
             if (changed)
             {
-                AssetManager::SetTileset(metadata.Handle, std::move(data));
-                AssetManager::SaveTileset(metadata.Handle);
+                AssetManager::Set<TilesetAsset>(metadata.Handle, std::move(data));
+                AssetManager::Save<TilesetAsset>(metadata.Handle);
             }
         }
 
@@ -218,7 +218,7 @@ namespace ByteForge::EditorUI
 
         void DrawPhysicsMaterial2DInspector(const AssetMetadata& metadata)
         {
-            PhysicsMaterial2D material = AssetManager::LoadPhysicsMaterial2D(metadata.Handle)->GetData();
+            PhysicsMaterial2D material = AssetManager::Load<PhysicsMaterial2DAsset>(metadata.Handle)->GetData();
 
             bool changed = ImGui::DragFloat("Friction", &material.Friction, 0.01f, 0.0f, FLT_MAX, "%.2f");
             bool committed = ImGui::IsItemDeactivatedAfterEdit();
@@ -227,14 +227,14 @@ namespace ByteForge::EditorUI
             committed |= ImGui::IsItemDeactivatedAfterEdit();
 
             if (changed)
-                AssetManager::SetPhysicsMaterial2D(metadata.Handle, material);
+                AssetManager::Set<PhysicsMaterial2DAsset>(metadata.Handle, material);
             if (committed)
-                AssetManager::SavePhysicsMaterial2D(metadata.Handle);
+                AssetManager::Save<PhysicsMaterial2DAsset>(metadata.Handle);
         }
 
         void DrawPhysicsMaterial3DInspector(const AssetMetadata& metadata)
         {
-            PhysicsMaterial3D material = AssetManager::LoadPhysicsMaterial3D(metadata.Handle)->GetData();
+            PhysicsMaterial3D material = AssetManager::Load<PhysicsMaterial3DAsset>(metadata.Handle)->GetData();
 
             bool changed = ImGui::DragFloat("Friction", &material.Friction, 0.01f, 0.0f, FLT_MAX, "%.2f");
             bool committed = ImGui::IsItemDeactivatedAfterEdit();
@@ -257,9 +257,9 @@ namespace ByteForge::EditorUI
             ImGui::SetItemTooltip("%s", combineTooltip);
 
             if (changed)
-                AssetManager::SetPhysicsMaterial3D(metadata.Handle, material);
+                AssetManager::Set<PhysicsMaterial3DAsset>(metadata.Handle, material);
             if (committed)
-                AssetManager::SavePhysicsMaterial3D(metadata.Handle);
+                AssetManager::Save<PhysicsMaterial3DAsset>(metadata.Handle);
         }
 
         void DrawAudioClipInspector(const AssetMetadata& metadata)
@@ -313,7 +313,7 @@ namespace ByteForge::EditorUI
 
         void DrawAnimationClipInspector(const AssetMetadata& metadata, EditorContext& context)
         {
-            const Ref<AnimationClipAsset> clip = AssetManager::LoadAnimationClip(metadata.Handle);
+            const Ref<AnimationClipAsset> clip = AssetManager::Load<AnimationClipAsset>(metadata.Handle);
             const AnimationClipData& data = clip->GetData();
 
             ImGui::Text("%u frames at %.1f FPS (%.2f s)", clip->GetFrameCount(), data.FramesPerSecond, clip->GetDuration());
@@ -327,7 +327,7 @@ namespace ByteForge::EditorUI
 
         void DrawInputActionsInspector(const AssetMetadata& metadata, EditorContext& context)
         {
-            const InputActionsData& data = AssetManager::LoadInputActions(metadata.Handle)->GetData();
+            const InputActionsData& data = AssetManager::Load<InputActionsAsset>(metadata.Handle)->GetData();
 
             usize actionCount = 0;
             for (const InputActionMapData& map : data.Maps)
@@ -348,7 +348,7 @@ namespace ByteForge::EditorUI
         void SaveUnsavedMaterial()
         {
             if (const std::optional<UUID> handle = std::exchange(s_UnsavedMaterial, std::nullopt))
-                AssetManager::SaveMaterial(*handle);
+                AssetManager::Save<MaterialAsset>(*handle);
         }
 
         void DisabledTextWrapped(const std::string_view text)
@@ -505,7 +505,7 @@ namespace ByteForge::EditorUI
 
         void DrawMaterialInspector(const AssetMetadata& metadata, EditorContext& context)
         {
-            MaterialData data = AssetManager::LoadMaterial(metadata.Handle)->GetData();
+            MaterialData data = AssetManager::Load<MaterialAsset>(metadata.Handle)->GetData();
             bool changed = DrawShaderPicker(data);
 
             const Ref<ShaderAsset> shader = data.Shader.IsSet() ? AssetManager::LoadShader(data.Shader) : nullptr;
@@ -602,7 +602,7 @@ namespace ByteForge::EditorUI
 
             if (changed)
             {
-                AssetManager::SetMaterial(metadata.Handle, std::move(data));
+                AssetManager::Set<MaterialAsset>(metadata.Handle, std::move(data));
                 s_UnsavedMaterial = metadata.Handle;
             }
 
@@ -746,7 +746,7 @@ namespace ByteForge::EditorUI
 
         void DrawAnimatorControllerInspector(const AssetMetadata& metadata, EditorContext& context)
         {
-            AnimatorControllerData data = AssetManager::LoadAnimatorController(metadata.Handle)->GetData();
+            AnimatorControllerData data = AssetManager::Load<AnimatorControllerAsset>(metadata.Handle)->GetData();
 
             bool changed = false;
             bool committed = false;
@@ -847,9 +847,9 @@ namespace ByteForge::EditorUI
             }
 
             if (changed)
-                AssetManager::SetAnimatorController(metadata.Handle, std::move(data));
+                AssetManager::Set<AnimatorControllerAsset>(metadata.Handle, std::move(data));
             if (committed)
-                AssetManager::SaveAnimatorController(metadata.Handle);
+                AssetManager::Save<AnimatorControllerAsset>(metadata.Handle);
         }
 
         void DrawEmbeddedMaterialInspector(const AssetMetadata& metadata, EditorContext& context)

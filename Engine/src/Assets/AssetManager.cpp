@@ -534,6 +534,40 @@ namespace ByteForge
         sprite.m_Pivot = region->Pivot;
     }
 
+    template<DocumentAssetType TAsset>
+    Ref<TAsset> AssetManager::Load(const UUID handle)
+    {
+        return Documents<TAsset>().Load(handle);
+    }
+
+    template<DocumentAssetType TAsset>
+    void AssetManager::Set(const UUID handle, typename TAsset::DataType data)
+    {
+        Documents<TAsset>().Set(handle, std::move(data));
+    }
+
+    template<DocumentAssetType TAsset>
+    bool AssetManager::Save(const UUID handle)
+    {
+        return Documents<TAsset>().Save(handle);
+    }
+
+    template<DocumentAssetType TAsset>
+    Result<UUID> AssetManager::Create(const fs::path& relativePath)
+    {
+        return DocumentStore<TAsset>::Create(relativePath);
+    }
+
+#define BYTEFORGE_INSTANTIATE_DOCUMENT_ASSET(TAsset)                     \
+    template Ref<TAsset> AssetManager::Load<TAsset>(UUID);               \
+    template void AssetManager::Set<TAsset>(UUID, TAsset::DataType);     \
+    template bool AssetManager::Save<TAsset>(UUID);                      \
+    template Result<UUID> AssetManager::Create<TAsset>(const fs::path&);
+
+    BYTEFORGE_DOCUMENT_ASSETS(BYTEFORGE_INSTANTIATE_DOCUMENT_ASSET)
+
+#undef BYTEFORGE_INSTANTIATE_DOCUMENT_ASSET
+
     void AssetManager::RequestFontLoad(const UUID handle)
     {
         if (AssetRegistry::IsPacked())
@@ -934,16 +968,6 @@ namespace ByteForge
         return asset;
     }
 
-    Ref<PhysicsMaterial2DAsset> AssetManager::LoadPhysicsMaterial2D(const UUID handle) { return Documents<PhysicsMaterial2DAsset>().Load(handle); }
-    void AssetManager::SetPhysicsMaterial2D(const UUID handle, const PhysicsMaterial2D& material) { Documents<PhysicsMaterial2DAsset>().Set(handle, material); }
-    bool AssetManager::SavePhysicsMaterial2D(const UUID handle) { return Documents<PhysicsMaterial2DAsset>().Save(handle); }
-    Result<UUID> AssetManager::CreatePhysicsMaterial2D(const fs::path& relativePath) { return DocumentStore<PhysicsMaterial2DAsset>::Create(relativePath); }
-
-    Ref<PhysicsMaterial3DAsset> AssetManager::LoadPhysicsMaterial3D(const UUID handle) { return Documents<PhysicsMaterial3DAsset>().Load(handle); }
-    void AssetManager::SetPhysicsMaterial3D(const UUID handle, const PhysicsMaterial3D& material) { Documents<PhysicsMaterial3DAsset>().Set(handle, material); }
-    bool AssetManager::SavePhysicsMaterial3D(const UUID handle) { return Documents<PhysicsMaterial3DAsset>().Save(handle); }
-    Result<UUID> AssetManager::CreatePhysicsMaterial3D(const fs::path& relativePath) { return DocumentStore<PhysicsMaterial3DAsset>::Create(relativePath); }
-
     Result<UUID> AssetManager::CreateScriptGraph(const fs::path& relativePath)
     {
         const fs::path path = AssetRegistry::GetAssetRoot() / relativePath;
@@ -961,26 +985,6 @@ namespace ByteForge
 
         return AssetRegistry::Import(relativePath);
     }
-
-    Ref<AnimationClipAsset> AssetManager::LoadAnimationClip(const UUID handle) { return Documents<AnimationClipAsset>().Load(handle); }
-    void AssetManager::SetAnimationClip(const UUID handle, AnimationClipData clip) { Documents<AnimationClipAsset>().Set(handle, std::move(clip)); }
-    bool AssetManager::SaveAnimationClip(const UUID handle) { return Documents<AnimationClipAsset>().Save(handle); }
-    Result<UUID> AssetManager::CreateAnimationClip(const fs::path& relativePath) { return DocumentStore<AnimationClipAsset>::Create(relativePath); }
-
-    Ref<AnimatorControllerAsset> AssetManager::LoadAnimatorController(const UUID handle) { return Documents<AnimatorControllerAsset>().Load(handle); }
-    void AssetManager::SetAnimatorController(const UUID handle, AnimatorControllerData controller) { Documents<AnimatorControllerAsset>().Set(handle, std::move(controller)); }
-    bool AssetManager::SaveAnimatorController(const UUID handle) { return Documents<AnimatorControllerAsset>().Save(handle); }
-    Result<UUID> AssetManager::CreateAnimatorController(const fs::path& relativePath) { return DocumentStore<AnimatorControllerAsset>::Create(relativePath); }
-
-    Ref<InputActionsAsset> AssetManager::LoadInputActions(const UUID handle) { return Documents<InputActionsAsset>().Load(handle); }
-    void AssetManager::SetInputActions(const UUID handle, InputActionsData data) { Documents<InputActionsAsset>().Set(handle, std::move(data)); }
-    bool AssetManager::SaveInputActions(const UUID handle) { return Documents<InputActionsAsset>().Save(handle); }
-    Result<UUID> AssetManager::CreateInputActions(const fs::path& relativePath) { return DocumentStore<InputActionsAsset>::Create(relativePath); }
-
-    Ref<MaterialAsset> AssetManager::LoadMaterial(const UUID handle) { return Documents<MaterialAsset>().Load(handle); }
-    void AssetManager::SetMaterial(const UUID handle, MaterialData data) { Documents<MaterialAsset>().Set(handle, std::move(data)); }
-    bool AssetManager::SaveMaterial(const UUID handle) { return Documents<MaterialAsset>().Save(handle); }
-    Result<UUID> AssetManager::CreateMaterial(const fs::path& relativePath) { return DocumentStore<MaterialAsset>::Create(relativePath); }
 
     const Ref<MaterialAsset>& AssetManager::GetDefaultMaterial(const ShaderDomain domain)
     {
@@ -1038,11 +1042,6 @@ namespace ByteForge
 
         return AssetRegistry::Import(relativePath);
     }
-
-    Ref<TilesetAsset> AssetManager::LoadTileset(const UUID handle) { return Documents<TilesetAsset>().Load(handle); }
-    void AssetManager::SetTileset(const UUID handle, TilesetData data) { Documents<TilesetAsset>().Set(handle, std::move(data)); }
-    bool AssetManager::SaveTileset(const UUID handle) { return Documents<TilesetAsset>().Save(handle); }
-    Result<UUID> AssetManager::CreateTileset(const fs::path& relativePath) { return DocumentStore<TilesetAsset>::Create(relativePath); }
 
     Result<UUID> AssetManager::CreateScene(const fs::path& relativePath)
     {

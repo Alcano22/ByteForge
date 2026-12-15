@@ -253,7 +253,7 @@ namespace ByteForge
                 return;
             }
 
-            m_InputActions.SetActions(AssetManager::LoadInputActions(m_Settings.InputActions));
+            m_InputActions.SetActions(AssetManager::Load<InputActionsAsset>(m_Settings.InputActions));
         }
 
         static void LoadGameScripts()

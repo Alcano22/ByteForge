@@ -113,7 +113,7 @@ namespace ByteForge
 
             case AssetType::Material:
             {
-                const Ref<ShaderAsset> shader = AssetManager::LoadMaterial(handle)->GetShader();
+                const Ref<ShaderAsset> shader = AssetManager::Load<MaterialAsset>(handle)->GetShader();
                 if (shader && shader->GetDomain() == ShaderDomain::Sprite)
                     return Unexpected("Sprite materials have no 3D preview");
 
@@ -186,7 +186,7 @@ namespace ByteForge
 
         m_Stats.Materials = materials.size();
         for (const UUID material : materials)
-            m_Materials.push_back(AssetManager::LoadMaterial(material));
+            m_Materials.push_back(AssetManager::Load<MaterialAsset>(material));
 
         if (m_Stats.Meshes == 0) return;
 

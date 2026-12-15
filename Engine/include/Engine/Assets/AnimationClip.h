@@ -40,6 +40,8 @@ namespace ByteForge
     class BYTEFORGE_API AnimationClipAsset
     {
     public:
+        using DataType = AnimationClipData;
+
         AnimationClipAsset(UUID handle, AnimationClipData data);
 
         [[nodiscard]] UUID GetHandle() const { return m_Handle; }

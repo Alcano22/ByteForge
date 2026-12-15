@@ -192,7 +192,7 @@ namespace ByteForge
             if (!tile.IsSet())
                 return nullptr;
 
-            const TileData* data = AssetManager::LoadTileset(tile.Tileset)->FindTile(tile.Tile);
+            const TileData* data = AssetManager::Load<TilesetAsset>(tile.Tileset)->FindTile(tile.Tile);
             AssetMetadata metadata;
             if (data == nullptr || !AssetRegistry::TryGetMetadata(data->Sprite, metadata))
                 return nullptr;

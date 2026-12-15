@@ -79,6 +79,8 @@ namespace ByteForge
     class BYTEFORGE_API MaterialAsset
     {
     public:
+        using DataType = MaterialData;
+
         MaterialAsset(UUID handle, MaterialData data);
 
         [[nodiscard]] UUID GetHandle() const { return m_Handle; }

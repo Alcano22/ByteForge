@@ -17,13 +17,30 @@
 #include "Engine/Scene/UUID.h"
 #include "Engine/Renderer/Mesh.h"
 
+#include <concepts>
 #include <expected>
 #include <filesystem>
 #include <span>
 #include <string>
 
+#define BYTEFORGE_DOCUMENT_ASSETS(X) \
+    X(PhysicsMaterial2DAsset)        \
+    X(PhysicsMaterial3DAsset)        \
+    X(AnimationClipAsset)            \
+    X(AnimatorControllerAsset)       \
+    X(InputActionsAsset)             \
+    X(MaterialAsset)                 \
+    X(TilesetAsset)
+
 namespace ByteForge
 {
+#define BYTEFORGE_IS_DOCUMENT_ASSET(TType) std::same_as<TAsset, TType> ||
+
+    template<typename TAsset>
+    concept DocumentAssetType = BYTEFORGE_DOCUMENT_ASSETS(BYTEFORGE_IS_DOCUMENT_ASSET) false;
+
+#undef BYTEFORGE_IS_DOCUMENT_ASSET
+
     class BYTEFORGE_API AssetManager
     {
     public:
@@ -41,57 +58,24 @@ namespace ByteForge
         [[nodiscard]] static Ref<Sprite> LoadSprite(UUID handle);
         static void ReloadSprites(UUID texture);
 
-        [[nodiscard]] static Ref<PhysicsMaterial2DAsset> LoadPhysicsMaterial2D(UUID handle);
-        static void SetPhysicsMaterial2D(UUID handle, const PhysicsMaterial2D& material);
-        static bool SavePhysicsMaterial2D(UUID handle);
-        [[nodiscard]] static Result<UUID> CreatePhysicsMaterial2D(const fs::path& relativePath);
+        template<DocumentAssetType TAsset>
+        [[nodiscard]] static Ref<TAsset> Load(UUID handle);
 
-        [[nodiscard]] static Ref<PhysicsMaterial3DAsset> LoadPhysicsMaterial3D(UUID handle);
-        static void SetPhysicsMaterial3D(UUID handle, const PhysicsMaterial3D& material);
-        static bool SavePhysicsMaterial3D(UUID handle);
-        [[nodiscard]] static Result<UUID> CreatePhysicsMaterial3D(const fs::path& relativePath);
+        template<DocumentAssetType TAsset>
+        static void Set(UUID handle, typename TAsset::DataType data);
+
+        template<DocumentAssetType TAsset>
+        static bool Save(UUID handle);
+
+        template<DocumentAssetType TAsset>
+        [[nodiscard]] static Result<UUID> Create(const fs::path& relativePath);
 
         [[nodiscard]] static Result<UUID> CreateScriptGraph(const fs::path& relativePath);
-
-        [[nodiscard]] static Ref<AnimationClipAsset> LoadAnimationClip(UUID handle);
-
-        static void SetAnimationClip(UUID handle, AnimationClipData clip);
-        static bool SaveAnimationClip(UUID handle);
-
-        [[nodiscard]] static Result<UUID> CreateAnimationClip(const fs::path& relativePath);
-
-        [[nodiscard]] static Ref<AnimatorControllerAsset> LoadAnimatorController(UUID handle);
-
-        static void SetAnimatorController(UUID handle, AnimatorControllerData controller);
-        static bool SaveAnimatorController(UUID handle);
-
-        [[nodiscard]] static Result<UUID> CreateAnimatorController(const fs::path& relativePath);
-
-        [[nodiscard]] static Ref<InputActionsAsset> LoadInputActions(UUID handle);
-
-        static void SetInputActions(UUID handle, InputActionsData data);
-        static bool SaveInputActions(UUID handle);
-
-        [[nodiscard]] static Result<UUID> CreateInputActions(const fs::path& relativePath);
-
-        [[nodiscard]] static Ref<MaterialAsset> LoadMaterial(UUID handle);
-
-        static void SetMaterial(UUID handle, MaterialData data);
-        static bool SaveMaterial(UUID handle);
-
-        [[nodiscard]] static Result<UUID> CreateMaterial(const fs::path& relativePath);
 
         [[nodiscard]] static const Ref<MaterialAsset>& GetDefaultMaterial(ShaderDomain domain);
 
         [[nodiscard]] static Ref<ShaderAsset> LoadShader(UUID handle);
         [[nodiscard]] static Result<UUID> CreateShader(const fs::path& relativePath, ShaderDomain domain);
-
-        [[nodiscard]] static Ref<TilesetAsset> LoadTileset(UUID handle);
-
-        static void SetTileset(UUID handle, TilesetData data);
-        static bool SaveTileset(UUID handle);
-
-        [[nodiscard]] static Result<UUID> CreateTileset(const fs::path& relativePath);
 
         [[nodiscard]] static Result<UUID> CreateScene(const fs::path& relativePath);
 
