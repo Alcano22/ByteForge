@@ -1,10 +1,12 @@
 #pragma once
 
 #include "Engine/Renderer/Buffer.h"
+#include "Engine/Renderer/Shader.h"
 #include "Engine/Renderer/ShaderStage.h"
 
 #include <vulkan/vulkan.h>
 
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -50,6 +52,7 @@ namespace ByteForge
         std::vector<ReflectedDescriptorBinding> Bindings;
         std::vector<ReflectedVertexInput> VertexInputs;
         ReflectedPushConstants PushConstants;
+        std::array<u32, 3> WorkgroupSize{ 1, 1, 1 };
 
         [[nodiscard]] static ShaderReflection Reflect(std::span<const u32> spirv, ShaderStage stage);
 
@@ -68,4 +71,6 @@ namespace ByteForge
     }
 
     void ValidateVertexLayout(const ShaderReflection& reflection, const BufferLayout& layout);
+
+    [[nodiscard]] ShaderMaterialLayout BuildMaterialLayout(const ShaderReflection& reflection);
 }

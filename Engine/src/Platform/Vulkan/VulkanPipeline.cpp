@@ -247,6 +247,9 @@ namespace ByteForge
         if (!spec.Shader)
             throw LogicError("PipelineSpec::Shader must not be null");
 
+        if (spec.Shader->GetKind() != ShaderKind::Graphics)
+            throw LogicError("A graphics pipeline needs a graphics shader, a compute shader cannot be drawn");
+
         const auto& shader = static_cast<const VulkanShaderProgram&>(*spec.Shader);
         const ShaderReflection& reflection = shader.GetReflection();
         ValidateVertexLayout(reflection, spec.VertexLayout);

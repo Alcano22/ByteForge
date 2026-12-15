@@ -18,6 +18,7 @@ namespace ByteForge
             {
                 case ShaderStage::Vertex:   return VK_SHADER_STAGE_VERTEX_BIT;
                 case ShaderStage::Fragment: return VK_SHADER_STAGE_FRAGMENT_BIT;
+                case ShaderStage::Compute:  return VK_SHADER_STAGE_COMPUTE_BIT;
             }
 
             throw LogicError("Unknown ShaderStage");
@@ -169,6 +170,16 @@ namespace ByteForge
             result.PushConstants = { .Stages = vkStage, .Size = block->size };
         }
 
+        if (stage == ShaderStage::Compute)
+        {
+            const SpvReflectShaderModule& raw = module.GetShaderModule();
+            if (raw.entry_point_count == 0)
+                throw Error("A compute shader needs an entry point");
+
+            const auto& size = raw.entry_points[0].local_size;
+            result.WorkgroupSize = { size.x, size.y, size.z };
+        }
+
         if (stage == ShaderStage::Vertex)
         {
             const auto inputs = Enumerate<SpvReflectInterfaceVariable>(
@@ -254,5 +265,40 @@ namespace ByteForge
                             element.Name, FormatToString(provided));
             }
         }
+    }
+
+    ShaderMaterialLayout BuildMaterialLayout(const ShaderReflection& reflection)
+    {
+        ShaderMaterialLayout layout;
+        std::vector<std::pair<u32, std::string>> textures;
+
+        for (const ReflectedDescriptorBinding& binding : reflection.Bindings)
+        {
+            if (binding.Set != Shader::MaterialSet) continue;
+
+            switch (binding.Type)
+            {
+                case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
+                    ++layout.UniformBlockCount;
+                    for (const ReflectedBlockMember& member : binding.Members)
+                        layout.Values.push_back({ member.Name, member.Type, member.Offset, member.Size });
+                    break;
+
+                case VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE:
+                case VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:
+                    textures.emplace_back(binding.Binding, binding.Name);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        std::ranges::sort(layout.Values, {}, &ShaderMaterialValue::Offset);
+        std::ranges::sort(textures, {}, &std::pair<u32, std::string>::first);
+        for (auto& [binding, name] : textures)
+            layout.Textures.push_back(std::move(name));
+
+        return layout;
     }
 }

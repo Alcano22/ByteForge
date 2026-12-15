@@ -15,5 +15,6 @@ namespace ByteForge
         std::vector<std::string> Defines;
         std::vector<fs::path> IncludeDirectories;
         ShaderBinaries Precompiled;
+        ShaderKind Kind = ShaderKind::Graphics;
     };
 }

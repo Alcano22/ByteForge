@@ -24,7 +24,7 @@ namespace ByteForge
                                   const ShaderStage stage)
         {
             return std::format("shaders/{}/{}.{}.spv", file, ShaderLibrary::MakeVariantName(defines),
-                               stage == ShaderStage::Vertex ? "vs" : "ps");
+                               StageExtension(stage));
         }
 
         std::string MakeSourceEntry(const std::string_view file) { return std::format("sources/{}", file); }
@@ -97,7 +97,8 @@ namespace ByteForge
             const ShaderSource source{
                 .Path    = path,
                 .Code    = std::string(reinterpret_cast<const char*>(code->data()), code->size()),
-                .Defines = variant.Defines
+                .Defines = variant.Defines,
+                .Kind    = variant.Kind
             };
 
             ShaderBinaries binaries;
@@ -109,12 +110,12 @@ namespace ByteForge
                 return Unexpected(e.what());
             }
 
-            if (const auto added = AddStage(writer, variant, ShaderStage::Vertex, binaries.Vertex); !added)
-                return Unexpected(added.error());
-            if (const auto added = AddStage(writer, variant, ShaderStage::Fragment, binaries.Fragment); !added)
-                return Unexpected(added.error());
-
-            stages += 2;
+            for (const ShaderStage stage : StagesOf(variant.Kind))
+            {
+                if (const auto added = AddStage(writer, variant, stage, binaries.Of(stage)); !added)
+                    return Unexpected(added.error());
+                ++stages;
+            }
 
             if (!std::ranges::contains(sources, variant.File))
             {
@@ -142,26 +143,29 @@ namespace ByteForge
 
     bool ShaderLibrary::IsMounted() { return s_Archive != nullptr; }
 
-    Result<ShaderBinaries> ShaderLibrary::Find(const std::string_view file, const std::span<const std::string> defines)
+    Result<ShaderBinaries> ShaderLibrary::Find(const std::string_view file, const std::span<const std::string> defines,
+                                               const ShaderKind kind)
     {
         if (!s_Archive)
             return Unexpected("no precompiled shaders are mounted");
 
         ShaderBinaries binaries;
-        for (const ShaderStage stage : { ShaderStage::Vertex, ShaderStage::Fragment })
+        for (const ShaderStage stage : StagesOf(kind))
         {
             const std::string path = MakeEntryPath(file, defines, stage);
 
             const Result<std::vector<std::byte>> bytes = s_Archive->Read(path);
             if (!bytes)
+            {
                 return Unexpected("shader variant '{}' was not precompiled, add it to "
                                   "ShaderLibrary::GetBuiltinVariants ({})", path, bytes.error());
+            }
 
             Result<std::vector<u32>> words = ParseSpirv(*bytes, path);
             if (!words)
                 return Unexpected(words.error());
 
-            (stage == ShaderStage::Vertex ? binaries.Vertex : binaries.Fragment) = std::move(*words);
+            binaries.Of(stage) = std::move(*words);
         }
         return binaries;
     }

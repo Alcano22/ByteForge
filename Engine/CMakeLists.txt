@@ -266,6 +266,7 @@ add_library(Engine SHARED
         src/Platform/Vulkan/VulkanShader.cpp
         src/Platform/Vulkan/VulkanShaderProgram.cpp
         src/Platform/Vulkan/VulkanShaderReflection.cpp
+        src/Platform/Vulkan/VulkanComputeShader.cpp
         src/Platform/Vulkan/VulkanPipeline.cpp
         src/Platform/Vulkan/VulkanCommandPool.cpp
         src/Platform/Vulkan/VulkanSyncObjects.cpp

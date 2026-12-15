@@ -18,14 +18,26 @@ namespace ByteForge
     {
         std::vector<u32> Vertex;
         std::vector<u32> Fragment;
+        std::vector<u32> Compute;
 
-        [[nodiscard]] bool IsEmpty() const { return Vertex.empty() || Fragment.empty(); }
+        [[nodiscard]] bool IsEmpty() const { return Compute.empty() && (Vertex.empty() || Fragment.empty()); }
+
+        [[nodiscard]] std::vector<u32>& Of(const ShaderStage stage)
+        {
+            return stage == ShaderStage::Vertex ? Vertex : stage == ShaderStage::Fragment ? Fragment : Compute;
+        }
+
+        [[nodiscard]] const std::vector<u32>& Of(const ShaderStage stage) const
+        {
+            return stage == ShaderStage::Vertex ? Vertex : stage == ShaderStage::Fragment ? Fragment : Compute;
+        }
     };
 
     struct ShaderVariant
     {
         std::string File;
         std::vector<std::string> Defines;
+        ShaderKind Kind = ShaderKind::Graphics;
     };
 
     class BYTEFORGE_API ShaderLibrary
@@ -41,7 +53,8 @@ namespace ByteForge
         static void Unmount();
         [[nodiscard]] static bool IsMounted();
 
-        [[nodiscard]] static Result<ShaderBinaries> Find(std::string_view file, std::span<const std::string> defines);
+        [[nodiscard]] static Result<ShaderBinaries> Find(std::string_view file, std::span<const std::string> defines,
+                                                         ShaderKind kind = ShaderKind::Graphics);
 
         [[nodiscard]] static std::string MakeVariantName(std::span<const std::string> defines);
 

@@ -40,10 +40,12 @@ namespace ByteForge
 
         [[nodiscard]] virtual const ShaderMaterialLayout& GetMaterialLayout() const = 0;
 
+        [[nodiscard]] virtual ShaderKind GetKind() const = 0;
+
         static Ref<Shader> Create(const std::string& vertexSrc, const std::string& fragmentSrc);
 
-        [[nodiscard]] static Ref<Shader> Load(const fs::path& path,
-                                              std::vector<std::string> defines = {});
+        [[nodiscard]] static Ref<Shader> Load(const fs::path& path, std::vector<std::string> defines = {});
+        [[nodiscard]] static Ref<Shader> LoadCompute(const fs::path& path, std::vector<std::string> defines = {});
 
         [[nodiscard]] static Ref<Shader> CreateFromSource(const fs::path& path, std::string code,
                                                           ShaderCompileOptions options = {});

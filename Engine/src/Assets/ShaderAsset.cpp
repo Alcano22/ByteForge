@@ -781,7 +781,7 @@ BYTEFORGE_SURFACE(MySurface)
                                     const ShaderStage stage)
     {
         return std::format(".shaders/{:016x}/{}.{}.spv", static_cast<u64>(handle),
-                           ShaderLibrary::MakeVariantName(defines), stage == ShaderStage::Vertex ? "vs" : "ps");
+                           ShaderLibrary::MakeVariantName(defines), StageExtension(stage));
     }
 
     Result<usize> PrecompileShaderAsset(PakWriter& writer, const UUID handle, const fs::path& source)

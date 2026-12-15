@@ -7,6 +7,7 @@
 #include "Platform/Vulkan/VulkanIndexBuffer.h"
 #include "Platform/Vulkan/VulkanUniformBuffer.h"
 #include "Platform/Vulkan/VulkanShaderProgram.h"
+#include "Platform/Vulkan/VulkanComputeShader.h"
 #include "Platform/Vulkan/VulkanShaderCompiler.h"
 #include "Platform/Vulkan/VulkanPipeline.h"
 #include "Platform/Vulkan/VulkanMaterial.h"
@@ -17,6 +18,7 @@
 #include "Platform/Vulkan/VulkanImGuiRenderer.h"
 #include "Platform/Vulkan/VulkanSwapchain.h"
 #include "Platform/Vulkan/VulkanHelpers.h"
+#include "Renderer/ShaderSource.h"
 
 namespace ByteForge
 {
@@ -47,11 +49,17 @@ namespace ByteForge
 
     Ref<Shader> VulkanContext::CreateShader(const ShaderSource& source)
     {
+        if (source.Kind == ShaderKind::Compute)
+            return MakeVulkanObject<Shader, VulkanComputeShader>(source);
+
         return MakeVulkanObject<Shader, VulkanShaderProgram>(source);
     }
 
     ShaderBinaries VulkanContext::CompileShader(const ShaderSource& source)
     {
+        if (source.Kind == ShaderKind::Compute)
+            return VulkanComputeShader::Compile(source);
+
         return VulkanShaderProgram::Compile(source);
     }
 

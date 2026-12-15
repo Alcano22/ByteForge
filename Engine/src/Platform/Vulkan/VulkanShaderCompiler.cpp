@@ -77,12 +77,24 @@ namespace ByteForge
 
         const wchar_t* TargetProfile(const ShaderStage stage)
         {
-            return stage == ShaderStage::Vertex ? L"vs_6_0" : L"ps_6_0";
+            switch (stage)
+            {
+                case ShaderStage::Vertex:   return L"vs_6_0";
+                case ShaderStage::Fragment: return L"ps_6_0";
+                case ShaderStage::Compute:  return L"cs_6_0";
+            }
+            throw LogicError("Unknown ShaderStage");
         }
 
         const char* StageName(const ShaderStage stage)
         {
-            return stage == ShaderStage::Vertex ? "vertex" : "fragment";
+            switch (stage)
+            {
+                case ShaderStage::Vertex:   return "vertex";
+                case ShaderStage::Fragment: return "fragment";
+                case ShaderStage::Compute:  return "compute";
+            }
+            return "unknown";
         }
 
         constexpr u32 ArgumentsVersion = 1;
@@ -140,7 +152,8 @@ namespace ByteForge
     {
         static const std::string identity = []
         {
-            std::string id = std::format("dxc|spirv|vulkan1.3|vs_6_0|ps_6_0|VSMain|PSMain|args{}", ArgumentsVersion);
+            std::string id = std::format("dxc|spirv|vulkan1.3|vs_6_0|ps_6_0|cs_6_0|VSMain|PSMain|CSMain|args{}",
+                                         ArgumentsVersion);
 
             try
             {

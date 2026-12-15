@@ -31,6 +31,7 @@ namespace
     {
     public:
         [[nodiscard]] const ShaderMaterialLayout& GetMaterialLayout() const override { return m_Layout; }
+        [[nodiscard]] ShaderKind GetKind() const override { return ShaderKind::Graphics; }
 
     private:
         ShaderMaterialLayout m_Layout;

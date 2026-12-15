@@ -22,7 +22,7 @@ namespace ByteForge
     namespace
     {
         constexpr u32 FileMagic     = 0x43534642; // "BFSC"
-        constexpr u32 FormatVersion = 1;
+        constexpr u32 FormatVersion = 2;
 
         constexpr const char* EntryExtension = ".spvcache";
 
@@ -126,6 +126,12 @@ namespace ByteForge
                 u32 count = 0;
                 if (!Read(count) || m_Bytes.size() / sizeof(u32) < count) return false;
 
+                if (count == 0)
+                {
+                    words.clear();
+                    return true;
+                }
+
                 const usize size = static_cast<usize>(count) * sizeof(u32);
                 Result<std::vector<u32>> parsed = ShaderLibrary::ParseSpirv(m_Bytes.first(size), name);
                 if (!parsed) return false;
@@ -154,6 +160,7 @@ namespace ByteForge
             hash.Add(RenderBackend::Get().GetShaderCompilerIdentity());
 
             hash.Add(ToGenericUtf8(source.Path));
+            hash.Add(static_cast<u64>(source.Kind));
             hash.Add(source.Code);
 
             hash.Add(static_cast<u64>(source.Defines.size()));
@@ -223,7 +230,7 @@ namespace ByteForge
 
             const std::string name = ToGenericUtf8(file.filename());
             if (!reader.ReadWords(entry.Binaries.Vertex, name) || !reader.ReadWords(entry.Binaries.Fragment, name) ||
-                !reader.IsAtEnd() || entry.Binaries.IsEmpty())
+                !reader.ReadWords(entry.Binaries.Compute, name) || !reader.IsAtEnd() || entry.Binaries.IsEmpty())
                 return std::nullopt;
 
             return entry;
@@ -244,6 +251,7 @@ namespace ByteForge
             }
             writer.WriteWords(binaries.Vertex);
             writer.WriteWords(binaries.Fragment);
+            writer.WriteWords(binaries.Compute);
 
             if (const Result<> written = WriteFileAtomic(file, writer.GetBytes()); !written)
                 CORE_WARN("ShaderCache: {}", written.error());
