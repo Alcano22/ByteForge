@@ -79,6 +79,7 @@ add_executable(ByteForgeTests
         src/Assets/AnimationClipAssetTests.cpp
         src/Assets/PhysicsMaterialTests.cpp
         src/Assets/AsyncStoreTests.cpp
+        src/Assets/ModelCacheTests.cpp
         src/Project/ProjectTests.cpp
         src/Project/ProjectSettingsTests.cpp
         src/Project/RecentProjectsTests.cpp

@@ -88,8 +88,8 @@ namespace ByteForge
         [[nodiscard]] static Ref<const ModelMeshData> LoadMeshData(UUID handle);
 
         [[nodiscard]] static std::span<const UUID> GetMeshMaterials(UUID mesh);
-        [[nodiscard]] static Result<usize> ExtractModelMaterials(UUID model);
-        [[nodiscard]] static Result<usize> ExtractModelTextures(UUID model);
+        [[nodiscard]] static Result<usize> ExtractModelMaterials(UUID handle);
+        [[nodiscard]] static Result<usize> ExtractModelTextures(UUID handle);
 
         [[nodiscard]] static Ref<EnvironmentMapAsset> LoadEnvironmentMap(UUID handle);
 

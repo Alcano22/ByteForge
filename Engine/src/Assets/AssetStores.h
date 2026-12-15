@@ -1,11 +1,11 @@
 #pragma once
 
+#include "Engine/Core/Core.h"
 #include "Assets/AssetStore.h"
 #include "Assets/AsyncAssetTraits.h"
 #include "Assets/AsyncStore.h"
 #include "Assets/DocumentStore.h"
-
-#include "Engine/Core/Core.h"
+#include "Assets/ModelStore.h"
 
 #include <utility>
 #include <vector>
@@ -32,6 +32,8 @@ namespace ByteForge::AssetStores
 
     template<typename TAsset>
     AsyncStore<TAsset>& Async() { return StoreOf<AsyncStore<TAsset>>(); }
+
+    inline ModelStore& Models() { return StoreOf<ModelStore>(); }
 
     template<typename Fn>
     void ForEachStore(Fn&& fn)
