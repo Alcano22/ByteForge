@@ -121,6 +121,23 @@ namespace ByteForge
         RenderBackend::Get().Submit(*material, *mesh, pushConstants, range);
     }
 
+    void Renderer::DispatchRaw(const Ref<Material>& material, const DispatchSize& groups,
+                               const std::span<const std::byte> pushConstants)
+    {
+        if (!material)
+            throw LogicError("Renderer::Dispatch: the material must not be null");
+
+        RenderBackend::Get().Dispatch(*material, groups, pushConstants);
+    }
+
+    DispatchSize Renderer::GroupsForThreads(const Ref<Material>& material, const DispatchSize& threads)
+    {
+        if (!material)
+            throw LogicError("Renderer::GroupsForThreads: the material must not be null");
+
+        return ByteForge::GroupsForThreads(threads, material->GetPipeline()->GetWorkgroupSize());
+    }
+
     void Renderer::BeginRenderTarget(const Ref<RenderTarget>& target, const RenderTargetLoad load)
     {
         if (!target)

@@ -136,6 +136,9 @@ namespace ByteForge
         auto& vulkanMaterial = static_cast<VulkanMaterial&>(material);
         const VulkanPipeline& pipeline = vulkanMaterial.GetVulkanPipeline();
 
+        if (pipeline.GetKind() != ShaderKind::Graphics)
+            throw LogicError("Renderer::Submit: the material uses a compute pipeline, run it with Renderer::Dispatch");
+
         if (pushConstants.size() != pipeline.GetPushConstantSize())
         {
             throw LogicError("Renderer::Submit: got {} bytes of push constant data, "
@@ -163,6 +166,58 @@ namespace ByteForge
         if (m_FrameSkipped || resolved.Count == 0) return;
 
         RecordDraw(vulkanMaterial, pushConstants, vertexBufferHandle, indexBufferHandle, resolved);
+    }
+
+    void VulkanRenderer::Dispatch(Material& material, const DispatchSize& groups,
+                                  const std::span<const std::byte> pushConstants)
+    {
+        auto& vulkanMaterial = static_cast<VulkanMaterial&>(material);
+        const VulkanPipeline& pipeline = vulkanMaterial.GetVulkanPipeline();
+
+        if (pipeline.GetKind() != ShaderKind::Compute)
+            throw LogicError("Renderer::Dispatch: the material uses a graphics pipeline, draw it with Renderer::Submit");
+
+        if (pushConstants.size() != pipeline.GetPushConstantSize())
+        {
+            throw LogicError("Renderer::Dispatch: got {} bytes of push constant data, but the shader expects {}",
+                             pushConstants.size(), pipeline.GetPushConstantSize());
+        }
+
+        if (m_ActivePass == Pass::Target || m_ActivePass == Pass::ImGui)
+        {
+            throw LogicError("Renderer::Dispatch: compute work cannot run inside a render pass, "
+                             "dispatch before BeginRenderTarget or after EndRenderTarget");
+        }
+
+        vulkanMaterial.Flush();
+
+        if (m_FrameSkipped || groups.X == 0 || groups.Y == 0 || groups.Z == 0) return;
+
+        EndRendering();
+
+        const VkPipelineLayout pipelineLayout = pipeline.GetLayoutHandle();
+        const VkDescriptorSet frameSet = m_FrameData.GetSet(m_CurrentFrame);
+        const u32 dynamicOffset = m_FrameData.GetDynamicOffset();
+
+        vkCmdBindPipeline(m_CurrentCommandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.GetHandle());
+
+        vkCmdBindDescriptorSets(m_CurrentCommandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+                                pipelineLayout, 0, 1, &frameSet, 1, &dynamicOffset);
+
+        if (const VkDescriptorSet materialSet = vulkanMaterial.GetDescriptorSet(m_CurrentFrame);
+            materialSet != nullptr)
+        {
+            vkCmdBindDescriptorSets(m_CurrentCommandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+                                    pipelineLayout, 1, 1, &materialSet, 0, nullptr);
+        }
+
+        if (!pushConstants.empty())
+        {
+            vkCmdPushConstants(m_CurrentCommandBuffer, pipelineLayout, pipeline.GetPushConstantStages(),
+                               0, static_cast<u32>(pushConstants.size()), pushConstants.data());
+        }
+
+        vkCmdDispatch(m_CurrentCommandBuffer, groups.X, groups.Y, groups.Z);
     }
 
     VulkanRenderer::FrameResult VulkanRenderer::EndFrame()

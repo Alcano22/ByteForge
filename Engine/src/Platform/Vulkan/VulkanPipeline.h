@@ -6,12 +6,14 @@
 
 #include <vulkan/vulkan.h>
 
+#include <array>
 #include <vector>
 
 namespace ByteForge
 {
     class VulkanDevice;
     class VulkanShaderProgram;
+    class VulkanComputeShader;
     class VulkanDescriptorSetLayout;
     struct ReflectedPushConstants;
 
@@ -19,6 +21,7 @@ namespace ByteForge
     {
     public:
         explicit VulkanPipeline(const PipelineSpec& spec);
+        explicit VulkanPipeline(const ComputePipelineSpec& spec);
         ~VulkanPipeline() override;
 
         [[nodiscard]] VkPipeline GetHandle() const { return m_Pipeline; }
@@ -35,10 +38,20 @@ namespace ByteForge
         [[nodiscard]] const std::vector<VkFormat>& GetColorFormats() const { return m_ColorFormats; }
         [[nodiscard]] VkFormat GetDepthFormat() const { return m_DepthFormat; }
 
+        [[nodiscard]] ShaderKind GetKind() const override
+        {
+            return m_BindPoint == VK_PIPELINE_BIND_POINT_COMPUTE ? ShaderKind::Compute : ShaderKind::Graphics;
+        }
+
+        [[nodiscard]] std::array<u32, 3> GetWorkgroupSize() const override { return m_WorkgroupSize; }
+
+        [[nodiscard]] VkPipelineBindPoint GetBindPoint() const { return m_BindPoint; }
+
     private:
         void CreateMaterialSetLayout(const ShaderReflection& reflection);
         void CreatePipelineLayout(const ReflectedPushConstants& pushConstants);
         void CreatePipeline(const PipelineSpec& spec, const VulkanShaderProgram& shader);
+        void CreateComputePipeline(const VulkanComputeShader& shader);
 
     private:
         const VulkanDevice& m_Device;
@@ -52,5 +65,7 @@ namespace ByteForge
         u32 m_PushConstantSize = 0;
         std::vector<VkFormat> m_ColorFormats;
         VkFormat m_DepthFormat = VK_FORMAT_UNDEFINED;
+        VkPipelineBindPoint m_BindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+        std::array<u32, 3> m_WorkgroupSize{ 1, 1, 1 };
     };
 }

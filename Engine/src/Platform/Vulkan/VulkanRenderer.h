@@ -4,6 +4,7 @@
 #include "Engine/Renderer/DrawRange.h"
 #include "Engine/Renderer/ViewportRect.h"
 #include "Engine/Renderer/RenderTarget.h"
+#include "Engine/Renderer/DispatchSize.h"
 
 #include <vulkan/vulkan.h>
 
@@ -36,6 +37,7 @@ namespace ByteForge
         FrameResult BeginFrame();
         void Submit(Material& material, const Mesh& mesh, std::span<const std::byte> pushConstants,
                     const DrawRange& range);
+        void Dispatch(Material& material, const DispatchSize& groups, std::span<const std::byte> pushConstants);
         FrameResult EndFrame();
 
         void BeginRenderTarget(const RenderTarget& renderTarget, RenderTargetLoad load);

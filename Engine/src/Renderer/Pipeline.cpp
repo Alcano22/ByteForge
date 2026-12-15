@@ -7,4 +7,9 @@ namespace ByteForge
     {
         return RenderBackend::Get().CreatePipeline(spec);
     }
+
+    Ref<Pipeline> Pipeline::CreateCompute(const ComputePipelineSpec& spec)
+    {
+        return RenderBackend::Get().CreateComputePipeline(spec);
+    }
 }

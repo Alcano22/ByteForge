@@ -8,6 +8,7 @@
 #include "Engine/Renderer/DrawRange.h"
 #include "Engine/Renderer/SceneLighting.h"
 #include "Engine/Renderer/ViewportRect.h"
+#include "Engine/Renderer/DispatchSize.h"
 
 #include <cstddef>
 #include <span>
@@ -37,6 +38,23 @@ namespace ByteForge
 
         static void SubmitRaw(const Ref<Material>& material, const Ref<Mesh>& mesh,
                               std::span<const std::byte> pushConstants, const DrawRange& range = {});
+
+        static void Dispatch(const Ref<Material>& material, const DispatchSize& groups)
+        {
+            DispatchRaw(material, groups, {});
+        }
+
+        template<typename T>
+        static void Dispatch(const Ref<Material>& material, const T& pushConstants, const DispatchSize& groups)
+        {
+            static_assert(std::is_trivially_copyable_v<T>, "Push constant data must be trivially copyable");
+            DispatchRaw(material, groups, std::as_bytes(std::span(&pushConstants, 1)));
+        }
+
+        static void DispatchRaw(const Ref<Material>& material, const DispatchSize& groups,
+                                std::span<const std::byte> pushConstants);
+
+        [[nodiscard]] static DispatchSize GroupsForThreads(const Ref<Material>& material, const DispatchSize& threads);
 
         static void EndFrame();
 

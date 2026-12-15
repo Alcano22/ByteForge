@@ -16,6 +16,7 @@
 #include "Engine/Renderer/TextureArray.h"
 #include "Engine/Renderer/UniformBuffer.h"
 #include "Engine/Renderer/ViewportRect.h"
+#include "Engine/Renderer/DispatchSize.h"
 #include "Renderer/ShaderSource.h"
 
 #include <cstddef>
@@ -44,6 +45,7 @@ namespace ByteForge
         [[nodiscard]] virtual const std::string& GetShaderCompilerIdentity() const = 0;
 
         [[nodiscard]] virtual Ref<Pipeline> CreatePipeline(const PipelineSpec& spec) = 0;
+        [[nodiscard]] virtual Ref<Pipeline> CreateComputePipeline(const ComputePipelineSpec& spec) = 0;
 
         [[nodiscard]] virtual Ref<Material> CreateMaterial(const Ref<Pipeline>& pipeline) = 0;
 
@@ -64,6 +66,8 @@ namespace ByteForge
         virtual void BeginScene(const SceneUniforms& uniforms) = 0;
         virtual void Submit(Material& material, const Mesh& mesh, std::span<const std::byte> pushConstants,
                             const DrawRange& range) = 0;
+        virtual void Dispatch(Material& material, const DispatchSize& groups,
+                              std::span<const std::byte> pushConstants) = 0;
         virtual void BeginRenderTarget(const RenderTarget& target, RenderTargetLoad load) = 0;
         virtual void EndRenderTarget() = 0;
         virtual void SetViewport(const std::optional<ViewportRect>& rect) = 0;

@@ -48,6 +48,7 @@ namespace ByteForge
         [[nodiscard]] const std::string& GetShaderCompilerIdentity() const override;
 
         [[nodiscard]] Ref<Pipeline> CreatePipeline(const PipelineSpec& spec) override;
+        [[nodiscard]] Ref<Pipeline> CreateComputePipeline(const ComputePipelineSpec& spec) override;
 
         [[nodiscard]] Ref<Material> CreateMaterial(const Ref<Pipeline>& pipeline) override;
 
@@ -68,6 +69,8 @@ namespace ByteForge
         void BeginScene(const SceneUniforms& uniforms) override;
         void Submit(Material& material, const Mesh& mesh, std::span<const std::byte> pushConstants,
                     const DrawRange& range) override;
+        void Dispatch(Material& material, const DispatchSize& groups,
+                      std::span<const std::byte> pushConstants) override;
         void BeginRenderTarget(const RenderTarget& target, RenderTargetLoad load) override;
         void EndRenderTarget() override;
         void SetViewport(const std::optional<ViewportRect>& rect) override;

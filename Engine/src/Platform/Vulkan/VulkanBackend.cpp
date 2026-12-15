@@ -70,6 +70,11 @@ namespace ByteForge
         return MakeVulkanObject<Pipeline, VulkanPipeline>(spec);
     }
 
+    Ref<Pipeline> VulkanContext::CreateComputePipeline(const ComputePipelineSpec& spec)
+    {
+        return MakeVulkanObject<Pipeline, VulkanPipeline>(spec);
+    }
+
     Ref<Material> VulkanContext::CreateMaterial(const Ref<Pipeline>& pipeline)
     {
         return MakeVulkanObject<Material, VulkanMaterial>(pipeline);
@@ -111,6 +116,12 @@ namespace ByteForge
                                const DrawRange& range)
     {
         m_Renderer->Submit(material, mesh, pushConstants, range);
+    }
+
+    void VulkanContext::Dispatch(Material& material, const DispatchSize& groups,
+                                 const std::span<const std::byte> pushConstants)
+    {
+        m_Renderer->Dispatch(material, groups, pushConstants);
     }
 
     void VulkanContext::BeginRenderTarget(const RenderTarget& target, const RenderTargetLoad load)

@@ -5,6 +5,7 @@
 #include "Engine/Renderer/Shader.h"
 #include "Engine/Renderer/ImageFormat.h"
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -42,11 +43,21 @@ namespace ByteForge
         CompareOp DepthCompare = CompareOp::Less;
     };
 
+    struct ComputePipelineSpec
+    {
+        Ref<ByteForge::Shader> Shader;
+    };
+
     class BYTEFORGE_API Pipeline
     {
     public:
         virtual ~Pipeline() = default;
 
+        [[nodiscard]] virtual ShaderKind GetKind() const = 0;
+
+        [[nodiscard]] virtual std::array<u32, 3> GetWorkgroupSize() const = 0;
+
         static Ref<Pipeline> Create(const PipelineSpec& spec);
+        static Ref<Pipeline> CreateCompute(const ComputePipelineSpec& spec);
     };
 }

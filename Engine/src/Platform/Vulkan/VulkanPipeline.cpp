@@ -3,6 +3,7 @@
 #include "Platform/Vulkan/VulkanDevice.h"
 #include "Platform/Vulkan/VulkanSwapchain.h"
 #include "Platform/Vulkan/VulkanShaderProgram.h"
+#include "Platform/Vulkan/VulkanComputeShader.h"
 #include "Platform/Vulkan/VulkanFrameData.h"
 #include "Platform/Vulkan/VulkanDescriptorSetLayout.h"
 #include "Platform/Vulkan/VulkanDescriptorAllocator.h"
@@ -239,6 +240,24 @@ namespace ByteForge
                 }
             }
         }
+
+        void ValidateWorkgroupSize(const std::array<u32, 3>& size, const VkPhysicalDeviceLimits& limits)
+        {
+            for (u32 axis = 0; axis < 3; ++axis)
+            {
+                if (size[axis] != 0 && size[axis] <= limits.maxComputeWorkGroupSize[axis]) continue;
+
+                throw Error("[numthreads({}, {}, {})] exceeds this GPU's limit of {} threads along axis {}",
+                            size[0], size[1], size[2], limits.maxComputeWorkGroupSize[axis], axis);
+            }
+
+            const u64 invocations = static_cast<u64>(size[0]) * size[1] * size[2];
+            if (invocations > limits.maxComputeWorkGroupInvocations)
+            {
+                throw Error("[numthreads({}, {}, {})] runs {} threads per group, but this GPU supports at most {}",
+                            size[0], size[1], size[2], invocations, limits.maxComputeWorkGroupInvocations);
+            }
+        }
     }
 
     VulkanPipeline::VulkanPipeline(const PipelineSpec& spec)
@@ -248,7 +267,7 @@ namespace ByteForge
             throw LogicError("PipelineSpec::Shader must not be null");
 
         if (spec.Shader->GetKind() != ShaderKind::Graphics)
-            throw LogicError("A graphics pipeline needs a graphics shader, a compute shader cannot be drawn");
+            throw LogicError("Pipeline::Create needs a graphics shader, use Pipeline::CreateCompute for compute shaders");
 
         const auto& shader = static_cast<const VulkanShaderProgram&>(*spec.Shader);
         const ShaderReflection& reflection = shader.GetReflection();
@@ -263,6 +282,32 @@ namespace ByteForge
         CreatePipeline(spec, shader);
 
         CORE_TRACE("Vulkan graphics pipeline created");
+    }
+
+    VulkanPipeline::VulkanPipeline(const ComputePipelineSpec& spec)
+        : m_Device(VulkanContext::Get().GetDevice()), m_BindPoint(VK_PIPELINE_BIND_POINT_COMPUTE)
+    {
+        if (!spec.Shader)
+            throw LogicError("ComputePipelineSpec::Shader must not be null");
+
+        if (spec.Shader->GetKind() != ShaderKind::Compute)
+            throw LogicError("Pipeline::CreateCompute needs a compute shader, load it with Shader::LoadCompute");
+
+        const auto& shader = static_cast<const VulkanComputeShader&>(*spec.Shader);
+        const ShaderReflection& reflection = shader.GetReflection();
+
+        VkPhysicalDeviceProperties deviceProperties;
+        vkGetPhysicalDeviceProperties(m_Device.GetPhysicalDevice(), &deviceProperties);
+
+        ValidateShaderResources(reflection, deviceProperties.limits);
+        ValidateWorkgroupSize(shader.GetWorkgroupSize(), deviceProperties.limits);
+        CreateMaterialSetLayout(reflection);
+        CreatePipelineLayout(reflection.PushConstants);
+        CreateComputePipeline(shader);
+
+        m_WorkgroupSize = shader.GetWorkgroupSize();
+
+        CORE_TRACE("Vulkan compute pipeline created");
     }
 
     VulkanPipeline::~VulkanPipeline()
@@ -497,5 +542,21 @@ namespace ByteForge
         };
 
         VK_CHECK(vkCreateGraphicsPipelines(m_Device.GetHandle(), nullptr, 1, &pipelineInfo, nullptr, &m_Pipeline));
+    }
+
+    void VulkanPipeline::CreateComputePipeline(const VulkanComputeShader& shader)
+    {
+        const VkComputePipelineCreateInfo pipelineInfo{
+            .sType  = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+            .stage  = {
+                .sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                .stage  = VK_SHADER_STAGE_COMPUTE_BIT,
+                .module = shader.GetModule(),
+                .pName  = shader.GetEntryPoint().c_str()
+            },
+            .layout = m_PipelineLayout
+        };
+
+        VK_CHECK(vkCreateComputePipelines(m_Device.GetHandle(), nullptr, 1, &pipelineInfo, nullptr, &m_Pipeline));
     }
 }
