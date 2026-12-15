@@ -14,6 +14,8 @@ namespace ByteForge
 
         virtual void Reload(UUID handle, const AssetMetadata& metadata) = 0;
 
+        virtual void Update() {}
+
         virtual void Clear() = 0;
     };
 }

@@ -41,7 +41,8 @@ namespace ByteForge
         [[nodiscard]] glm::uvec2 GetSourceSize() const { return m_SourceSize; }
 
     private:
-        friend class AssetManager;
+        template<typename> friend class AsyncStore;
+        template<typename> friend struct AsyncAssetTraits;
 
         UUID m_Handle;
         Ref<Texture2D> m_Texture;

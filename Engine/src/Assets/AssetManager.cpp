@@ -2,6 +2,7 @@
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Prefab.h"
 #include "Assets/DocumentStore.h"
+#include "Assets/AsyncStore.h"
 #include "Engine/Core/JobSystem.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/FileSystem.h"
@@ -32,43 +33,22 @@ namespace ByteForge
 {
     namespace
     {
-        struct DecodedTexture
-        {
-            DecodedImage Image;
-            TextureSettings Settings;
-            std::string Error;
-        };
-
-        struct DecodedEnvironment
-        {
-            EnvironmentImage Image;
-            EnvironmentImage Probe;
-            glm::uvec2 SourceSize{ 0 };
-            std::string Error;
-        };
-
         struct PendingModel
         {
             AssetMetadata Metadata;
             std::future<Result<ModelData>> Data;
         };
 
-        std::unordered_map<UUID, Ref<TextureAsset>> s_Assets;
         std::unordered_map<UUID, Ref<Sprite>> s_Sprites;
-        std::unordered_map<UUID, std::future<DecodedTexture>> s_Pending;
         std::unordered_map<UUID, Ref<ShaderAsset>> s_Shaders;
         Ref<MaterialAsset> s_DefaultSpriteMaterial;
         Ref<MaterialAsset> s_DefaultMeshMaterial;
-        std::unordered_map<UUID, Ref<FontAsset>> s_Fonts;
         std::unordered_map<UUID, Ref<const ModelData>> s_Models;
         std::unordered_map<UUID, PendingModel> s_PendingModels;
         std::unordered_map<UUID, Ref<Mesh>> s_Meshes;
         std::unordered_map<UUID, std::vector<UUID>> s_MeshMaterials;
         u64 s_MeshMaterialsRevision = 0;
-        std::unordered_map<UUID, Ref<EnvironmentMapAsset>> s_EnvironmentMaps;
-        std::unordered_map<UUID, std::future<DecodedEnvironment>> s_PendingEnvironments;
         Ref<Texture2D> s_BlackTexture;
-        std::unordered_map<UUID, std::future<Result<FontAtlasData>>> s_PendingFonts;
         fs::path s_FontCacheDirectory;
         Ref<Texture2D> s_Fallback;
 
@@ -112,18 +92,24 @@ namespace ByteForge
             return stores;
         }
 
-        template<typename TAsset>
-        DocumentStore<TAsset>& Documents()
+        template<typename TStore>
+        TStore& StoreOf()
         {
-            static DocumentStore<TAsset>& store = []() -> DocumentStore<TAsset>&
+            static TStore& store = []() -> TStore&
             {
-                auto created = MakeScope<DocumentStore<TAsset>>();
-                DocumentStore<TAsset>& result = *created;
+                auto created = MakeScope<TStore>();
+                TStore& result = *created;
                 Stores().push_back(std::move(created));
                 return result;
             }();
             return store;
         }
+
+        template<typename TAsset>
+        DocumentStore<TAsset>& Documents() { return StoreOf<DocumentStore<TAsset>>(); }
+
+        template<typename TAsset>
+        AsyncStore<TAsset>& Async() { return StoreOf<AsyncStore<TAsset>>(); }
 
         template<typename Fn>
         void ForEachStore(Fn&& fn)
@@ -132,37 +118,6 @@ namespace ByteForge
             const usize count = stores.size();
             for (usize i = 0; i < count; ++i)
                 fn(*stores[i]);
-        }
-
-        void RequestEnvironmentLoad(const UUID handle, const AssetMetadata& metadata)
-        {
-            const auto* settings = metadata.GetSettings<EnvironmentMapSettings>();
-            const u32 maxWidth = settings != nullptr ? settings->MaxWidth : EnvironmentMapSettings{}.MaxWidth;
-
-            s_PendingEnvironments.insert_or_assign(handle, JobSystem::Submit(
-                [path = metadata.Path, maxWidth, source = AssetRegistry::GetSource()]
-            {
-                DecodedEnvironment result;
-
-                const Result<std::vector<std::byte>> file = source.Read(path);
-                if (!file)
-                {
-                    result.Error = file.error();
-                    return result;
-                }
-
-                Result<EnvironmentImage> image = DecodeHdrImage(*file, ToGenericUtf8(path));
-                if (!image)
-                {
-                    result.Error = std::move(image.error());
-                    return result;
-                }
-
-                result.SourceSize = { image->Width, image->Height };
-                result.Image = DownsampleEnvironment(*image, maxWidth);
-                result.Probe = DownsampleEnvironment(result.Image, EnvironmentProbeWidth);
-                return result;
-            }));
         }
 
         std::vector<std::byte> ToHalfPixels(const EnvironmentImage& image)
@@ -182,52 +137,6 @@ namespace ByteForge
             }
 
             return bytes;
-        }
-
-        void RequestLoad(const UUID handle, const AssetMetadata& metadata)
-        {
-            const TextureAssetSettings* stored = metadata.GetSettings<TextureAssetSettings>();
-            const TextureSettings settings = stored != nullptr ? GetLoadSettings(*stored) : TextureSettings{};
-            const fs::path path = metadata.Path;
-            AssetSource source = AssetRegistry::GetSource();
-
-            const std::optional<usize> modelImage = metadata.IsSubAsset() ? std::optional(metadata.SubIndex)
-                                                                          : std::nullopt;
-
-            s_Pending.insert_or_assign(handle, JobSystem::Submit([path, settings, modelImage, source = std::move(source)]
-            {
-                DecodedTexture result{ .Settings = settings };
-
-                Result<std::vector<std::byte>> file = source.Read(path);
-                if (!file)
-                {
-                    result.Error = std::move(file.error());
-                    return result;
-                }
-
-                Result<std::vector<std::byte>> encoded = std::vector<std::byte>{};
-                if (modelImage)
-                {
-                    const fs::path directory = path.parent_path();
-                    encoded = ReadModelImage(*file, [&](const fs::path& relative)
-                    {
-                        return source.Read((directory / relative).lexically_normal());
-                    }, *modelImage);
-                } else
-                    encoded = std::move(file);
-
-                if (!encoded)
-                {
-                    result.Error = std::move(encoded.error());
-                    return result;
-                }
-
-                if (auto image = DecodeImage(*encoded, ToGenericUtf8(path)))
-                    result.Image = std::move(*image);
-                else
-                    result.Error = std::move(image.error());
-                return result;
-            }));
         }
 
         void CompileShader(ShaderAsset& asset, const AssetMetadata& metadata)
@@ -437,30 +346,199 @@ namespace ByteForge
         }
     }
 
+    template<>
+    struct AsyncAssetTraits<TextureAsset>
+    {
+        struct Decoded
+        {
+            DecodedImage Image;
+            TextureSettings Settings;
+        };
+
+        static constexpr std::string_view Name = "texture";
+
+        [[nodiscard]] static Ref<TextureAsset> CreatePlaceholder(const UUID handle)
+        {
+            return MakeRef<TextureAsset>(handle, Fallback());
+        }
+
+        [[nodiscard]] static Result<AsyncJob<Decoded>> PrepareJob(const UUID handle)
+        {
+            AssetMetadata metadata;
+            if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Texture2D)
+                return Unexpected("{} is not a known texture asset", static_cast<u64>(handle));
+
+            const TextureAssetSettings* stored = metadata.GetSettings<TextureAssetSettings>();
+            const TextureSettings settings = stored != nullptr ? GetLoadSettings(*stored) : TextureSettings{};
+            const std::optional<usize> modelImage = metadata.IsSubAsset() ? std::optional(metadata.SubIndex)
+                                                                          : std::nullopt;
+
+            return [path = metadata.Path, settings, modelImage, source = AssetRegistry::GetSource()]()
+                -> Result<Decoded>
+            {
+                Result<std::vector<std::byte>> file = source.Read(path);
+                if (!file)
+                    return Unexpected(std::move(file.error()));
+
+                Result<std::vector<std::byte>> encoded = std::vector<std::byte>{};
+                if (modelImage)
+                {
+                    const fs::path directory = path.parent_path();
+                    encoded = ReadModelImage(*file, [&](const fs::path& relative)
+                    {
+                        return source.Read((directory / relative).lexically_normal());
+                    }, *modelImage);
+                } else
+                    encoded = std::move(file);
+
+                if (!encoded)
+                    return Unexpected(std::move(encoded.error()));
+
+                auto image = DecodeImage(*encoded, ToGenericUtf8(path));
+                if (!image)
+                    return Unexpected(std::move(image.error()));
+
+                return Decoded{ .Image = std::move(*image), .Settings = settings };
+            };
+        }
+
+        static void Finish(TextureAsset& asset, Decoded decoded)
+        {
+            const DecodedImage& image = decoded.Image;
+            asset.m_Texture = Texture2D::Create(image.Width, image.Height, image.Pixels, decoded.Settings);
+        }
+    };
+
+    template<>
+    struct AsyncAssetTraits<EnvironmentMapAsset>
+    {
+        struct Decoded
+        {
+            EnvironmentImage Image;
+            EnvironmentImage Probe;
+            glm::uvec2 SourceSize{ 0 };
+        };
+
+        static constexpr std::string_view Name = "environment map";
+
+        [[nodiscard]] static Ref<EnvironmentMapAsset> CreatePlaceholder(const UUID handle)
+        {
+            return MakeRef<EnvironmentMapAsset>(handle, BlackTexture());
+        }
+
+        [[nodiscard]] static Result<AsyncJob<Decoded>> PrepareJob(const UUID handle)
+        {
+            AssetMetadata metadata;
+            if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::EnvironmentMap)
+                return Unexpected("{} is not a known environment map", static_cast<u64>(handle));
+
+            const auto* settings = metadata.GetSettings<EnvironmentMapSettings>();
+            const u32 maxWidth = settings != nullptr ? settings->MaxWidth : EnvironmentMapSettings{}.MaxWidth;
+
+            return [path = metadata.Path, maxWidth, source = AssetRegistry::GetSource()]() -> Result<Decoded>
+            {
+                const Result<std::vector<std::byte>> file = source.Read(path);
+                if (!file)
+                    return Unexpected(file.error());
+
+                Result<EnvironmentImage> image = DecodeHdrImage(*file, ToGenericUtf8(path));
+                if (!image)
+                    return Unexpected(std::move(image.error()));
+
+                Decoded decoded;
+                decoded.SourceSize = { image->Width, image->Height };
+                decoded.Image = DownsampleEnvironment(*image, maxWidth);
+                decoded.Probe = DownsampleEnvironment(decoded.Image, EnvironmentProbeWidth);
+                return decoded;
+            };
+        }
+
+        static void Finish(EnvironmentMapAsset& asset, Decoded decoded)
+        {
+            const EnvironmentImage& image = decoded.Image;
+            asset.m_Texture = Texture2D::Create(image.Width, image.Height, ToHalfPixels(image), {
+                .Format       = ImageFormat::RGBA16F,
+                .Filter       = TextureFilter::Linear,
+                .Wrap         = TextureWrap::Repeat,
+                .GenerateMips = true
+            });
+            asset.m_Probe = std::move(decoded.Probe);
+            asset.m_SourceSize = decoded.SourceSize;
+        }
+
+        static void OnSettled(EnvironmentMapAsset& asset) { ++asset.m_Revision; }
+    };
+
+    template<>
+    struct AsyncAssetTraits<FontAsset>
+    {
+        using Decoded = FontAtlasData;
+
+        static constexpr std::string_view Name = "font";
+
+        [[nodiscard]] static Ref<FontAsset> CreatePlaceholder(const UUID handle)
+        {
+            return MakeRef<FontAsset>(handle);
+        }
+
+        [[nodiscard]] static Result<AsyncJob<Decoded>> PrepareJob(const UUID handle)
+        {
+            if (AssetRegistry::IsPacked())
+            {
+                std::string entry = AssetRegistry::FontAtlasEntry(handle);
+                if (AssetRegistry::ContainsFile(entry))
+                {
+                    return [entry = std::move(entry), source = AssetRegistry::GetSource()]() -> Result<Decoded>
+                    {
+                        const Result<std::vector<std::byte>> file = source.Read(entry);
+                        if (!file)
+                            return Unexpected(file.error());
+                        return DeserializeFontAtlas(*file);
+                    };
+                }
+            }
+
+            if (handle == BuiltInFont)
+            {
+                return [path = GetBuiltInFontPath()]() -> Result<Decoded>
+                {
+                    const Result<std::vector<std::byte>> file = ReadBinaryFile(path);
+                    if (!file)
+                        return Unexpected(file.error());
+
+                    fs::path prebuilt = path;
+                    prebuilt.replace_extension(FontAtlasExtension);
+
+                    return LoadOrBuildFontAtlas(*file, prebuilt, StoredFontAtlas::Prebuilt);
+                };
+            }
+
+            AssetMetadata metadata;
+            if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Font)
+                return Unexpected("{} is not a known font", static_cast<u64>(handle));
+
+            return [path = metadata.Path, source = AssetRegistry::GetSource(),
+                    cached = AssetManager::GetFontCacheFile(handle)]() -> Result<Decoded>
+            {
+                const Result<std::vector<std::byte>> file = source.Read(path);
+                if (!file)
+                    return Unexpected(file.error());
+                return LoadOrBuildFontAtlas(*file, cached, StoredFontAtlas::Cache);
+            };
+        }
+
+        static void Finish(FontAsset& asset, Decoded decoded)
+        {
+            asset.m_Font = MakeRef<Font>(std::move(decoded));
+        }
+    };
+
     MaterialData DocumentAssetTraits<MaterialAsset>::ReadSubAsset(const AssetMetadata& metadata)
     {
         return ReadModelMaterial(metadata);
     }
 
-    Ref<TextureAsset> AssetManager::LoadTexture2D(const UUID handle)
-    {
-        if (const auto it = s_Assets.find(handle); it != s_Assets.end())
-            return it->second;
-
-        auto asset = MakeRef<TextureAsset>(handle, Fallback());
-        s_Assets.emplace(handle, asset);
-
-        AssetMetadata metadata;
-        if (AssetRegistry::TryGetMetadata(handle, metadata) && metadata.Type == AssetType::Texture2D)
-            RequestLoad(handle, metadata);
-        else
-        {
-            CORE_ERROR("AssetManager: {} is not a known texture asset", static_cast<u64>(handle));
-            asset->m_State = AssetLoadState::Failed;
-        }
-
-        return asset;
-    }
+    Ref<TextureAsset> AssetManager::LoadTexture2D(const UUID handle) { return Async<TextureAsset>().Load(handle); }
 
     Ref<TextureAsset> AssetManager::LoadTexture2D(const fs::path& relativePath)
     {
@@ -568,107 +646,7 @@ namespace ByteForge
 
 #undef BYTEFORGE_INSTANTIATE_DOCUMENT_ASSET
 
-    void AssetManager::RequestFontLoad(const UUID handle)
-    {
-        if (AssetRegistry::IsPacked())
-        {
-            std::string entry = AssetRegistry::FontAtlasEntry(handle);
-            if (AssetRegistry::ContainsFile(entry))
-            {
-                s_PendingFonts.insert_or_assign(handle, JobSystem::Submit(
-                    [entry = std::move(entry), source = AssetRegistry::GetSource()]() -> Result<FontAtlasData>
-                {
-                    const Result<std::vector<std::byte>> file = source.Read(entry);
-                    if (!file)
-                        return Unexpected(file.error());
-                    return DeserializeFontAtlas(*file);
-                }));
-                return;
-            }
-        }
-
-        if (handle == BuiltInFont)
-        {
-            s_PendingFonts.insert_or_assign(handle, JobSystem::Submit([path = GetBuiltInFontPath()]()
-                -> Result<FontAtlasData>
-            {
-                const Result<std::vector<std::byte>> file = ReadBinaryFile(path);
-                if (!file)
-                    return Unexpected(file.error());
-
-                fs::path prebuilt = path;
-                prebuilt.replace_extension(FontAtlasExtension);
-
-                return LoadOrBuildFontAtlas(*file, prebuilt, StoredFontAtlas::Prebuilt);
-            }));
-            return;
-        }
-
-        AssetMetadata metadata;
-        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::Font)
-        {
-            CORE_ERROR("AssetManager: {} is not a known font", static_cast<u64>(handle));
-            s_Fonts.at(handle)->m_State = AssetLoadState::Failed;
-            return;
-        }
-
-        s_PendingFonts.insert_or_assign(handle, JobSystem::Submit(
-            [path = metadata.Path, source = AssetRegistry::GetSource(), cached = GetFontCacheFile(handle)]()
-                -> Result<FontAtlasData>
-        {
-            const Result<std::vector<std::byte>> file = source.Read(path);
-            if (!file)
-                return Unexpected(file.error());
-            return LoadOrBuildFontAtlas(*file, cached, StoredFontAtlas::Cache);
-        }));
-    }
-
-    void AssetManager::FinishFontLoads()
-    {
-        for (auto it = s_PendingFonts.begin(); it != s_PendingFonts.end();)
-        {
-            if (it->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-            {
-                ++it;
-                continue;
-            }
-
-            FontAsset& asset = *s_Fonts.at(it->first);
-            Result<FontAtlasData> atlas = it->second.get();
-            it = s_PendingFonts.erase(it);
-
-            const u64 handle = static_cast<u64>(asset.GetHandle());
-            try
-            {
-                if (!atlas)
-                    throw Error(atlas.error());
-
-                asset.m_Font = MakeRef<Font>(std::move(*atlas));
-                asset.m_State = AssetLoadState::Loaded;
-            } catch (const std::exception& e)
-            {
-                if (handle == 0)
-                    CORE_ERROR("AssetManager: cannot load the built-in font: {}", e.what());
-                else
-                    CORE_ERROR("AssetManager: failed to load font {}: {}", handle, e.what());
-
-                if (asset.m_State != AssetLoadState::Loaded)
-                    asset.m_State = AssetLoadState::Failed;
-            }
-        }
-    }
-
-    Ref<FontAsset> AssetManager::LoadFont(const UUID handle)
-    {
-        if (const auto it = s_Fonts.find(handle); it != s_Fonts.end())
-            return it->second;
-
-        auto asset = MakeRef<FontAsset>(handle);
-        s_Fonts.emplace(handle, asset);
-
-        RequestFontLoad(handle);
-        return asset;
-    }
+    Ref<FontAsset> AssetManager::LoadFont(const UUID handle) { return Async<FontAsset>().Load(handle); }
 
     Ref<const ModelData> AssetManager::LoadModel(const UUID handle)
     {
@@ -949,24 +927,7 @@ namespace ByteForge
         return extracted;
     }
 
-    Ref<EnvironmentMapAsset> AssetManager::LoadEnvironmentMap(const UUID handle)
-    {
-        if (const auto it = s_EnvironmentMaps.find(handle); it != s_EnvironmentMaps.end())
-            return it->second;
-
-        auto asset = MakeRef<EnvironmentMapAsset>(handle, BlackTexture());
-        s_EnvironmentMaps.emplace(handle, asset);
-
-        AssetMetadata metadata;
-        if (!AssetRegistry::TryGetMetadata(handle, metadata) || metadata.Type != AssetType::EnvironmentMap)
-        {
-            CORE_ERROR("AssetManager: {} is not a known environment map", static_cast<u64>(handle));
-            asset->m_State = AssetLoadState::Failed;
-        } else
-            RequestEnvironmentLoad(handle, metadata);
-
-        return asset;
-    }
+    Ref<EnvironmentMapAsset> AssetManager::LoadEnvironmentMap(const UUID handle) { return Async<EnvironmentMapAsset>().Load(handle); }
 
     Result<UUID> AssetManager::CreateScriptGraph(const fs::path& relativePath)
     {
@@ -1089,8 +1050,7 @@ namespace ByteForge
 
                 Documents<MaterialAsset>().Reload(child, childMetadata);
 
-                if (s_Assets.contains(child))
-                    RequestLoad(child, childMetadata);
+                Async<TextureAsset>().Reload(child, childMetadata);
             }
             return;
         }
@@ -1100,15 +1060,6 @@ namespace ByteForge
             if (sprite->GetTextureAsset()->GetHandle() == handle)
                 RefreshSprite(*sprite);
         }
-
-        if (s_Assets.contains(handle))
-            RequestLoad(handle, metadata);
-
-        if (s_Fonts.contains(handle))
-            RequestFontLoad(handle);
-
-        if (s_EnvironmentMaps.contains(handle))
-            RequestEnvironmentLoad(handle, metadata);
 
         ForEachStore([&](AssetStore& store) { store.Reload(handle, metadata); });
 
@@ -1127,8 +1078,8 @@ namespace ByteForge
 
         for (const UUID handle : assets)
         {
-            if (s_Assets.contains(handle) || Documents<MaterialAsset>().Contains(handle) ||
-                s_Shaders.contains(handle) || s_EnvironmentMaps.contains(handle))
+            if (Async<TextureAsset>().Contains(handle) || Documents<MaterialAsset>().Contains(handle) ||
+                s_Shaders.contains(handle) || Async<EnvironmentMapAsset>().Contains(handle))
                 add(handle);
         }
 
@@ -1155,76 +1106,7 @@ namespace ByteForge
 
     void AssetManager::Update()
     {
-        FinishFontLoads();
-
-        for (auto it = s_Pending.begin(); it != s_Pending.end();)
-        {
-            if (it->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-            {
-                ++it;
-                continue;
-            }
-
-            TextureAsset& asset = *s_Assets.at(it->first);
-            DecodedTexture decoded = it->second.get();
-            it = s_Pending.erase(it);
-
-            try
-            {
-                if (!decoded.Error.empty())
-                    throw Error(decoded.Error);
-
-                const DecodedImage& image = decoded.Image;
-                asset.m_Texture = Texture2D::Create(image.Width, image.Height, image.Pixels, decoded.Settings);
-                asset.m_State = AssetLoadState::Loaded;
-            } catch (const std::exception& e)
-            {
-                CORE_ERROR("AssetManager: failed to load texture {}: {}",
-                           static_cast<u64>(asset.GetHandle()), e.what());
-
-                if (asset.m_State != AssetLoadState::Loaded)
-                    asset.m_State = AssetLoadState::Failed;
-            }
-        }
-
-        for (auto it = s_PendingEnvironments.begin(); it != s_PendingEnvironments.end();)
-        {
-            if (it->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-            {
-                ++it;
-                continue;
-            }
-
-            EnvironmentMapAsset& asset = *s_EnvironmentMaps.at(it->first);
-            DecodedEnvironment decoded = it->second.get();
-            it = s_PendingEnvironments.erase(it);
-
-            try
-            {
-                if (!decoded.Error.empty())
-                    throw Error(decoded.Error);
-
-                const EnvironmentImage& image = decoded.Image;
-                asset.m_Texture = Texture2D::Create(image.Width, image.Height, ToHalfPixels(image), {
-                    .Format       = ImageFormat::RGBA16F,
-                    .Filter       = TextureFilter::Linear,
-                    .Wrap         = TextureWrap::Repeat,
-                    .GenerateMips = true
-                });
-                asset.m_Probe = std::move(decoded.Probe);
-                asset.m_SourceSize = decoded.SourceSize;
-                asset.m_State = AssetLoadState::Loaded;
-            } catch (const std::exception& e)
-            {
-                CORE_ERROR("AssetManager: failed to load environment map {}: {}",
-                           static_cast<u64>(asset.GetHandle()), e.what());
-
-                if (asset.m_State != AssetLoadState::Loaded)
-                    asset.m_State = AssetLoadState::Failed;
-            }
-
-            ++asset.m_Revision;
-        }
+        ForEachStore([](AssetStore& store) { store.Update(); });
 
         for (auto it = s_PendingModels.begin(); it != s_PendingModels.end();)
         {
@@ -1243,21 +1125,15 @@ namespace ByteForge
 
     void AssetManager::Clear()
     {
-        s_Pending.clear();
-        s_Assets.clear();
         s_Sprites.clear();
         ForEachStore([](AssetStore& store) { store.Clear(); });
         s_Shaders.clear();
         s_DefaultSpriteMaterial.reset();
         s_DefaultMeshMaterial.reset();
-        s_PendingFonts.clear();
-        s_Fonts.clear();
         s_Meshes.clear();
         s_MeshMaterials.clear();
         s_PendingModels.clear();
         s_Models.clear();
-        s_PendingEnvironments.clear();
-        s_EnvironmentMaps.clear();
         s_BlackTexture.reset();
         s_Fallback.reset();
         Prefab::Clear();

@@ -18,7 +18,8 @@ namespace ByteForge
         [[nodiscard]] AssetLoadState GetState() const { return m_State; }
 
     private:
-        friend class AssetManager;
+        template<typename> friend class AsyncStore;
+        template<typename> friend struct AsyncAssetTraits;
 
         UUID m_Handle;
         Ref<Font> m_Font;

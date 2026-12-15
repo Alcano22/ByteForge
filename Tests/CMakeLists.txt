@@ -78,6 +78,7 @@ add_executable(ByteForgeTests
         src/Assets/AssetSyncTests.cpp
         src/Assets/AnimationClipAssetTests.cpp
         src/Assets/PhysicsMaterialTests.cpp
+        src/Assets/AsyncStoreTests.cpp
         src/Project/ProjectTests.cpp
         src/Project/ProjectSettingsTests.cpp
         src/Project/RecentProjectsTests.cpp
@@ -90,7 +91,7 @@ add_executable(ByteForgeTests
         src/Hub/DotNetPackageTests.cpp
 )
 
-target_include_directories(ByteForgeTests PRIVATE src)
+target_include_directories(ByteForgeTests PRIVATE src ${CMAKE_SOURCE_DIR}/Engine/src)
 
 target_compile_definitions(ByteForgeTests PRIVATE
         BYTEFORGE_TEST_FONT="${CMAKE_SOURCE_DIR}/Engine/resources/fonts/inter_regular.ttf"

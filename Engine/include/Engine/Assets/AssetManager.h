@@ -97,9 +97,6 @@ namespace ByteForge
         static void ReloadChanged(std::span<const UUID> assets, std::span<const fs::path> files);
 
     private:
-        static void RequestFontLoad(UUID handle);
-        static void FinishFontLoads();
-
         static void RefreshSprite(Sprite& sprite);
     };
 }
