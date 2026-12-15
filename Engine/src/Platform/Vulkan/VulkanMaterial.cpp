@@ -7,6 +7,7 @@
 #include "Platform/Vulkan/VulkanTexture2D.h"
 #include "Platform/Vulkan/VulkanSampledTexture.h"
 #include "Platform/Vulkan/VulkanUniformBuffer.h"
+#include "Platform/Vulkan/VulkanStorageBuffer.h"
 
 #include <algorithm>
 #include <cstring>
@@ -42,6 +43,11 @@ namespace ByteForge
 
                 case VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE:
                     m_TextureSlots.push_back({ .Name = binding.Name, .ImageBinding = binding.Binding });
+                    break;
+
+                case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
+                    m_BufferSlots.push_back({ .Name = binding.Name, .Binding = binding.Binding,
+                                              .ReadOnly = binding.ReadOnly });
                     break;
 
                 default: break;
@@ -149,12 +155,47 @@ namespace ByteForge
         std::ranges::fill(m_FrameDirty, true);
     }
 
+    void VulkanMaterial::SetStorageBuffer(const std::string_view name, const Ref<StorageBuffer>& buffer)
+    {
+        const auto slot = std::ranges::find(m_BufferSlots, name, &StorageBufferSlot::Name);
+        if (slot == m_BufferSlots.end())
+        {
+            std::string available;
+            for (const StorageBufferSlot& other : m_BufferSlots)
+            {
+                if (!available.empty())
+                    available += ", ";
+                available += other.Name;
+            }
+
+            throw Error("Shader has no storage buffer '{}' (storage buffers: {}); note that the shader compiler "
+                        "removes resources the shader does not use", name, available.empty() ? "none" : available);
+        }
+
+        if (!buffer)
+            throw LogicError("Storage buffer '{}' must not be null", name);
+
+        if (slot->Buffer == buffer) return;
+
+        if (WasDrawnThisFrame())
+            throw LogicError("Storage buffer '{}' changed after it was used in the same frame", name);
+
+        slot->Buffer = buffer;
+        std::ranges::fill(m_FrameDirty, true);
+    }
+
     void VulkanMaterial::Flush()
     {
         for (const TextureSlot& slot : m_TextureSlots)
         {
             if (!slot.Texture)
                 throw LogicError("Material texture '{}' was not set before drawing", slot.Name);
+        }
+
+        for (const StorageBufferSlot& slot : m_BufferSlots)
+        {
+            if (!slot.Buffer)
+                throw LogicError("Storage buffer '{}' was not set before use", slot.Name);
         }
 
         m_LastDrawFrame = VulkanContext::Get().GetFrameData().GetFrameNumber();
@@ -168,6 +209,7 @@ namespace ByteForge
             m_Buffer->SetData(m_Shadow.data(), static_cast<u32>(m_Shadow.size()));
 
         WriteTextureDescriptors(frame);
+        WriteStorageBufferDescriptors(frame);
 
         m_FrameDirty[frame] = false;
     }
@@ -227,6 +269,35 @@ namespace ByteForge
                 .descriptorCount = 1,
                 .descriptorType  = VK_DESCRIPTOR_TYPE_SAMPLER,
                 .pImageInfo      = &imageInfos.back()
+            });
+        }
+
+        vkUpdateDescriptorSets(VulkanContext::Get().GetDevice().GetHandle(),
+                               static_cast<u32>(writes.size()), writes.data(), 0, nullptr);
+    }
+
+    void VulkanMaterial::WriteStorageBufferDescriptors(const u32 frame) const
+    {
+        if (m_BufferSlots.empty()) return;
+
+        std::vector<VkDescriptorBufferInfo> bufferInfos;
+        bufferInfos.reserve(m_BufferSlots.size());
+
+        std::vector<VkWriteDescriptorSet> writes;
+        writes.reserve(m_BufferSlots.size());
+
+        for (const StorageBufferSlot& slot : m_BufferSlots)
+        {
+            const auto& buffer = static_cast<const VulkanStorageBuffer&>(*slot.Buffer);
+
+            bufferInfos.push_back({ .buffer = buffer.GetHandle(), .offset = 0, .range = VK_WHOLE_SIZE });
+            writes.push_back({
+                .sType           = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET,
+                .dstSet          = m_Sets[frame],
+                .dstBinding      = slot.Binding,
+                .descriptorCount = 1,
+                .descriptorType  = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                .pBufferInfo     = &bufferInfos.back()
             });
         }
 

@@ -130,12 +130,15 @@ namespace ByteForge
                 throw Error("Descriptor arrays are not supported yet");
 
             ReflectedDescriptorBinding reflected{
-                .Name    = binding->name != nullptr ? binding->name : "",
-                .Set     = binding->set,
-                .Binding = binding->binding,
-                .Type    = static_cast<VkDescriptorType>(binding->descriptor_type),
-                .Stages  = vkStage,
-                .Size    = binding->block.size
+                .Name     = binding->name != nullptr ? binding->name : "",
+                .Set      = binding->set,
+                .Binding  = binding->binding,
+                .Type     = static_cast<VkDescriptorType>(binding->descriptor_type),
+                .Stages   = vkStage,
+                .Size     = binding->block.size,
+                .ReadOnly = binding->resource_type == SPV_REFLECT_RESOURCE_FLAG_SRV ||
+                            (binding->decoration_flags & SPV_REFLECT_DECORATION_NON_WRITABLE) != 0 ||
+                            (binding->block.decoration_flags & SPV_REFLECT_DECORATION_NON_WRITABLE) != 0
             };
 
             for (u32 i = 0; i < binding->block.member_count; ++i)
@@ -234,6 +237,7 @@ namespace ByteForge
                             binding.Set, binding.Binding);
             }
 
+            existing->ReadOnly = existing->ReadOnly && binding.ReadOnly;
             existing->Stages |= binding.Stages;
         }
 

@@ -55,8 +55,6 @@ namespace ByteForge
         static void DispatchRaw(const Ref<ComputeKernel>& kernel, const DispatchSize& groups,
                                 std::span<const std::byte> pushConstants);
 
-        [[nodiscard]] static DispatchSize GroupsForThreads(const Ref<Material>& material, const DispatchSize& threads);
-
         static void EndFrame();
 
         static void BeginRenderTarget(const Ref<RenderTarget>& target,

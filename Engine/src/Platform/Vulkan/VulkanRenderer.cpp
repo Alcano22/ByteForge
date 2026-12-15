@@ -9,8 +9,10 @@
 #include "Platform/Vulkan/VulkanSyncObjects.h"
 #include "Platform/Vulkan/VulkanVertexBuffer.h"
 #include "Platform/Vulkan/VulkanIndexBuffer.h"
+#include "Platform/Vulkan/VulkanStorageBuffer.h"
 #include "Platform/Vulkan/VulkanHelpers.h"
 #include "Engine/Renderer/Mesh.h"
+#include "Renderer/StorageAccess.h"
 
 #include <algorithm>
 #include <format>
@@ -26,6 +28,43 @@ namespace ByteForge
 
         constexpr VkPipelineStageFlags2 DepthStages = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
                                                     | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+
+        constexpr VkPipelineStageFlags2 GraphicsReadStages = VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT
+                                                           | VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT
+                                                           | VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT
+                                                           | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+
+        constexpr VkAccessFlags2 GraphicsReadAccess = VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT
+                                                    | VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT
+                                                    | VK_ACCESS_2_INDEX_READ_BIT
+                                                    | VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
+
+        void CmdMemoryBarrier(const VkCommandBuffer commandBuffer, const VkMemoryBarrier2& barrier)
+        {
+            const VkDependencyInfo dependency{
+                .sType              = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+                .memoryBarrierCount = 1,
+                .pMemoryBarriers    = &barrier
+            };
+            vkCmdPipelineBarrier2(commandBuffer, &dependency);
+        }
+
+        void CmdComputeBarrier(const VkCommandBuffer commandBuffer, const ComputeHazards& hazards)
+        {
+            VkPipelineStageFlags2 sourceStages = 0;
+            if (hazards.AfterComputeWrite || hazards.AfterComputeRead)
+                sourceStages |= VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+            if (hazards.AfterGraphicsRead)
+                sourceStages |= GraphicsReadStages;
+
+            CmdMemoryBarrier(commandBuffer, {
+                .sType         = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+                .srcStageMask  = sourceStages,
+                .srcAccessMask = hazards.AfterComputeWrite ? VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT : VkAccessFlags2{ 0 },
+                .dstStageMask  = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                .dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT
+            });
+        }
 
         DrawRange ResolveDrawRange(const DrawRange& range, const u32 available, const bool indexed)
         {
@@ -163,6 +202,12 @@ namespace ByteForge
 
         vulkanMaterial.Flush();
 
+        for (const VulkanMaterial::StorageBufferSlot& slot : vulkanMaterial.GetStorageBuffers())
+        {
+            RecordGraphicsRead(static_cast<const VulkanStorageBuffer&>(*slot.Buffer).GetAccessState(),
+                               m_FrameData.GetFrameNumber());
+        }
+
         if (m_FrameSkipped || resolved.Count == 0) return;
 
         RecordDraw(vulkanMaterial, pushConstants, vertexBufferHandle, indexBufferHandle, resolved);
@@ -194,6 +239,21 @@ namespace ByteForge
         if (m_FrameSkipped || groups.X == 0 || groups.Y == 0 || groups.Z == 0) return;
 
         EndRendering();
+
+        std::vector<StorageUse> uses;
+        uses.reserve(vulkanMaterial.GetStorageBuffers().size());
+        for (const VulkanMaterial::StorageBufferSlot& slot : vulkanMaterial.GetStorageBuffers())
+        {
+            uses.push_back({ .State = &static_cast<const VulkanStorageBuffer&>(*slot.Buffer).GetAccessState(),
+                             .Write = !slot.ReadOnly });
+        }
+
+        const ComputeHazards hazards = FindComputeHazards(uses);
+        if (hazards.Any())
+            CmdComputeBarrier(m_CurrentCommandBuffer, hazards);
+
+        if (RecordComputeUses(uses, hazards.Any(), m_FrameData.GetFrameNumber()))
+            m_ComputeWritesPending = true;
 
         const VkPipelineLayout pipelineLayout = pipeline.GetLayoutHandle();
         const VkDescriptorSet frameSet = m_FrameData.GetSet(m_CurrentFrame);
@@ -535,6 +595,8 @@ namespace ByteForge
                                         const VkImageView depthView, const VkAttachmentLoadOp depthLoadOp,
                                         const VkAttachmentStoreOp depthStoreOp)
     {
+        FlushComputeWrites();
+
         const VkRenderingAttachmentInfo depthAttachment{
             .sType       = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
             .imageView   = depthView,
@@ -578,5 +640,20 @@ namespace ByteForge
         m_ActivePass = Pass::None;
         m_ActiveColorFormats.clear();
         m_ActiveDepthFormat = VK_FORMAT_UNDEFINED;
+    }
+
+    void VulkanRenderer::FlushComputeWrites()
+    {
+        if (!m_ComputeWritesPending) return;
+
+        CmdMemoryBarrier(m_CurrentCommandBuffer, {
+            .sType         = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+            .srcStageMask  = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+            .srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+            .dstStageMask  = GraphicsReadStages,
+            .dstAccessMask = GraphicsReadAccess
+        });
+
+        m_ComputeWritesPending = false;
     }
 }

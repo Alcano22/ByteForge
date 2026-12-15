@@ -74,6 +74,8 @@ namespace ByteForge
                             VkAttachmentStoreOp depthStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE);
         void EndRendering();
 
+        void FlushComputeWrites();
+
     private:
         VulkanDevice& m_Device;
         VulkanSwapchain* m_Swapchain;
@@ -95,5 +97,6 @@ namespace ByteForge
         VkFormat m_ActiveDepthFormat = VK_FORMAT_UNDEFINED;
 
         std::optional<ViewportRect> m_SwapchainViewport;
+        bool m_ComputeWritesPending = false;
     };
 }

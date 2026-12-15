@@ -152,11 +152,13 @@ namespace ByteForge
             }
         }
 
-        void ValidateShaderResources(const ShaderReflection& reflection, const VkPhysicalDeviceLimits& limits)
+        void ValidateShaderResources(const ShaderReflection& reflection, const VkPhysicalDeviceLimits& limits,
+                                     const ShaderKind kind)
         {
             u32 uniformBuffers = 0;
             u32 sampledImages = 0;
             u32 samplers = 0;
+            u32 storageBuffers = 0;
 
             for (const ReflectedDescriptorBinding& binding : reflection.Bindings)
             {
@@ -185,6 +187,17 @@ namespace ByteForge
                         case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER: ++uniformBuffers; break;
                         case VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE:  ++sampledImages;  break;
                         case VK_DESCRIPTOR_TYPE_SAMPLER:        ++samplers;       break;
+
+                        case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
+                            if (!binding.ReadOnly && kind != ShaderKind::Compute)
+                            {
+                                throw Error("'{}' (set 1, binding {}) is a RWStructuredBuffer, but only compute "
+                                            "shaders may write storage buffers, use StructuredBuffer here",
+                                            binding.Name, binding.Binding);
+                            }
+                            ++storageBuffers;
+                            break;
+
                         default:
                             throw Error(
                                 "Unsupported shader resource '{}' ({}, set 1, binding {}): materials support one "
@@ -217,6 +230,18 @@ namespace ByteForge
                 throw Error("This GPU supports {} textures and {} samplers per shader stage, but the material shader "
                             "declares {} and {}", limits.maxPerStageDescriptorSampledImages,
                             limits.maxPerStageDescriptorSamplers, sampledImages, samplers);
+            }
+
+            if (storageBuffers > VulkanDescriptorAllocator::MaxStorageBuffersPerSet)
+            {
+                throw Error("A shader supports at most {} storage buffers in set 1, but it declares {}",
+                            VulkanDescriptorAllocator::MaxStorageBuffersPerSet, storageBuffers);
+            }
+
+            if (storageBuffers > limits.maxPerStageDescriptorStorageBuffers)
+            {
+                throw Error("This GPU supports {} storage buffers per shader stage, but the shader declares {}",
+                            limits.maxPerStageDescriptorStorageBuffers, storageBuffers);
             }
 
             for (const ReflectedDescriptorBinding& sampler : reflection.Bindings)
@@ -276,7 +301,7 @@ namespace ByteForge
         VkPhysicalDeviceProperties deviceProperties;
         vkGetPhysicalDeviceProperties(m_Device.GetPhysicalDevice(), &deviceProperties);
 
-        ValidateShaderResources(reflection, deviceProperties.limits);
+        ValidateShaderResources(reflection, deviceProperties.limits, ShaderKind::Graphics);
         CreateMaterialSetLayout(reflection);
         CreatePipelineLayout(reflection.PushConstants);
         CreatePipeline(spec, shader);
@@ -299,7 +324,7 @@ namespace ByteForge
         VkPhysicalDeviceProperties deviceProperties;
         vkGetPhysicalDeviceProperties(m_Device.GetPhysicalDevice(), &deviceProperties);
 
-        ValidateShaderResources(reflection, deviceProperties.limits);
+        ValidateShaderResources(reflection, deviceProperties.limits, ShaderKind::Compute);
         ValidateWorkgroupSize(shader.GetWorkgroupSize(), deviceProperties.limits);
         CreateMaterialSetLayout(reflection);
         CreatePipelineLayout(reflection.PushConstants);

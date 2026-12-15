@@ -130,14 +130,6 @@ namespace ByteForge
         RenderBackend::Get().Dispatch(*kernel->m_Bindings, groups, pushConstants);
     }
 
-    DispatchSize Renderer::GroupsForThreads(const Ref<Material>& material, const DispatchSize& threads)
-    {
-        if (!material)
-            throw LogicError("Renderer::GroupsForThreads: the material must not be null");
-
-        return ByteForge::GroupsForThreads(threads, material->GetPipeline()->GetWorkgroupSize());
-    }
-
     void Renderer::BeginRenderTarget(const Ref<RenderTarget>& target, const RenderTargetLoad load)
     {
         if (!target)

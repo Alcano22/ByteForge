@@ -31,6 +31,7 @@ namespace ByteForge
         VkDescriptorType Type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
         VkShaderStageFlags Stages = 0;
         u32 Size = 0;
+        bool ReadOnly = false;
         std::vector<ReflectedBlockMember> Members;
     };
 
