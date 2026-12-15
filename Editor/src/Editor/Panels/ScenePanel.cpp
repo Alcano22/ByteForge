@@ -87,6 +87,20 @@ namespace ByteForge
             { .Value = SceneViewMode::View3D, .Label = "3D" }
         }};
 
+        struct ShadingInfo
+        {
+            MeshShading Shading;
+            const char* Name;
+            const char* Tooltip;
+        };
+
+        constexpr std::array Shadings{
+            ShadingInfo{ MeshShading::Wireframe, "Wire",   "Wireframe: every edge, see-through"                },
+            ShadingInfo{ MeshShading::Flat,      "Flat",   "Flat Color: base color and textures, no lighting"  },
+            ShadingInfo{ MeshShading::Shaded,    "Shaded", "Shaded: scene lights on a plain background"        },
+            ShadingInfo{ MeshShading::Full,      "Render", "Render: environment, HDRI, bloom, AO and TAA"      }
+        };
+
         constexpr f32 UnboundedView = 1e30f;
 
         struct ToolInfo
@@ -240,8 +254,19 @@ namespace ByteForge
         const Entity gameCamera = scene->GetPrimaryCamera();
         TonemapSettings tonemap = gameCamera.IsValid() ? gameCamera.GetComponent<CameraComponent>().Tonemap
                                                        : TonemapSettings{};
-        tonemap.AntiAliasing = m_AntiAliasing;
-        tonemap.Bloom.Enabled = tonemap.Bloom.Enabled && m_ShowBloom;
+
+        const MeshShading shading = view3D ? m_Shading : MeshShading::Full;
+        const bool render = shading == MeshShading::Full;
+
+        tonemap.AntiAliasing = !render && m_AntiAliasing == AntiAliasingMode::TAA ? AntiAliasingMode::FXAA
+                                                                                  : m_AntiAliasing;
+        tonemap.Bloom.Enabled = tonemap.Bloom.Enabled && m_ShowBloom && render;
+
+        MeshRenderer& meshRenderer = m_Canvas.GetMeshRenderer();
+        meshRenderer.SetShading(shading);
+        meshRenderer.SetShadowCascadeDebug(view3D && m_ShowCascades);
+        meshRenderer.SetAmbientOcclusionDebug(view3D && m_ShowOcclusion && render);
+        m_Canvas.SetMotionVectorDebug(view3D && m_ShowMotion);
 
         m_Canvas.GetMeshRenderer().SetShadowCascadeDebug(view3D && m_ShowCascades);
         m_Canvas.GetMeshRenderer().SetAmbientOcclusionDebug(view3D && m_ShowOcclusion);
@@ -254,7 +279,7 @@ namespace ByteForge
             },
             [&](MeshRenderer& meshes)
             {
-                m_SceneRenderer.RenderMeshes(*scene, meshes, camera, view3D);
+                m_SceneRenderer.RenderMeshes(*scene, meshes, camera, view3D && render);
             },
             [&](Renderer2D& sprites, LineRenderer& lines)
             {
@@ -313,6 +338,9 @@ namespace ByteForge
 
             DrawListenerIcons();
             DrawToolOverlay();
+
+            if (Is3D())
+                DrawShadingOverlay();
 
             const bool painting = HandleTilePainting();
             const bool gizmoOwnsPointer = !painting && DrawTransformGizmo();
@@ -743,13 +771,48 @@ namespace ByteForge
             ImGui::SameLine();
             EditorUI::ToggleButton("motion", m_ShowMotion, MotionOptions);
 
+            ImGui::BeginDisabled(m_Shading != MeshShading::Full);
+
             ImGui::SameLine();
             EditorUI::ToggleButton("bloom", m_ShowBloom, BloomOptions);
 
             ImGui::SameLine();
             EditorUI::ToggleButton("occlusion", m_ShowOcclusion, OcclusionOptions);
+
+            ImGui::EndDisabled();
         }
 
+        ImGui::NewLine();
+    }
+
+    void ScenePanel::DrawShadingOverlay()
+    {
+        const ImGuiStyle& style = ImGui::GetStyle();
+
+        f32 width = 0.0f;
+        for (const ShadingInfo& info : Shadings)
+            width += ImGui::CalcTextSize(info.Name).x + style.FramePadding.x * 2.0f;
+        width += style.ItemSpacing.x * 0.5f * static_cast<f32>(Shadings.size() - 1);
+
+        const ImVec2 min = m_Canvas.GetScreenMin();
+        const f32 right = min.x + m_Canvas.GetSize().x - OverlayMargin;
+        ImGui::SetCursorScreenPos(ImVec2(right - width, min.y + OverlayMargin));
+
+        for (const ShadingInfo& info : Shadings)
+        {
+            const bool active = m_Shading == info.Shading;
+            if (active)
+                ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+
+            if (ImGui::Button(info.Name))
+                m_Shading = info.Shading;
+
+            if (active)
+                ImGui::PopStyleColor();
+
+            ImGui::SetItemTooltip("%s", info.Tooltip);
+            ImGui::SameLine(0.0f, style.ItemSpacing.x * 0.5f);
+        }
         ImGui::NewLine();
     }
 

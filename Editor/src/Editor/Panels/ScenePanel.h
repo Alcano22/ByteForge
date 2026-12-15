@@ -55,6 +55,7 @@ namespace ByteForge
         bool CollectOutline(Scene& scene, Entity selected, const Camera& camera);
 
         void DrawToolOverlay();
+        void DrawShadingOverlay();
 
         bool DrawTransformGizmo();
         void CommitDrag(Entity entity);
@@ -126,6 +127,7 @@ namespace ByteForge
         bool m_ShowMotion = false;
         bool m_ShowBloom = true;
         bool m_ShowOcclusion = false;
+        MeshShading m_Shading = MeshShading::Shaded;
         AntiAliasingMode m_AntiAliasing = AntiAliasingMode::FXAA;
         UIFrame m_UIFrame;
         std::optional<RectDrag> m_RectDrag;
