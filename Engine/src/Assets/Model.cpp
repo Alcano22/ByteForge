@@ -135,7 +135,7 @@ namespace ByteForge
         }
 
         void AddTexture(const fastgltf::Asset& asset, const fastgltf::TextureInfo& info,
-                        const std::string_view parameter, ModelMaterialData& material, bool& transformTaken)
+                        const std::string_view parameter, ModelMaterialData& material)
         {
             if (info.texCoordIndex != 0)
             {
@@ -146,14 +146,8 @@ namespace ByteForge
             if (info.transform)
             {
                 const fastgltf::TextureTransform& transform = *info.transform;
-                if (!transformTaken)
-                {
-                    material.Data.Parameters["u_UVScale"] = glm::vec2(transform.uvScale[0], transform.uvScale[1]);
-                    material.Data.Parameters["u_UVOffset"] = glm::vec2(transform.uvOffset[0], transform.uvOffset[1]);
-                    transformTaken = true;
-                } else
-                    material.Warnings.push_back(std::format("{} has its own texture transform, all maps use the first one",
-                                                            parameter));
+                material.Data.Parameters[std::string(parameter) + "Transform"] = glm::vec4(
+                    transform.uvScale[0], transform.uvScale[1], transform.uvOffset[0], transform.uvOffset[1]);
 
                 if (transform.rotation != 0.0f)
                     material.Warnings.push_back(std::format("the texture rotation of {} is ignored", parameter));
@@ -229,21 +223,21 @@ namespace ByteForge
 
             bool transformTaken = false;
             if (pbr.baseColorTexture.has_value())
-                AddTexture(asset, pbr.baseColorTexture.value(), "u_BaseColorMap", material, transformTaken);
+                AddTexture(asset, pbr.baseColorTexture.value(), "u_BaseColorMap", material);
             if (pbr.metallicRoughnessTexture.has_value())
-                AddTexture(asset, pbr.metallicRoughnessTexture.value(), "u_MetallicRoughnessMap", material, transformTaken);
+                AddTexture(asset, pbr.metallicRoughnessTexture.value(), "u_MetallicRoughnessMap", material);
             if (source.normalTexture.has_value())
             {
-                AddTexture(asset, source.normalTexture.value(), "u_NormalMap", material, transformTaken);
+                AddTexture(asset, source.normalTexture.value(), "u_NormalMap", material);
                 parameters["u_NormalScale"] = static_cast<f32>(source.normalTexture->scale);
             }
             if (source.occlusionTexture.has_value())
             {
-                AddTexture(asset, source.occlusionTexture.value(), "u_OcclusionMap", material, transformTaken);
+                AddTexture(asset, source.occlusionTexture.value(), "u_OcclusionMap", material);
                 parameters["u_OcclusionStrength"] = static_cast<f32>(source.occlusionTexture->strength);
             }
             if (source.emissiveTexture.has_value())
-                AddTexture(asset, source.emissiveTexture.value(), "u_EmissionMap", material, transformTaken);
+                AddTexture(asset, source.emissiveTexture.value(), "u_EmissionMap", material);
 
             return material;
         }

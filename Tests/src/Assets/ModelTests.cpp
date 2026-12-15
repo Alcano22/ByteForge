@@ -300,8 +300,8 @@ TEST_CASE("glTF materials become Mesh Standard values", "[assets][model][materia
     CHECK(Parameter<f32>(bricks, "u_AlphaCutoff") == 0.3f);
     CHECK(Parameter<f32>(bricks, "u_NormalScale") == 0.5f);
     CHECK(Parameter<f32>(bricks, "u_EmissionStrength") == 4.0f);
-    CHECK(Parameter<glm::vec2>(bricks, "u_UVScale") == glm::vec2(2.0f, 3.0f));
-    CHECK(Parameter<glm::vec2>(bricks, "u_UVOffset") == glm::vec2(0.5f, 0.0f));
+    CHECK(Parameter<glm::vec4>(bricks, "u_BaseColorMapTransform") == glm::vec4(2.0f, 3.0f, 0.5f, 0.0f));
+    CHECK_FALSE(bricks.Data.Parameters.contains("u_UVScale"));
 
     const glm::vec4 baseColor = Parameter<glm::vec4>(bricks, "u_BaseColor");
     CHECK_THAT(baseColor.g, WithinAbs(0.5, 1e-3));
@@ -470,4 +470,21 @@ TEST_CASE("glTF transmission becomes refracting glass", "[assets][model][materia
     CHECK_THAT(Parameter<f32>(glass, "u_IOR"), Catch::Matchers::WithinAbs(1.33, 1e-5));
     CHECK_THAT(Parameter<f32>(glass, "u_Thickness"), Catch::Matchers::WithinAbs(0.2, 1e-5));
     CHECK(glass.Warnings.empty());
+}
+
+TEST_CASE("Every glTF map keeps its own texture transform", "[assets][model][material]")
+{
+    std::string file(MaterialGltf);
+    constexpr std::string_view normal = R"("normalTexture": { "index": 1, "scale": 0.5 })";
+    file.replace(file.find(normal), normal.size(),
+                 R"("normalTexture": { "index": 1, "scale": 0.5, )"
+                 R"("extensions": { "KHR_texture_transform": { "scale": [ 4, 4 ], "offset": [ 0, 0.25 ] } } })");
+
+    const Result<ModelInfo> info = ReadModelInfo(Bytes(file));
+    RequireSuccess(info);
+
+    const ModelMaterialData& bricks = info->Materials[0];
+    CHECK(Parameter<glm::vec4>(bricks, "u_BaseColorMapTransform") == glm::vec4(2.0f, 3.0f, 0.5f, 0.0f));
+    CHECK(Parameter<glm::vec4>(bricks, "u_NormalMapTransform") == glm::vec4(4.0f, 4.0f, 0.0f, 0.25f));
+    CHECK(bricks.Warnings.empty());
 }

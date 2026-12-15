@@ -254,6 +254,19 @@ namespace ByteForge
                     (key == "tooltip" ? target.Tooltip : target.DisplayName) = std::string(value);
                     any = true;
                     i = end;
+                } else if (key == "uvtransform")
+                {
+                    const usize close = text.find(')', i);
+                    if (i >= text.size() || text[i] != '(' || close == std::string_view::npos)
+                        return Unexpected("line {}: write @uvtransform(texture)", line);
+
+                    const std::string_view texture = Trim(text.substr(i + 1, close - i - 1));
+                    if (texture.empty())
+                        return Unexpected("line {}: write @uvtransform(texture)", line);
+
+                    target.UVTransformOf = std::string(texture);
+                    any = true;
+                    i = close + 1;
                 } else
                     return Unexpected("line {}: unknown annotation '@{}'", line, key);
 
@@ -651,6 +664,23 @@ BYTEFORGE_SURFACE(MySurface)
             if (annotations != nullptr && annotations->NormalMap)
                 return Unexpected("'{}': @normal is for textures", value.Name);
 
+            if (annotations != nullptr && !annotations->UVTransformOf.empty())
+            {
+                if (value.Type != ShaderDataType::Float4)
+                    return Unexpected("'{}': @uvtransform needs a float4, tiling in xy and offset in zw", value.Name);
+
+                if (annotations->Color || annotations->Range || annotations->Toggle)
+                    return Unexpected("'{}': @uvtransform does not combine with @color, @range or @toggle", value.Name);
+
+                if (!std::ranges::contains(layout.Textures, annotations->UVTransformOf))
+                {
+                    return Unexpected("'{}': @uvtransform names '{}', which is no texture of this shader",
+                                      value.Name, annotations->UVTransformOf);
+                }
+
+                property.TransformsTexture = annotations->UVTransformOf;
+            }
+
             if (annotations != nullptr && !annotations->Default.empty())
             {
                 const u32 components = ComponentCount(property);
@@ -667,6 +697,8 @@ BYTEFORGE_SURFACE(MySurface)
                     return Unexpected("'{}': an int @default must be a whole number", value.Name);
             } else if (property.Type == ShaderPropertyType::Color)
                 property.Default = glm::vec4(1.0f);
+            else if (!property.TransformsTexture.empty())
+                property.Default = glm::vec4(1.0f, 1.0f, 0.0f, 0.0f);
             else if (property.Range)
                 property.Default.x = property.Range->x;
 
@@ -679,7 +711,7 @@ BYTEFORGE_SURFACE(MySurface)
 
             const ShaderAnnotations* annotations = annotationsOf(texture);
             if (annotations != nullptr && (annotations->Color || annotations->Range || annotations->Toggle ||
-                                           !annotations->Default.empty()))
+                                           !annotations->Default.empty() || !annotations->UVTransformOf.empty()))
                 return Unexpected("'{}': textures only take @name, @tooltip and @normal", texture);
 
             ShaderProperty property = makeProperty(texture, annotations);

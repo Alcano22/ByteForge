@@ -422,3 +422,38 @@ TEST_CASE("@name and @tooltip end at the next annotation", "[assets][shader]")
 
     CHECK(ParseError("// @name @tooltip Text\nfloat x;") == "line 1: @name needs a text");
 }
+
+TEST_CASE("@uvtransform ties a float4 to one of the shader's textures", "[assets][shader]")
+{
+    const ShaderSourceInfo info = Parse("// @domain Mesh\n// @uvtransform(u_Mask)\nfloat4 u_MaskTransform;\n");
+    CHECK(info.Annotations.at("u_MaskTransform").UVTransformOf == "u_Mask");
+
+    const ShaderMaterialLayout layout{
+        .Values   = { { "u_MaskTransform", ShaderDataType::Float4, 0, 16 } },
+        .Textures = { "u_Mask" },
+        .UniformBlockCount = 1
+    };
+
+    const Result<std::vector<ShaderProperty>> properties = BuildShaderProperties(layout, info);
+    RequireSuccess(properties);
+    REQUIRE(properties->size() == 2);
+    CHECK((*properties)[0].TransformsTexture == "u_Mask");
+    CHECK((*properties)[0].Default == glm::vec4(1.0f, 1.0f, 0.0f, 0.0f));
+
+    CHECK(ParseError("// @uvtransform\nfloat4 x;") == "line 1: write @uvtransform(texture)");
+
+    ShaderSourceInfo unknownTexture{ .Domain = ShaderDomain::Mesh };
+    unknownTexture.Annotations["u_MaskTransform"] = { .UVTransformOf = "u_Other" };
+    const auto unknown = BuildShaderProperties(layout, unknownTexture);
+    REQUIRE_FALSE(unknown);
+    CHECK(unknown.error() == "'u_MaskTransform': @uvtransform names 'u_Other', which is no texture of this shader");
+
+    const ShaderMaterialLayout float2Layout{
+        .Values   = { { "u_MaskTransform", ShaderDataType::Float2, 0, 8 } },
+        .Textures = { "u_Mask" },
+        .UniformBlockCount = 1
+    };
+    const auto wrongType = BuildShaderProperties(float2Layout, info);
+    REQUIRE_FALSE(wrongType);
+    CHECK(wrongType.error() == "'u_MaskTransform': @uvtransform needs a float4, tiling in xy and offset in zw");
+}

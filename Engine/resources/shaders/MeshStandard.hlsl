@@ -40,12 +40,22 @@
     float u_NormalScale;
     // @toggle @tooltip For DirectX-style normal maps (green down), e.g. from Unreal or some Substance exports
     int u_FlipGreen;
-    // @default(1, 1) @name Tiling @tooltip How often the maps repeat across the mesh; keep it positive, negative values mirror the maps and the normal map then lights the wrong way
+    // @default(1, 1) @name Tiling @tooltip How often all maps repeat across the mesh; each map can add its own tiling under its texture. Keep it positive, negative values mirror the maps and the normal map then lights the wrong way
     float2 u_UVScale;
-    // @default(0, 0) @name Offset @tooltip Shifts all maps, 1 is one full texture
+    // @default(0, 0) @name Offset @tooltip Shifts all maps, 1 is one full texture; each map can add its own offset under its texture
     float2 u_UVOffset;
     // @toggle @name Scale With Object @tooltip Tiling counts per meter instead of per mesh, so scaled objects show the maps at the same size
     int u_ScaleWithObject;
+    // @uvtransform(u_BaseColorMap)
+    float4 u_BaseColorMapTransform;
+    // @uvtransform(u_MetallicRoughnessMap)
+    float4 u_MetallicRoughnessMapTransform;
+    // @uvtransform(u_OcclusionMap)
+    float4 u_OcclusionMapTransform;
+    // @uvtransform(u_EmissionMap)
+    float4 u_EmissionMapTransform;
+    // @uvtransform(u_NormalMap)
+    float4 u_NormalMapTransform;
     // @range(0, 1) @default(0) @tooltip Share of light that passes through, like glass; needs Surface Transparent, best with Blend Premultiplied
     float u_Transmission;
     // @range(1, 2.5) @default(1.5) @name IOR @tooltip How strongly light bends inside: 1.33 water, 1.5 glass, 2.4 diamond
@@ -60,13 +70,13 @@ Surface StandardSurface(MeshVertexOutput input)
 {
     const float2 uv = MaterialUV(input, u_UVScale, u_UVOffset, u_ScaleWithObject != 0);
 
-    const float4 baseColor = u_BaseColorMap.Sample(u_BaseColorMapSampler, uv) * u_BaseColor;
+    const float4 baseColor = u_BaseColorMap.Sample(u_BaseColorMapSampler, MapUV(uv, u_BaseColorMapTransform)) * u_BaseColor;
     if (baseColor.a < u_AlphaCutoff) discard;
 
-    const float4 metallicRoughness = u_MetallicRoughnessMap.Sample(u_MetallicRoughnessMapSampler, uv);
-    const float occlusion = u_OcclusionMap.Sample(u_OcclusionMapSampler, uv).r;
-    const float3 emission = u_EmissionMap.Sample(u_EmissionMapSampler, uv).rgb;
-    const float4 normalTexel = u_NormalMap.Sample(u_NormalMapSampler, uv);
+    const float4 metallicRoughness = u_MetallicRoughnessMap.Sample(u_MetallicRoughnessMapSampler, MapUV(uv, u_MetallicRoughnessMapTransform));
+    const float occlusion = u_OcclusionMap.Sample(u_OcclusionMapSampler, MapUV(uv, u_OcclusionMapTransform)).r;
+    const float3 emission = u_EmissionMap.Sample(u_EmissionMapSampler, MapUV(uv, u_EmissionMapTransform)).rgb;
+    const float4 normalTexel = u_NormalMap.Sample(u_NormalMapSampler, MapUV(uv, u_NormalMapTransform));
 
     Surface surface       = DefaultSurface(input);
     surface.BaseColor    *= baseColor.rgb;

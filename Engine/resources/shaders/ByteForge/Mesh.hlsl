@@ -152,6 +152,11 @@ float2 MaterialUV(MeshVertexOutput input, float2 tiling, float2 offset, bool sca
     return input.TexCoord * scale + offset;
 }
 
+float2 MapUV(float2 uv, float4 transform)
+{
+    return uv * transform.xy + transform.zw;
+}
+
 float3 EnvironmentBRDF(float3 f0, float roughness, float NoV)
 {
     const float4 c0 = float4(-1.0, -0.0275, -0.572, 0.022);

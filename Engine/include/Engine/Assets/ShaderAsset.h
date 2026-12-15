@@ -38,6 +38,7 @@ namespace ByteForge
         std::vector<f32> Default;
         bool Toggle = false;
         bool NormalMap = false;
+        std::string UVTransformOf;
         std::string DisplayName;
         std::string Tooltip;
 
@@ -86,6 +87,7 @@ namespace ByteForge
         glm::vec4 Default{ 0.0f };
         bool IsToggle = false;
         bool IsNormalMap = false;
+        std::string TransformsTexture;
     };
 
     [[nodiscard]] BYTEFORGE_API std::span<const std::string_view> GetReservedShaderNames(ShaderDomain domain);

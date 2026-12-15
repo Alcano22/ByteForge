@@ -503,6 +503,53 @@ namespace ByteForge::EditorUI
             return changed;
         }
 
+        bool ResetMenu(const bool enabled)
+        {
+            if (!enabled || !ImGui::BeginPopupContextItem())
+                return false;
+
+            const bool picked = ImGui::MenuItem("Reset to Default");
+            ImGui::EndPopup();
+            return picked;
+        }
+
+        bool DrawTextureTransform(const ShaderProperty& transform, const ShaderProperty& texture, MaterialData& data)
+        {
+            const bool stored = data.Parameters.contains(transform.Name);
+            const bool hasTexture = std::get<MaterialTexture>(ResolveMaterialValue(data, texture)).Handle.IsSet();
+            if (!stored && !hasTexture)
+                return false;
+
+            const glm::vec4 packed = std::get<glm::vec4>(ResolveMaterialValue(data, transform));
+            glm::vec2 tiling(packed.x, packed.y);
+            glm::vec2 offset(packed.z, packed.w);
+
+            ImGui::PushID(transform.Name.c_str());
+            ImGui::Indent();
+
+            bool edited = ImGui::DragFloat2("Tiling", glm::value_ptr(tiling), 0.01f);
+            ImGui::SetItemTooltip("How often this map repeats, on top of the material's Tiling");
+            bool reset = ResetMenu(stored);
+
+            edited |= ImGui::DragFloat2("Offset", glm::value_ptr(offset), 0.01f);
+            ImGui::SetItemTooltip("Shifts this map, on top of the material's Offset; 1 is one full texture");
+            reset |= ResetMenu(stored);
+
+            ImGui::Unindent();
+            ImGui::PopID();
+
+            if (reset)
+            {
+                data.Parameters.erase(transform.Name);
+                return true;
+            }
+            if (!edited)
+                return false;
+
+            data.Parameters.insert_or_assign(transform.Name, MaterialValue{ glm::vec4(tiling, offset) });
+            return true;
+        }
+
         void DrawMaterialInspector(const AssetMetadata& metadata, EditorContext& context)
         {
             MaterialData data = AssetManager::Load<MaterialAsset>(metadata.Handle)->GetData();
@@ -558,6 +605,8 @@ namespace ByteForge::EditorUI
 
                 for (const ShaderProperty& property : properties)
                 {
+                    if (!property.TransformsTexture.empty()) continue;
+
                     ImGui::PushID(property.Name.c_str());
 
                     MaterialValue value = ResolveMaterialValue(data, property);
@@ -578,6 +627,14 @@ namespace ByteForge::EditorUI
                     }
 
                     ImGui::PopID();
+
+                    if (property.Type == ShaderPropertyType::Texture)
+                    {
+                        const auto transform = std::ranges::find(properties, property.Name,
+                                                                 &ShaderProperty::TransformsTexture);
+                        if (transform != properties.end())
+                            changed |= DrawTextureTransform(*transform, property, data);
+                    }
                 }
 
                 const std::vector<std::string> unused = FindUnusedMaterialValues(data, properties);
