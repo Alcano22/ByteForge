@@ -488,3 +488,40 @@ TEST_CASE("Every glTF map keeps its own texture transform", "[assets][model][mat
     CHECK(Parameter<glm::vec4>(bricks, "u_NormalMapTransform") == glm::vec4(4.0f, 4.0f, 0.0f, 0.25f));
     CHECK(bricks.Warnings.empty());
 }
+
+TEST_CASE("The glTF clearcoat layer becomes Mesh Standard values", "[assets][model][material]")
+{
+    const std::string file = R"({
+        "asset": { "version": "2.0" },
+        "extensionsUsed": [ "KHR_materials_clearcoat" ],
+        "images": [ { "uri": "textures/coat.png" }, { "uri": "textures/coat_normal.png" } ],
+        "textures": [ { "source": 0 }, { "source": 1 } ],
+        "materials": [ {
+            "name": "Paint",
+            "extensions": { "KHR_materials_clearcoat": {
+                "clearcoatFactor": 0.8,
+                "clearcoatTexture": { "index": 0 },
+                "clearcoatRoughnessFactor": 0.2,
+                "clearcoatRoughnessTexture": { "index": 0 },
+                "clearcoatNormalTexture": { "index": 1, "scale": 0.5 }
+            } }
+        } ]
+    })";
+
+    const Result<ModelInfo> info = ReadModelInfo(Bytes(file));
+    RequireSuccess(info);
+
+    const ModelMaterialData& paint = info->Materials[0];
+    CHECK(Parameter<f32>(paint, "u_Clearcoat") == 0.8f);
+    CHECK(Parameter<f32>(paint, "u_ClearcoatRoughness") == 0.2f);
+    CHECK(Parameter<f32>(paint, "u_ClearcoatNormalScale") == 0.5f);
+    CHECK(paint.Textures == std::vector<ModelTextureSlot>{
+        { .Parameter = "u_ClearcoatMap",          .Image = 0 },
+        { .Parameter = "u_ClearcoatRoughnessMap", .Image = 0 },
+        { .Parameter = "u_ClearcoatNormalMap",    .Image = 1 }
+    });
+    CHECK(paint.Warnings.empty());
+
+    CHECK(info->Images[0].Usage == ModelImageUsage::Linear);
+    CHECK(info->Images[1].Usage == ModelImageUsage::Normal);
+}

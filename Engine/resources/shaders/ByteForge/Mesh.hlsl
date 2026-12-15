@@ -105,21 +105,27 @@ struct Surface
     float Transmission;
     float IOR;
     float Thickness;
+    float Clearcoat;
+    float ClearcoatRoughness;
+    float3 ClearcoatNormal;
 };
 
 Surface DefaultSurface(MeshVertexOutput input)
 {
     Surface surface;
-    surface.BaseColor    = input.Tint.rgb;
-    surface.Metallic     = 0.0;
-    surface.Roughness    = 0.5;
-    surface.Occlusion    = 1.0;
-    surface.Emission     = float3(0.0, 0.0, 0.0);
-    surface.Normal       = normalize(input.Normal);
-    surface.Alpha        = input.Tint.a;
-    surface.Transmission = 0.0;
-    surface.IOR          = 1.5;
-    surface.Thickness    = 0.0;
+    surface.BaseColor          = input.Tint.rgb;
+    surface.Metallic           = 0.0;
+    surface.Roughness          = 0.5;
+    surface.Occlusion          = 1.0;
+    surface.Emission           = float3(0.0, 0.0, 0.0);
+    surface.Normal             = normalize(input.Normal);
+    surface.Alpha              = input.Tint.a;
+    surface.Transmission       = 0.0;
+    surface.IOR                = 1.5;
+    surface.Thickness          = 0.0;
+    surface.Clearcoat          = 0.0;
+    surface.ClearcoatRoughness = 0.0;
+    surface.ClearcoatNormal    = surface.Normal;
     return surface;
 }
 
@@ -167,11 +173,10 @@ float3 EnvironmentBRDF(float3 f0, float roughness, float NoV)
     return f0 * ab.x + ab.y;
 }
 
-void EvaluateLight(float3 N, float3 V, float NoV, float alpha, float3 diffuseColor, float3 f0,
-                     float3 L, float3 radiance, inout float3 diffuse, inout float3 specular)
+float3 SpecularLobe(float3 N, float3 V, float NoV, float alpha, float3 f0, float3 L)
 {
     const float NoL = saturate(dot(N, L));
-    if (NoL <= 0.0) return;
+    if (NoL <= 0.0) return float3(0.0, 0.0, 0.0);
 
     const float3 H = normalize(L + V);
     const float NoH = saturate(dot(N, H));
@@ -187,9 +192,29 @@ void EvaluateLight(float3 N, float3 V, float NoV, float alpha, float3 diffuseCol
 
     const float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - VoH, 5.0);
 
-    const float3 lit = radiance * NoL;
-    diffuse += diffuseColor * lit;
-    specular += distribution * visibility * fresnel * PI * lit;
+    return distribution * visibility * fresnel * PI * NoL;
+}
+
+struct Coat
+{
+    float Strength;
+    float3 N;
+    float NoV;
+    float Alpha;
+};
+
+void EvaluateLight(float3 N, float3 V, float NoV, float alpha, float3 diffuseColor, float3 f0, Coat coat,
+                   float3 L, float3 radiance, inout float3 diffuse, inout float3 specular, inout float3 coatSpecular)
+{
+    const float NoL = saturate(dot(N, L));
+    if (NoL > 0.0)
+    {
+        diffuse += diffuseColor * radiance * NoL;
+        specular += SpecularLobe(N, V, NoV, alpha, f0, L) * radiance;
+    }
+
+    if (coat.Strength > 0.0)
+        coatSpecular += SpecularLobe(coat.N, V, coat.NoV, coat.Alpha, float3(0.04, 0.04, 0.04), L) * radiance;
 }
 
 float SampleShadowCascade(uint cascade, float3 worldPosition, float3 normal)
@@ -398,6 +423,20 @@ float3 SampleRefraction(float3 worldPosition, float3 N, float3 V, float ior, flo
     return level < 1.0 ? lerp(sharp, half, level) : lerp(half, quarter, level - 1.0);
 }
 
+float3 EnvironmentSpecular(float3 R, float roughness, float NoV, float3 f0, out float3 reflectance)
+{
+    if (u_EnvironmentSpecular.w > 0.5)
+    {
+        const float3 lookup = IntoMap(R, u_EnvironmentSpecular.x, u_EnvironmentSpecular.y);
+        const float2 dfg = _BrdfLut.SampleLevel(_BrdfLutSampler, float2(NoV, roughness), 0.0).rg;
+        reflectance = f0 * dfg.x + dfg.y;
+        return _EnvironmentSpecular.SampleLevel(_EnvironmentSpecularSampler, lookup, roughness * u_EnvironmentSpecular.z).rgb;
+    }
+
+    reflectance = EnvironmentBRDF(f0, roughness, NoV);
+    return EvaluateAmbient(R);
+}
+
 float4 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
 {
     const float3 N = normalize(surface.Normal);
@@ -410,22 +449,15 @@ float4 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
     const float3 diffuseColor = surface.BaseColor * (1.0 - metallic);
     const float3 f0 = lerp(float3(0.04, 0.04, 0.04), surface.BaseColor, metallic);
 
-    const float3 R = reflect(-V, N);
-
-    float3 environmentRadiance;
     float3 reflectance;
-    if (u_EnvironmentSpecular.w > 0.5)
-    {
-        const float3 lookup = IntoMap(R, u_EnvironmentSpecular.x, u_EnvironmentSpecular.y);
-        environmentRadiance = _EnvironmentSpecular.SampleLevel(_EnvironmentSpecularSampler, lookup,
-                                                               roughness * u_EnvironmentSpecular.z).rgb;
-        const float2 dfg = _BrdfLut.SampleLevel(_BrdfLutSampler, float2(NoV, roughness), 0.0).rg;
-        reflectance = f0 * dfg.x + dfg.y;
-    } else
-    {
-        environmentRadiance = EvaluateAmbient(R);
-        reflectance = EnvironmentBRDF(f0, roughness, NoV);
-    }
+    const float3 environmentRadiance = EnvironmentSpecular(reflect(-V, N), roughness, NoV, f0, reflectance);
+
+    const float coatRoughness = clamp(surface.ClearcoatRoughness, 0.045, 1.0);
+    Coat coat;
+    coat.Strength = saturate(surface.Clearcoat);
+    coat.N = normalize(surface.ClearcoatNormal);
+    coat.NoV = max(dot(coat.N, V), 1e-4);
+    coat.Alpha = coatRoughness * coatRoughness;
 
     const float screenOcclusion = ScreenAmbientOcclusion(pixel);
     if (u_AmbientOcclusion.z > 0.5)
@@ -437,6 +469,7 @@ float4 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
 
     float3 diffuse = EvaluateAmbient(N) * diffuseColor * occlusion;
     float3 specular = environmentRadiance * reflectance * specularOcclusion;
+    float3 coatSpecular = float3(0.0, 0.0, 0.0);
 
     const float shadow = EvaluateShadow(worldPosition, N);
 
@@ -444,7 +477,8 @@ float4 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
     {
         const DirectionalLight3D light = u_DirectionalLights[i];
         const float3 radiance = light.Direction.w > 0.5 ? light.Color.rgb * shadow : light.Color.rgb;
-        EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, -light.Direction.xyz, radiance, diffuse, specular);
+        EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, coat, -light.Direction.xyz, radiance,
+                      diffuse, specular, coatSpecular);
     }
 
     for (uint j = 0; j < u_Light3DCount.y; ++j)
@@ -466,8 +500,8 @@ float4 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
 
         const float lightShadow = SampleLocalShadow(light, worldPosition, N);
 
-        EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, L, light.ColorInner.rgb * attenuation * cone * lightShadow,
-                      diffuse, specular);
+        EvaluateLight(N, V, NoV, alpha, diffuseColor, f0, coat, L,
+                      light.ColorInner.rgb * attenuation * cone * lightShadow, diffuse, specular, coatSpecular);
     }
 
     if (surface.Transmission > 0.0 && (u_Draw.Flags & SceneColorFlag) != 0)
@@ -477,14 +511,30 @@ float4 ShadeSurface(Surface surface, float3 worldPosition, float2 pixel)
         diffuse = lerp(diffuse, transmitted, saturate(surface.Transmission) * (1.0 - metallic));
     }
 
+    float coatAttenuation = 1.0;
+    if (coat.Strength > 0.0)
+    {
+        float3 coatReflectance;
+        const float3 coatEnvironment = EnvironmentSpecular(reflect(-V, coat.N), coatRoughness, coat.NoV,
+                                                           float3(0.04, 0.04, 0.04), coatReflectance);
+        const float coatOcclusion = u_AmbientOcclusion.y > 0.5 ? SpecularOcclusion(coat.NoV, occlusion, coatRoughness)
+                                                               : occlusion;
+        coatSpecular += coatEnvironment * coatReflectance * coatOcclusion;
+        coatSpecular *= coat.Strength;
+
+        const float coatFresnel = 0.04 + 0.96 * pow(1.0 - coat.NoV, 5.0);
+        coatAttenuation = 1.0 - coat.Strength * coatFresnel;
+    }
+
     if (u_ShadowMap.w > 0.5)
     {
         const float3 tint = CascadeDebugTint(ShadowCascadeAt(worldPosition));
         diffuse *= tint;
         specular *= tint;
+        coatSpecular *= tint;
     }
 
-    return ComposeSurface(diffuse, specular + surface.Emission, surface.Alpha);
+    return ComposeSurface(diffuse * coatAttenuation, (specular + surface.Emission) * coatAttenuation + coatSpecular, surface.Alpha);
 }
 
 float2 MotionVector(MeshVertexOutput input)

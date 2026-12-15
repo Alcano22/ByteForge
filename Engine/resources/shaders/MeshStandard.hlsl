@@ -56,13 +56,37 @@
     float4 u_EmissionMapTransform;
     // @uvtransform(u_NormalMap)
     float4 u_NormalMapTransform;
+    // @uvtransform(u_ClearcoatMap)
+    float4 u_ClearcoatMapTransform;
+    // @uvtransform(u_ClearcoatRoughnessMap)
+    float4 u_ClearcoatRoughnessMapTransform;
+    // @uvtransform(u_ClearcoatNormalMap)
+    float4 u_ClearcoatNormalMapTransform;
     // @range(0, 1) @default(0) @tooltip Share of light that passes through, like glass; needs Surface Transparent, best with Blend Premultiplied
     float u_Transmission;
     // @range(1, 2.5) @default(1.5) @name IOR @tooltip How strongly light bends inside: 1.33 water, 1.5 glass, 2.4 diamond
     float u_IOR;
     // @range(0, 1) @default(0) @tooltip Distance in meters the light travels inside; 0 for thin glass that only blurs, more bends what is behind
     float u_Thickness;
+    // @range(0, 1) @default(0) @tooltip A thin clear lacquer on top, like car paint or varnished wood; 0 turns it off
+    float u_Clearcoat;
+    // @range(0, 1) @default(0) @tooltip 0 is a mirror-like coat, 1 a frosted one
+    float u_ClearcoatRoughness;
+    // @range(0, 2) @default(1) @tooltip 0 turns the coat's normal map off, above 1 exaggerates it
+    float u_ClearcoatNormalScale;
 };
+
+// @tooltip Clearcoat strength in red; set the texture to linear, not sRGB
+[[vk::binding(11, 1)]] Texture2D u_ClearcoatMap;
+[[vk::binding(12, 1)]] SamplerState u_ClearcoatMapSampler;
+
+// @tooltip Clearcoat roughness in green; set the texture to linear, not sRGB
+[[vk::binding(13, 1)]] Texture2D u_ClearcoatRoughnessMap;
+[[vk::binding(14, 1)]] SamplerState u_ClearcoatRoughnessMapSampler;
+
+// @normal @tooltip Normal map of the coat alone; without one the coat follows the mesh, not the base normal map
+[[vk::binding(15, 1)]] Texture2D u_ClearcoatNormalMap;
+[[vk::binding(16, 1)]] SamplerState u_ClearcoatNormalMapSampler;
 
 MeshVertexOutput VSMain(MeshVertexInput input) { return MeshVertex(input); }
 
@@ -89,6 +113,18 @@ Surface StandardSurface(MeshVertexOutput input)
     surface.Transmission  = u_Transmission;
     surface.IOR           = u_IOR;
     surface.Thickness     = u_Thickness;
+
+    if (u_Clearcoat > 0.0)
+    {
+        const float coat = u_ClearcoatMap.Sample(u_ClearcoatMapSampler, MapUV(uv, u_ClearcoatMapTransform)).r;
+        const float coatRoughness = u_ClearcoatRoughnessMap.Sample(u_ClearcoatRoughnessMapSampler, MapUV(uv, u_ClearcoatRoughnessMapTransform)).g;
+        const float4 coatNormal = u_ClearcoatNormalMap.Sample(u_ClearcoatNormalMapSampler, MapUV(uv, u_ClearcoatNormalMapTransform));
+
+        surface.Clearcoat          = u_Clearcoat * coat;
+        surface.ClearcoatRoughness = u_ClearcoatRoughness * coatRoughness;
+        surface.ClearcoatNormal    = TangentToWorld(input, UnpackNormal(coatNormal, u_ClearcoatNormalScale, u_FlipGreen != 0));
+    }
+
     return surface;
 }
 

@@ -127,9 +127,10 @@ namespace ByteForge
 
         ModelImageUsage UsageOf(const std::string_view parameter)
         {
-            if (parameter == "u_NormalMap")
+            if (parameter == "u_NormalMap" || parameter == "u_ClearcoatNormalMap")
                 return ModelImageUsage::Normal;
-            if (parameter == "u_MetallicRoughnessMap" || parameter == "u_OcclusionMap")
+            if (parameter == "u_MetallicRoughnessMap" || parameter == "u_OcclusionMap" ||
+                parameter == "u_ClearcoatMap" || parameter == "u_ClearcoatRoughnessMap")
                 return ModelImageUsage::Linear;
             return ModelImageUsage::Color;
         }
@@ -215,7 +216,22 @@ namespace ByteForge
             }
 
             if (source.clearcoat)
-                material.Warnings.emplace_back("the clearcoat layer is not supported yet and left out");
+            {
+                const fastgltf::MaterialClearcoat& clearcoat = *source.clearcoat;
+                parameters["u_Clearcoat"] = static_cast<f32>(clearcoat.clearcoatFactor);
+                parameters["u_ClearcoatRoughness"] = static_cast<f32>(clearcoat.clearcoatRoughnessFactor);
+
+                if (clearcoat.clearcoatTexture.has_value())
+                    AddTexture(asset, clearcoat.clearcoatTexture.value(), "u_ClearcoatMap", material);
+                if (clearcoat.clearcoatRoughnessTexture.has_value())
+                    AddTexture(asset, clearcoat.clearcoatRoughnessTexture.value(), "u_ClearcoatRoughnessMap", material);
+                if (clearcoat.clearcoatNormalTexture.has_value())
+                {
+                    AddTexture(asset, clearcoat.clearcoatNormalTexture.value(), "u_ClearcoatNormalMap", material);
+                    parameters["u_ClearcoatNormalScale"] = static_cast<f32>(clearcoat.clearcoatNormalTexture->scale);
+                }
+            }
+
             if (source.sheen)
                 material.Warnings.emplace_back("the sheen layer is not supported yet and left out");
             if (source.specular)
