@@ -1,10 +1,12 @@
 #include "TestUtilities.h"
 
+#include <Engine/Core/FileSystem.h>
 #include <Engine/Assets/AnimationClip.h>
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Assets/AssetRegistry.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
 
 #include <string>
 
@@ -108,4 +110,33 @@ TEST_CASE_METHOD(ClipFixture, "Saving a clip that was never loaded fails", "[ass
     const UUID handle = Create();
 
     CHECK_FALSE(AssetManager::SaveAnimationClip(handle));
+}
+
+TEST_CASE_METHOD(ClipFixture, "Reloading a loaded clip picks up changes on disk", "[assets][animation]")
+{
+    const UUID handle = Create();
+    const Ref<AnimationClipAsset> clip = AssetManager::LoadAnimationClip(handle);
+
+    AnimationClipData changed;
+    changed.FramesPerSecond = 48.0f;
+    Tests::RequireSuccess(WriteJsonFile(Directory / "assets" / File, SerializeAnimationClip(changed)));
+
+    AssetManager::Reload(handle);
+
+    CHECK(AssetManager::LoadAnimationClip(handle) == clip);
+    CHECK(clip->GetData().FramesPerSecond == 48.0f);
+}
+
+TEST_CASE_METHOD(ClipFixture, "Reloading a clip that was never loaded leaves it unloaded", "[assets][animation]")
+{
+    const UUID handle = Create();
+
+    AnimationClipData changed;
+    changed.FramesPerSecond = 48.0f;
+    Tests::RequireSuccess(WriteJsonFile(Directory / "assets" / File, SerializeAnimationClip(changed)));
+
+    AssetManager::Reload(handle);
+    REQUIRE_FALSE(AssetManager::SaveAnimationClip(handle));
+
+    CHECK(AssetManager::LoadAnimationClip(handle)->GetData().FramesPerSecond == 48.0f);
 }
