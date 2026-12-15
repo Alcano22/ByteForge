@@ -212,6 +212,7 @@ add_library(Engine SHARED
         src/Renderer/TemporalJitter.cpp
         src/Renderer/TexturePreviewRenderer.cpp
         src/Renderer/ThumbnailRenderer.cpp
+        src/Renderer/ComputeKernel.cpp
         src/Text/FontAtlas.cpp
         src/Text/FontAtlasFile.cpp
         src/Text/Font.cpp

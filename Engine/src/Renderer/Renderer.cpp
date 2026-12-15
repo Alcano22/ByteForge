@@ -121,13 +121,13 @@ namespace ByteForge
         RenderBackend::Get().Submit(*material, *mesh, pushConstants, range);
     }
 
-    void Renderer::DispatchRaw(const Ref<Material>& material, const DispatchSize& groups,
+    void Renderer::DispatchRaw(const Ref<ComputeKernel>& kernel, const DispatchSize& groups,
                                const std::span<const std::byte> pushConstants)
     {
-        if (!material)
-            throw LogicError("Renderer::Dispatch: the material must not be null");
+        if (!kernel)
+            throw LogicError("Renderer::Dispatch: the compute kernel must not be null");
 
-        RenderBackend::Get().Dispatch(*material, groups, pushConstants);
+        RenderBackend::Get().Dispatch(*kernel->m_Bindings, groups, pushConstants);
     }
 
     DispatchSize Renderer::GroupsForThreads(const Ref<Material>& material, const DispatchSize& threads)
