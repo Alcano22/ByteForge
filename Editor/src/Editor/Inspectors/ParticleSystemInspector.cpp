@@ -1,6 +1,7 @@
 #include "Editor/Inspectors/ParticleSystemInspector.h"
 #include "Editor/EditorContext.h"
 #include "Editor/EditorWidgets.h"
+#include "Editor/KeyframeWidgets.h"
 
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Assets/ParticleSystem.h>
@@ -31,6 +32,12 @@ namespace ByteForge
             {
                 Changed |= changed;
                 Committed |= changed;
+            }
+
+            void Apply(const EditorUI::KeyframeEdit& keyframes)
+            {
+                Changed |= keyframes.Changed;
+                Committed |= keyframes.Committed;
             }
         };
 
@@ -211,7 +218,8 @@ namespace ByteForge
         DrawForces(data, edit);
 
         ImGui::SeparatorText("Over Lifetime");
-        ImGui::TextDisabled("Color and size editors follow in the next step");
+        edit.Apply(EditorUI::GradientField("Color", data.ColorOverLifetime));
+        edit.Apply(EditorUI::CurveField("Size", data.SizeOverLifetime));
 
         DrawRenderer(data, edit, context);
 
