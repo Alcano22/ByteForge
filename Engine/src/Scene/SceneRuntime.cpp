@@ -1,8 +1,10 @@
 #include "Engine/Scene/SceneRuntime.h"
 #include "Engine/Scene/Scene.h"
 #include "Engine/Scene/ScenePhysics.h"
+#include "Engine/Scene/SceneParticles.h"
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Components.h"
+#include "Engine/Scene/Components/ParticleEmitterComponent.h"
 #include "Engine/Core/Error.h"
 #include "Engine/Input/Input.h"
 #include "Engine/Audio/AudioSystem.h"
@@ -30,6 +32,13 @@ namespace ByteForge
 
         m_Scripts = MakeScope<ScriptRuntime>(m_Scene, m_Registry);
         m_Scripts->Start();
+
+        SceneParticles& particles = m_Scene.GetParticles();
+        for (const auto handle : m_Registry.view<ParticleEmitterComponent>())
+        {
+            if (m_Registry.get<ParticleEmitterComponent>(handle).PlayOnStart)
+                particles.Play(Entity(handle, &m_Scene));
+        }
     }
 
     void SceneRuntime::Stop()
@@ -49,6 +58,8 @@ namespace ByteForge
         m_PendingSceneLoad.reset();
 
         Input::ResetGamepadOutput();
+
+        m_Scene.GetParticles().Clear();
     }
 
     void SceneRuntime::Update(const Timestep ts)
@@ -60,6 +71,8 @@ namespace ByteForge
         DispatchControllerHits();
         AnimationSystem::Update(m_Scene, ts.GetSeconds());
         physics.Step(ts.GetSeconds());
+
+        m_Scene.GetParticles().Update(ts.GetSeconds());
 
         m_Audio->Update(ts.GetSeconds());
 

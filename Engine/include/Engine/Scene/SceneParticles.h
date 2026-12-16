@@ -1,0 +1,36 @@
+#pragma once
+
+#include "Engine/Core/Core.h"
+#include "Engine/Core/NonCopyable.h"
+
+#include <entt/entt.hpp>
+
+#include <unordered_map>
+
+namespace ByteForge
+{
+    class Entity;
+
+    class BYTEFORGE_API SceneParticles : NonCopyable
+    {
+    public:
+        explicit SceneParticles(entt::registry& registry);
+        ~SceneParticles();
+
+        void Play(Entity entity);
+        void Stop(Entity entity);
+
+        [[nodiscard]] bool IsPlaying(Entity entity) const;
+
+        void Update(f32 dt);
+        void Dispatch();
+
+        void Clear();
+
+    private:
+        struct Emitter;
+
+        entt::registry& m_Registry;
+        std::unordered_map<entt::entity, Scope<Emitter>> m_Emitters;
+    };
+}

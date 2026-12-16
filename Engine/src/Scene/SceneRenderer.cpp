@@ -2,6 +2,7 @@
 #include "Engine/Scene/Scene.h"
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/SceneCamera.h"
+#include "Engine/Scene/SceneParticles.h"
 #include "Engine/Assets/AssetManager.h"
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Tileset.h"
@@ -217,6 +218,8 @@ namespace ByteForge
 
     void SceneRenderer::PrepareRendering(const Scene& scene, MeshRenderer& meshes, const Camera& camera)
     {
+        scene.GetParticles().Dispatch();
+
         const entt::registry& registry = scene.GetRegistry();
 
         meshes.PrepareEnvironment(scene.GetEnvironment());

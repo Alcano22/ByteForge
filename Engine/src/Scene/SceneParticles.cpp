@@ -1,0 +1,80 @@
+#include "Engine/Scene/SceneParticles.h"
+#include "Engine/Assets/AssetManager.h"
+#include "Engine/Assets/ParticleSystem.h"
+#include "Engine/Core/Random.h"
+#include "Engine/Scene/Components/ParticleEmitterComponent.h"
+#include "Engine/Scene/Entity.h"
+#include "Scene/ParticleEmission.h"
+
+#include <algorithm>
+
+namespace ByteForge
+{
+    struct SceneParticles::Emitter
+    {
+        UUID System{ 0 };
+        u32 Seed = 0;
+        EmissionState Emission;
+
+        f32 PendingDelta = 0.0f;
+        u32 PendingEmit = 0;
+    };
+
+    SceneParticles::SceneParticles(entt::registry& registry)
+        : m_Registry(registry) {}
+
+    SceneParticles::~SceneParticles() = default;
+
+    void SceneParticles::Play(const Entity entity)
+    {
+        const auto* component = entity.TryGetComponent<ParticleEmitterComponent>();
+        if (component == nullptr || !component->System.IsSet()) return;
+
+        auto emitter = MakeScope<Emitter>();
+        emitter->System = component->System;
+        emitter->Seed = component->Seed != 0 ? component->Seed : static_cast<u32>(Random::EntropySeed());
+
+        m_Emitters.insert_or_assign(entity.GetHandle(), std::move(emitter));
+    }
+
+    void SceneParticles::Stop(const Entity entity) { m_Emitters.erase(entity.GetHandle()); }
+
+    bool SceneParticles::IsPlaying(const Entity entity) const { return m_Emitters.contains(entity.GetHandle()); }
+
+    void SceneParticles::Update(const f32 dt)
+    {
+        std::erase_if(m_Emitters, [&](const auto& entry)
+        {
+            const auto& [handle, emitter] = entry;
+            if (!m_Registry.valid(handle))
+                return true;
+
+            const auto* component = m_Registry.try_get<ParticleEmitterComponent>(handle);
+            return component == nullptr || component->System != emitter->System;
+        });
+
+        for (auto& [handle, emitter] : m_Emitters)
+        {
+            const Ref<ParticleSystemAsset> system = AssetManager::Load<ParticleSystemAsset>(emitter->System);
+            if (!system)
+                continue;
+
+            const ParticleSystemData& data = system->GetData();
+            const u32 spawned = AdvanceEmission(emitter->Emission, data, dt);
+
+            emitter->PendingDelta += dt;
+            emitter->PendingEmit = std::min(emitter->PendingEmit + spawned, data.MaxParticles);
+        }
+    }
+
+    void SceneParticles::Dispatch()
+    {
+        for (auto& [handle, emitter] : m_Emitters)
+        {
+            emitter->PendingDelta = 0.0f;
+            emitter->PendingEmit = 0;
+        }
+    }
+
+    void SceneParticles::Clear() { m_Emitters.clear(); }
+}

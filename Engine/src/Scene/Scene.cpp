@@ -6,6 +6,7 @@
 #include "Engine/Scene/Physics2DWorld.h"
 #include "Engine/Scene/SceneSerializer.h"
 #include "Engine/Scene/SceneRuntime.h"
+#include "Engine/Scene/SceneParticles.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Prefab.h"
@@ -88,7 +89,8 @@ namespace ByteForge
     }
 
     Scene::Scene()
-        : m_Physics(MakeScope<ScenePhysics>(*this, m_Registry)) {}
+        : m_Physics(MakeScope<ScenePhysics>(*this, m_Registry)),
+          m_Particles(MakeScope<SceneParticles>(m_Registry)) {}
 
     Scene::~Scene() { OnRuntimeStop(); }
 
@@ -416,5 +418,6 @@ namespace ByteForge
         m_RootOrder.clear();
         m_Environment = {};
         m_Physics->Reset();
+        m_Particles->Clear();
     }
 }

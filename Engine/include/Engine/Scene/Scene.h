@@ -22,6 +22,7 @@ namespace ByteForge
     class InputActionSystem;
     class ScenePhysics;
     class SceneRuntime;
+    class SceneParticles;
 
     class BYTEFORGE_API Scene : NonCopyable
     {
@@ -79,6 +80,8 @@ namespace ByteForge
         [[nodiscard]] ScenePhysics& GetPhysics() { return *m_Physics; }
         [[nodiscard]] const ScenePhysics& GetPhysics() const { return *m_Physics; }
 
+        [[nodiscard]] SceneParticles& GetParticles() const { return *m_Particles; }
+
         [[nodiscard]] bool IsRunning() const { return m_Runtime != nullptr; }
 
         [[nodiscard]] SceneRuntime* GetRuntime() { return m_Runtime.get(); }
@@ -112,6 +115,7 @@ namespace ByteForge
         EnvironmentSettings m_Environment;
 
         Scope<ScenePhysics> m_Physics;
+        Scope<SceneParticles> m_Particles;
         Scope<SceneRuntime> m_Runtime;
 
         InputActionSystem* m_InputActions = nullptr;
