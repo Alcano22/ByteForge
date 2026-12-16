@@ -22,6 +22,8 @@ namespace ByteForge
         [[nodiscard]] static Ref<ComputeKernel> Create(const Ref<Shader>& shader);
         [[nodiscard]] static Ref<ComputeKernel> Load(const fs::path& path, std::vector<std::string> defines = {});
 
+        [[nodiscard]] Ref<ComputeKernel> CreateInstance() const;
+
         template<typename T>
         void Set(const std::string_view name, const T& value) { m_Bindings->Set(name, value); }
 
@@ -31,6 +33,9 @@ namespace ByteForge
         {
             return ByteForge::GroupsForThreads(threads, GetWorkgroupSize());
         }
+
+    private:
+        explicit ComputeKernel(Ref<Pipeline> pipeline);
 
     private:
         friend class Renderer;

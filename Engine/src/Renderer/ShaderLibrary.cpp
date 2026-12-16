@@ -38,7 +38,7 @@ namespace ByteForge
 
     std::span<const ShaderVariant> ShaderLibrary::GetBuiltInVariants()
     {
-        static const std::array<ShaderVariant, 39> variants{{
+        static const std::array<ShaderVariant, 43> variants{{
             { .File = "SpriteUnlit.hlsl",              .Defines = {}                  },
             { .File = "SpriteUnlit.hlsl",              .Defines = { "ENTITY_ID" }     },
             { .File = "SpriteLit.hlsl",                .Defines = {}                  },
@@ -78,7 +78,11 @@ namespace ByteForge
             { .File = "AmbientOcclusionTemporal.hlsl", .Defines = {}                  },
             { .File = "Copy.hlsl",                     .Defines = {}                  },
 
-            { .File = "BrdfLut.hlsl", .Defines = {}, .Kind = ShaderKind::Compute }
+            { .File = "BrdfLut.hlsl",            .Defines = {},             .Kind = ShaderKind::Compute },
+            { .File = "ParticleSimulation.hlsl", .Defines = { "BEGIN" },    .Kind = ShaderKind::Compute },
+            { .File = "ParticleSimulation.hlsl", .Defines = { "EMIT" },     .Kind = ShaderKind::Compute },
+            { .File = "ParticleSimulation.hlsl", .Defines = { "SIMULATE" }, .Kind = ShaderKind::Compute },
+            { .File = "ParticleSimulation.hlsl", .Defines = { "FINISH" },   .Kind = ShaderKind::Compute }
         }};
         return variants;
     }

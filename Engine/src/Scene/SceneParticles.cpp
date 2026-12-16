@@ -1,10 +1,14 @@
 #include "Engine/Scene/SceneParticles.h"
-#include "Engine/Assets/AssetManager.h"
-#include "Engine/Assets/ParticleSystem.h"
-#include "Engine/Core/Random.h"
-#include "Engine/Scene/Components/ParticleEmitterComponent.h"
+#include "Engine/Scene/Scene.h"
 #include "Engine/Scene/Entity.h"
 #include "Scene/ParticleEmission.h"
+#include "Engine/Scene/Components/TransformComponent.h"
+#include "Engine/Scene/Components/ParticleEmitterComponent.h"
+#include "Engine/Core/Random.h"
+#include "Engine/Assets/AssetManager.h"
+#include "Engine/Assets/ParticleSystem.h"
+#include "Engine/Renderer/Renderer.h"
+#include "Renderer/ParticleSimulation.h"
 
 #include <algorithm>
 
@@ -18,10 +22,12 @@ namespace ByteForge
 
         f32 PendingDelta = 0.0f;
         u32 PendingEmit = 0;
+
+        Scope<ParticleSimulation> Simulation;
     };
 
-    SceneParticles::SceneParticles(entt::registry& registry)
-        : m_Registry(registry) {}
+    SceneParticles::SceneParticles(Scene& scene, entt::registry& registry)
+        : m_Scene(scene), m_Registry(registry) {}
 
     SceneParticles::~SceneParticles() = default;
 
@@ -69,8 +75,25 @@ namespace ByteForge
 
     void SceneParticles::Dispatch()
     {
+        if (Renderer::IsFrameSkipped()) return;
+
+        const u64 frame = Renderer::GetFrameNumber();
+        if (frame == m_LastDispatchFrame) return;
+        m_LastDispatchFrame = frame;
+
         for (auto& [handle, emitter] : m_Emitters)
         {
+            const Ref<ParticleSystemAsset> system = AssetManager::Load<ParticleSystemAsset>(emitter->System);
+            if (!system) continue;
+
+            const ParticleSystemData& data = system->GetData();
+
+            if (!emitter->Simulation || emitter->Simulation->GetCapacity() != data.MaxParticles)
+                emitter->Simulation = MakeScope<ParticleSimulation>(data.MaxParticles, emitter->Seed);
+
+            const glm::mat4 world = m_Scene.GetWorldTransform(Entity(handle, &m_Scene)).GetMatrix();
+            emitter->Simulation->Dispatch(data, world, emitter->PendingDelta, emitter->PendingEmit);
+
             emitter->PendingDelta = 0.0f;
             emitter->PendingEmit = 0;
         }

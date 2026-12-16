@@ -5,16 +5,18 @@
 
 #include <entt/entt.hpp>
 
+#include <limits>
 #include <unordered_map>
 
 namespace ByteForge
 {
     class Entity;
+    class Scene;
 
     class BYTEFORGE_API SceneParticles : NonCopyable
     {
     public:
-        explicit SceneParticles(entt::registry& registry);
+        explicit SceneParticles(Scene& scene, entt::registry& registry);
         ~SceneParticles();
 
         void Play(Entity entity);
@@ -30,7 +32,10 @@ namespace ByteForge
     private:
         struct Emitter;
 
+        Scene& m_Scene;
         entt::registry& m_Registry;
         std::unordered_map<entt::entity, Scope<Emitter>> m_Emitters;
+
+        u64 m_LastDispatchFrame = std::numeric_limits<u64>::max();
     };
 }

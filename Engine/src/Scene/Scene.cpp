@@ -90,7 +90,7 @@ namespace ByteForge
 
     Scene::Scene()
         : m_Physics(MakeScope<ScenePhysics>(*this, m_Registry)),
-          m_Particles(MakeScope<SceneParticles>(m_Registry)) {}
+          m_Particles(MakeScope<SceneParticles>(*this, m_Registry)) {}
 
     Scene::~Scene() { OnRuntimeStop(); }
 

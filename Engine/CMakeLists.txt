@@ -220,6 +220,7 @@ add_library(Engine SHARED
         src/Renderer/ComputeKernel.cpp
         src/Renderer/StorageBuffer.cpp
         src/Renderer/StorageTexture.cpp
+        src/Renderer/ParticleSimulation.cpp
         src/Text/FontAtlas.cpp
         src/Text/FontAtlasFile.cpp
         src/Text/Font.cpp
