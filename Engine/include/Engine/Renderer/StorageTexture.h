@@ -4,6 +4,9 @@
 #include "Engine/Renderer/ImageFormat.h"
 #include "Engine/Renderer/Texture2D.h"
 
+#include <cstddef>
+#include <vector>
+
 namespace ByteForge
 {
     struct StorageTextureSpec
@@ -19,6 +22,7 @@ namespace ByteForge
     {
     public:
         [[nodiscard]] virtual ImageFormat GetFormat() const = 0;
+        [[nodiscard]] virtual std::vector<std::byte> ReadPixels() const = 0;
 
         [[nodiscard]] static Ref<StorageTexture> Create(const StorageTextureSpec& spec);
     };

@@ -58,4 +58,14 @@ namespace ByteForge
         VulkanContext::Get().GetUploader().UploadBuffer(*m_Buffer, data.data(), data.size(), offset);
         m_Access = {};
     }
+
+    std::vector<std::byte> VulkanStorageBuffer::ReadData() const
+    {
+        VulkanContext& context = VulkanContext::Get();
+        if (context.IsInFrame())
+            throw LogicError("StorageBuffer::ReadData: the frame's commands have not run yet, read after EndFrame");
+
+        context.WaitIdle();
+        return context.GetUploader().DownloadBuffer(*m_Buffer);
+    }
 }

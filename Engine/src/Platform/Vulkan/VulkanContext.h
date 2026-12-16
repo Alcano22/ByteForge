@@ -74,6 +74,8 @@ namespace ByteForge
                     const DrawRange& range) override;
         void Dispatch(Material& material, const DispatchSize& groups,
                       std::span<const std::byte> pushConstants) override;
+        void DispatchAndWait(Material& material, const DispatchSize& groups,
+                             std::span<const std::byte> pushConstants) override;
         void BeginRenderTarget(const RenderTarget& target, RenderTargetLoad load) override;
         void EndRenderTarget() override;
         void SetViewport(const std::optional<ViewportRect>& rect) override;

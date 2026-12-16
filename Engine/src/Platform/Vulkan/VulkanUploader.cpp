@@ -9,6 +9,43 @@
 
 namespace ByteForge
 {
+    namespace
+    {
+        void CmdWaitForAllWrites(const VkCommandBuffer commandBuffer)
+        {
+            constexpr VkMemoryBarrier2 barrier{
+                .sType         = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+                .srcStageMask  = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                .srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT,
+                .dstStageMask  = VK_PIPELINE_STAGE_2_COPY_BIT,
+                .dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT
+            };
+            const VkDependencyInfo dependency{
+                .sType              = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+                .memoryBarrierCount = 1,
+                .pMemoryBarriers    = &barrier
+            };
+            vkCmdPipelineBarrier2(commandBuffer, &dependency);
+        }
+
+        void CmdMakeVisibleToHost(const VkCommandBuffer commandBuffer)
+        {
+            constexpr VkMemoryBarrier2 barrier{
+                .sType         = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+                .srcStageMask  = VK_PIPELINE_STAGE_2_COPY_BIT,
+                .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                .dstStageMask  = VK_PIPELINE_STAGE_2_HOST_BIT,
+                .dstAccessMask = VK_ACCESS_2_HOST_READ_BIT
+            };
+            const VkDependencyInfo dependency{
+                .sType              = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+                .memoryBarrierCount = 1,
+                .pMemoryBarriers    = &barrier
+            };
+            vkCmdPipelineBarrier2(commandBuffer, &dependency);
+        }
+    }
+
     VulkanUploader::VulkanUploader(const VulkanDevice& device, const VulkanAllocator& allocator)
         : m_Device(device), m_Allocator(allocator)
     {
@@ -178,5 +215,49 @@ namespace ByteForge
         VK_CHECK(vkQueueSubmit(m_Device.GetGraphicsQueue(), 1, &submitInfo, m_Fence));
         VK_CHECK(vkWaitForFences(m_Device.GetHandle(), 1, &m_Fence, VK_TRUE, UINT64_MAX));
         VK_CHECK(vkResetFences(m_Device.GetHandle(), 1, &m_Fence));
+    }
+
+    std::vector<std::byte> VulkanUploader::DownloadBuffer(const VulkanBuffer& source)
+    {
+        const VulkanBuffer staging(m_Allocator, source.GetSize(), VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                                   VulkanBufferMemory::Readback);
+
+        SubmitAndWait([&](const VkCommandBuffer commandBuffer)
+        {
+            CmdWaitForAllWrites(commandBuffer);
+
+            const VkBufferCopy region{ .size = source.GetSize() };
+            vkCmdCopyBuffer(commandBuffer, source.GetHandle(), staging.GetHandle(), 1, &region);
+
+            CmdMakeVisibleToHost(commandBuffer);
+        });
+
+        std::vector<std::byte> data(source.GetSize());
+        staging.GetData(data.data(), data.size());
+        return data;
+    }
+
+    std::vector<std::byte> VulkanUploader::DownloadImage(const VkImage image, const VkImageLayout layout,
+                                                         const u32 width, const u32 height, const usize bytesPerPixel)
+    {
+        const usize size = static_cast<usize>(width) * height * bytesPerPixel;
+        const VulkanBuffer staging(m_Allocator, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, VulkanBufferMemory::Readback);
+
+        SubmitAndWait([&](const VkCommandBuffer commandBuffer)
+        {
+            CmdWaitForAllWrites(commandBuffer);
+
+            const VkBufferImageCopy region{
+                .imageSubresource = { .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1 },
+                .imageExtent      = { width, height, 1 }
+            };
+            vkCmdCopyImageToBuffer(commandBuffer, image, layout, staging.GetHandle(), 1, &region);
+
+            CmdMakeVisibleToHost(commandBuffer);
+        });
+
+        std::vector<std::byte> data(size);
+        staging.GetData(data.data(), data.size());
+        return data;
     }
 }

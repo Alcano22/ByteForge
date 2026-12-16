@@ -55,6 +55,22 @@ namespace ByteForge
         static void DispatchRaw(const Ref<ComputeKernel>& kernel, const DispatchSize& groups,
                                 std::span<const std::byte> pushConstants);
 
+        static void DispatchAndWait(const Ref<ComputeKernel>& kernel, const DispatchSize& groups)
+        {
+            DispatchAndWaitRaw(kernel, groups, {});
+        }
+
+        template<typename T>
+        static void DispatchAndWait(const Ref<ComputeKernel>& kernel,
+                                    const T& pushConstants, const DispatchSize& groups)
+        {
+            static_assert(std::is_trivially_copyable_v<T>, "Push constant data must be trivially copyable");
+            DispatchAndWaitRaw(kernel, groups, std::as_bytes(std::span(&pushConstants, 1)));
+        }
+
+        static void DispatchAndWaitRaw(const Ref<ComputeKernel>& kernel, const DispatchSize& groups,
+                                       std::span<const std::byte> pushConstants);
+
         static void EndFrame();
 
         static void BeginRenderTarget(const Ref<RenderTarget>& target,

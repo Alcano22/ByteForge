@@ -18,6 +18,8 @@
 #include "Engine/Renderer/TextureArray.h"
 #include "Engine/Renderer/Environment.h"
 #include "Engine/Renderer/ShadowSettings.h"
+#include "Engine/Renderer/ComputeKernel.h"
+#include "Engine/Renderer/StorageTexture.h"
 
 #include <glm/glm.hpp>
 #include <magic_enum/magic_enum.hpp>
@@ -158,6 +160,8 @@ namespace ByteForge
         void EnsureAmbientOcclusionTargets(bool prepassResized);
         void RenderAmbientOcclusion(const PrepassCamera& camera);
 
+        void EnsureBrdfLut();
+
         void EvictUnusedMaterials();
 
     private:
@@ -204,7 +208,9 @@ namespace ByteForge
         u64 m_EnvironmentMapRevision = 0;
 
         Ref<TextureCube> m_EnvironmentSpecular;
-        Ref<Texture2D> m_BrdfLut;
+        Ref<StorageTexture> m_BrdfLut;
+        Ref<ComputeKernel> m_BrdfKernel;
+        bool m_BrdfLutReady = false;
         Ref<Material> m_Prefilter;
         Ref<Texture2D> m_PrefilterSource;
         EnvironmentSettings m_FilteredEnvironment;

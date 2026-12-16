@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <vector>
 
 namespace ByteForge
 {
@@ -29,6 +30,10 @@ namespace ByteForge
         void TransitionToShaderRead(VkImage image);
 
         void SubmitAndWait(const std::function<void(VkCommandBuffer)>& record);
+
+        [[nodiscard]] std::vector<std::byte> DownloadBuffer(const VulkanBuffer& source);
+        [[nodiscard]] std::vector<std::byte> DownloadImage(VkImage image, VkImageLayout layout,
+                                                           u32 width, u32 height, usize bytesPerPixel);
 
     private:
         const VulkanDevice& m_Device;

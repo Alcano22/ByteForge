@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <span>
 #include <type_traits>
+#include <vector>
 
 namespace ByteForge
 {
@@ -23,6 +24,7 @@ namespace ByteForge
         }
 
         [[nodiscard]] virtual u64 GetSize() const = 0;
+        [[nodiscard]] virtual std::vector<std::byte> ReadData() const = 0;
 
         [[nodiscard]] static Ref<StorageBuffer> Create(u64 size);
     };

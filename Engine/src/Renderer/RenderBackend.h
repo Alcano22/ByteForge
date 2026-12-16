@@ -73,6 +73,8 @@ namespace ByteForge
                             const DrawRange& range) = 0;
         virtual void Dispatch(Material& material, const DispatchSize& groups,
                               std::span<const std::byte> pushConstants) = 0;
+        virtual void DispatchAndWait(Material& material, const DispatchSize& groups,
+                                     std::span<const std::byte> pushConstants) = 0;
         virtual void BeginRenderTarget(const RenderTarget& target, RenderTargetLoad load) = 0;
         virtual void EndRenderTarget() = 0;
         virtual void SetViewport(const std::optional<ViewportRect>& rect) = 0;

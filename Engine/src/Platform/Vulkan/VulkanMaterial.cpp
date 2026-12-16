@@ -117,7 +117,7 @@ namespace ByteForge
         std::byte* destination = m_Shadow.data() + member->Offset;
         if (std::memcmp(destination, data.data(), data.size()) == 0) return;
 
-        if (m_LastDrawFrame == VulkanContext::Get().GetFrameData().GetFrameNumber())
+        if (WasDrawnThisFrame())
         {
             throw LogicError(
                 "Material parameter '{}' changed after the material was drawn in the same frame", name);

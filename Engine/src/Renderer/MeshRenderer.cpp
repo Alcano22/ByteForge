@@ -51,33 +51,11 @@ namespace ByteForge
             glm::vec4 GroundColor;
         };
 
-        const std::vector<glm::vec2>& BrdfLutData()
+        struct BrdfLutParams
         {
-            static const std::vector<glm::vec2> lut = ComputeBrdfLut(BrdfLutSize, BrdfLutSamples);
-            return lut;
-        }
-
-        Ref<Texture2D> CreateBrdfLutTexture()
-        {
-            const std::vector<glm::vec2>& lut = BrdfLutData();
-
-            std::vector<std::byte> bytes(lut.size() * 4 * sizeof(u16));
-            auto* halves = reinterpret_cast<u16*>(bytes.data());
-            for (usize i = 0; i < lut.size(); ++i)
-            {
-                halves[i * 4 + 0] = glm::packHalf1x16(lut[i].x);
-                halves[i * 4 + 1] = glm::packHalf1x16(lut[i].y);
-                halves[i * 4 + 2] = glm::packHalf1x16(0.0f);
-                halves[i * 4 + 3] = glm::packHalf1x16(1.0f);
-            }
-
-            return Texture2D::Create(BrdfLutSize, BrdfLutSize, bytes, {
-                .Format       = ImageFormat::RGBA16F,
-                .Filter       = TextureFilter::Linear,
-                .Wrap         = TextureWrap::ClampToEdge,
-                .GenerateMips = false
-            });
-        }
+            u32 Size;
+            u32 SampleCount;
+        };
 
         ShadowSettings s_ShadowSettings;
 
@@ -309,7 +287,14 @@ namespace ByteForge
             .MipLevels = EnvironmentSpecularMips,
             .Filter    = TextureFilter::Linear
         });
-        m_BrdfLut = CreateBrdfLutTexture();
+
+        m_BrdfLut = StorageTexture::Create({
+            .Width  = BrdfLutSize,
+            .Height = BrdfLutSize,
+            .Format = ImageFormat::RG16F
+        });
+        m_BrdfKernel = ComputeKernel::Load(GetBuiltInShaderPath("BrdfLut.hlsl"));
+        m_BrdfKernel->Set("u_Lut", m_BrdfLut);
 
         m_Prefilter = Material::Create(Pipeline::Create({
             .Shader           = Shader::Load(GetBuiltInShaderPath("EnvironmentPrefilter.hlsl"), {}),
@@ -625,6 +610,8 @@ namespace ByteForge
         if (m_InScene)
             throw LogicError("MeshRenderer::PrepareEnvironment: call it before BeginScene, outside any render target");
 
+        EnsureBrdfLut();
+
         m_AmbientOcclusion = environment.AmbientOcclusion;
         if (m_Shading != MeshShading::Full)
             m_AmbientOcclusion.Enabled = false;
@@ -652,6 +639,15 @@ namespace ByteForge
         m_FilteredEnvironment = key;
         m_FilteredMapRevision = revision;
         m_SpecularReady = true;
+    }
+
+    void MeshRenderer::EnsureBrdfLut()
+    {
+        if (m_BrdfLutReady || Renderer::IsFrameSkipped()) return;
+
+        const BrdfLutParams params{ .Size = BrdfLutSize, .SampleCount = BrdfLutSamples };
+        Renderer::Dispatch(m_BrdfKernel, params, m_BrdfKernel->GroupsForThreads({ BrdfLutSize, BrdfLutSize }));
+        m_BrdfLutReady = true;
     }
 
     const ShadowSettings& MeshRenderer::GetShadowSettings() { return s_ShadowSettings; }

@@ -1,5 +1,4 @@
 #include "Engine/Core/Window.h"
-#include "Engine/Core/FileSystem.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Event/ApplicationEvent.h"
 #include "Engine/Event/KeyEvent.h"
@@ -12,12 +11,9 @@
 
 #include <algorithm>
 #include <bitset>
-#include <iterator>
 #include <string>
-#include <system_error>
 #include <vector>
 
-#include "Engine/Core/RuntimePaths.h"
 
 namespace ByteForge
 {
@@ -79,6 +75,7 @@ namespace ByteForge
         m_GlfwContext = AcquireGlfwContext(props.PreferX11);
 
         glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+        glfwWindowHint(GLFW_VISIBLE, props.Visible ? GLFW_TRUE : GLFW_FALSE);
 
         GLFWwindow* rawWindow = glfwCreateWindow(
             static_cast<i32>(m_Data.Width),

@@ -10,6 +10,7 @@
 #include "Platform/Vulkan/VulkanVertexBuffer.h"
 #include "Platform/Vulkan/VulkanIndexBuffer.h"
 #include "Platform/Vulkan/VulkanStorageBuffer.h"
+#include "Platform/Vulkan/VulkanUploader.h"
 #include "Platform/Vulkan/VulkanHelpers.h"
 #include "Engine/Renderer/Mesh.h"
 
@@ -217,16 +218,7 @@ namespace ByteForge
                                   const std::span<const std::byte> pushConstants)
     {
         auto& vulkanMaterial = static_cast<VulkanMaterial&>(material);
-        const VulkanPipeline& pipeline = vulkanMaterial.GetVulkanPipeline();
-
-        if (pipeline.GetKind() != ShaderKind::Compute)
-            throw LogicError("Renderer::Dispatch: the material uses a graphics pipeline, draw it with Renderer::Submit");
-
-        if (pushConstants.size() != pipeline.GetPushConstantSize())
-        {
-            throw LogicError("Renderer::Dispatch: got {} bytes of push constant data, but the shader expects {}",
-                             pushConstants.size(), pipeline.GetPushConstantSize());
-        }
+        ValidateDispatch(vulkanMaterial, pushConstants);
 
         if (m_ActivePass == Pass::Target || m_ActivePass == Pass::ImGui)
         {
@@ -250,29 +242,88 @@ namespace ByteForge
         if (RecordComputeUses(m_StorageUses, hazards.Any(), m_FrameData.GetFrameNumber()))
             m_ComputeWritesPending = true;
 
+        RecordDispatch(m_CurrentCommandBuffer, vulkanMaterial, groups, pushConstants);
+    }
+
+    void VulkanRenderer::DispatchAndWait(Material& material, const DispatchSize& groups,
+                                         const std::span<const std::byte> pushConstants, VulkanUploader& uploader)
+    {
+        auto& vulkanMaterial = static_cast<VulkanMaterial&>(material);
+        ValidateDispatch(vulkanMaterial, pushConstants);
+
+        vulkanMaterial.Flush();
+
+        if (groups.X == 0 || groups.Y == 0 || groups.Z == 0) return;
+
+        uploader.SubmitAndWait([&](const VkCommandBuffer commandBuffer)
+        {
+            CmdMemoryBarrier(commandBuffer, {
+                .sType         = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+                .srcStageMask  = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                .srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT,
+                .dstStageMask  = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                .dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT
+                               | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT
+            });
+
+            RecordDispatch(commandBuffer, vulkanMaterial, groups, pushConstants);
+
+            CmdMemoryBarrier(commandBuffer, {
+                .sType         = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+                .srcStageMask  = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                .srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                .dstStageMask  = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT
+            });
+        });
+
+        m_StorageUses.clear();
+        vulkanMaterial.CollectStorageUses(m_StorageUses);
+        for (const StorageUse& use : m_StorageUses)
+            *use.State = {};
+    }
+
+    void VulkanRenderer::ValidateDispatch(const VulkanMaterial& material,
+                                          const std::span<const std::byte> pushConstants)
+    {
+        const VulkanPipeline& pipeline = material.GetVulkanPipeline();
+
+        if (pipeline.GetKind() != ShaderKind::Compute)
+            throw LogicError("Renderer::Dispatch: the material uses a graphics pipeline, draw it with Renderer::Submit");
+
+        if (pushConstants.size() != pipeline.GetPushConstantSize())
+        {
+            throw LogicError("Renderer::Dispatch: got {} bytes of push constant data, but the shader expects {}",
+                             pushConstants.size(), pipeline.GetPushConstantSize());
+        }
+    }
+
+    void VulkanRenderer::RecordDispatch(const VkCommandBuffer commandBuffer, const VulkanMaterial& material,
+                                        const DispatchSize& groups, const std::span<const std::byte> pushConstants) const
+    {
+        const VulkanPipeline& pipeline = material.GetVulkanPipeline();
         const VkPipelineLayout pipelineLayout = pipeline.GetLayoutHandle();
         const VkDescriptorSet frameSet = m_FrameData.GetSet(m_CurrentFrame);
         const u32 dynamicOffset = m_FrameData.GetDynamicOffset();
 
-        vkCmdBindPipeline(m_CurrentCommandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.GetHandle());
+        vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline.GetHandle());
 
-        vkCmdBindDescriptorSets(m_CurrentCommandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+        vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
                                 pipelineLayout, 0, 1, &frameSet, 1, &dynamicOffset);
 
-        if (const VkDescriptorSet materialSet = vulkanMaterial.GetDescriptorSet(m_CurrentFrame);
-            materialSet != nullptr)
+        if (const VkDescriptorSet materialSet = material.GetDescriptorSet(m_CurrentFrame); materialSet != nullptr)
         {
-            vkCmdBindDescriptorSets(m_CurrentCommandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
+            vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
                                     pipelineLayout, 1, 1, &materialSet, 0, nullptr);
         }
 
         if (!pushConstants.empty())
         {
-            vkCmdPushConstants(m_CurrentCommandBuffer, pipelineLayout, pipeline.GetPushConstantStages(),
+            vkCmdPushConstants(commandBuffer, pipelineLayout, pipeline.GetPushConstantStages(),
                                0, static_cast<u32>(pushConstants.size()), pushConstants.data());
         }
 
-        vkCmdDispatch(m_CurrentCommandBuffer, groups.X, groups.Y, groups.Z);
+        vkCmdDispatch(commandBuffer, groups.X, groups.Y, groups.Z);
     }
 
     VulkanRenderer::FrameResult VulkanRenderer::EndFrame()

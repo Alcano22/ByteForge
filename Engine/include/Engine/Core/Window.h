@@ -26,6 +26,7 @@ namespace ByteForge
         std::vector<fs::path> Icons;
 
         bool PreferX11 = false;
+        bool Visible = true;
     };
 
     class BYTEFORGE_API Window

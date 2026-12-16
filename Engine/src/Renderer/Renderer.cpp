@@ -130,6 +130,15 @@ namespace ByteForge
         RenderBackend::Get().Dispatch(*kernel->m_Bindings, groups, pushConstants);
     }
 
+    void Renderer::DispatchAndWaitRaw(const Ref<ComputeKernel>& kernel, const DispatchSize& groups,
+                                      const std::span<const std::byte> pushConstants)
+    {
+        if (!kernel)
+            throw LogicError("Renderer::DispatchAndWait: the compute kernel must not be null");
+
+        RenderBackend::Get().DispatchAndWait(*kernel->m_Bindings, groups, pushConstants);
+    }
+
     void Renderer::BeginRenderTarget(const Ref<RenderTarget>& target, const RenderTargetLoad load)
     {
         if (!target)

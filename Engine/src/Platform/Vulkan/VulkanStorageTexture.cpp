@@ -15,6 +15,11 @@ namespace ByteForge
             return format == ImageFormat::RGBA8_UNORM || format == ImageFormat::RGBA16F ||
                    format == ImageFormat::RG16F || format == ImageFormat::R32_UINT;
         }
+
+        usize BytesPerPixel(const ImageFormat format)
+        {
+            return format == ImageFormat::RGBA16F ? 8 : 4;
+        }
     }
 
     VulkanStorageTexture::VulkanStorageTexture(const StorageTextureSpec& spec)
@@ -77,5 +82,16 @@ namespace ByteForge
         m_Sampler = context.GetSamplerCache().Get(spec.Filter, spec.Wrap);
 
         CORE_TRACE("Storage texture created ({}x{}, {})", spec.Width, spec.Height, magic_enum::enum_name(spec.Format));
+    }
+
+    std::vector<std::byte> VulkanStorageTexture::ReadPixels() const
+    {
+        VulkanContext& context = VulkanContext::Get();
+        if (context.IsInFrame())
+            throw LogicError("StorageTexture::ReadPixels: the frame's commands have not run yet, read after EndFrame");
+
+        context.WaitIdle();
+        return context.GetUploader().DownloadImage(m_Image->GetHandle(), VK_IMAGE_LAYOUT_GENERAL,
+                                                   m_Spec.Width, m_Spec.Height, BytesPerPixel(m_Spec.Format));
     }
 }

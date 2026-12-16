@@ -19,6 +19,7 @@ namespace ByteForge
         [[nodiscard]] u32 GetMipLevels() const override { return 1; }
         [[nodiscard]] TextureFilter GetFilter() const override { return m_Spec.Filter; }
         [[nodiscard]] ImageFormat GetFormat() const override { return m_Spec.Format; }
+        [[nodiscard]] std::vector<std::byte> ReadPixels() const override;
 
         [[nodiscard]] VkImageView GetSampledView() const override { return m_Image->GetView(); }
         [[nodiscard]] VkSampler GetSampler() const override { return m_Sampler; }

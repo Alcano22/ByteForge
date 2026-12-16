@@ -136,6 +136,19 @@ namespace ByteForge
         m_Renderer->Dispatch(material, groups, pushConstants);
     }
 
+    void VulkanContext::DispatchAndWait(Material& material, const DispatchSize& groups,
+                                        const std::span<const std::byte> pushConstants)
+    {
+        if (m_InFrame)
+        {
+            throw LogicError("Renderer::DispatchAndWait: call it outside BeginFrame / EndFrame, "
+                             "use Renderer::Dispatch inside frames");
+        }
+
+        m_Device->WaitIdle();
+        m_Renderer->DispatchAndWait(material, groups, pushConstants, *m_Uploader);
+    }
+
     void VulkanContext::BeginRenderTarget(const RenderTarget& target, const RenderTargetLoad load)
     {
         m_Renderer->BeginRenderTarget(target, load);

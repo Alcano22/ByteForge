@@ -36,6 +36,7 @@ add_executable(ByteForgeTests
         src/Renderer/ShaderStageTests.cpp
         src/Renderer/DispatchSizeTests.cpp
         src/Renderer/StorageAccessTests.cpp
+        src/Renderer/ComputeGpuTests.cpp
         src/Scripting/InputAPITests.cpp
         src/Scripting/MathAPITests.cpp
         src/Scripting/LogicAPITests.cpp
@@ -113,7 +114,9 @@ target_link_libraries(ByteForgeTests PRIVATE
 
 set_target_properties(ByteForgeTests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${BYTEFORGE_TESTS_DIR})
 
+byteforge_add_engine_shaders(ByteForgeTests ${BYTEFORGE_TESTS_DIR})
+
 byteforge_deploy_runtime(ByteForgeTests)
 
 include(Catch)
-catch_discover_tests(ByteForgeTests DISCOVERY_MODE PRE_TEST)
+catch_discover_tests(ByteForgeTests DISCOVERY_MODE PRE_TEST PROPERTIES SKIP_RETURN_CODE 4)

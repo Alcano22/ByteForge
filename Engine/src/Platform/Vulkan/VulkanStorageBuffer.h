@@ -18,6 +18,7 @@ namespace ByteForge
         [[nodiscard]] u64 GetSize() const override { return m_Buffer->GetSize(); }
 
         [[nodiscard]] VkBuffer GetHandle() const { return m_Buffer->GetHandle(); }
+        [[nodiscard]] std::vector<std::byte> ReadData() const override;
 
         [[nodiscard]] StorageAccessState& GetAccessState() const { return m_Access; }
 

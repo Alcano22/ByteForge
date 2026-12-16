@@ -26,6 +26,7 @@ namespace ByteForge
     class VulkanMaterial;
     class VulkanFrameData;
     class VulkanRenderTarget;
+    class VulkanUploader;
 
     class VulkanRenderer : NonCopyable
     {
@@ -39,6 +40,8 @@ namespace ByteForge
         void Submit(Material& material, const Mesh& mesh, std::span<const std::byte> pushConstants,
                     const DrawRange& range);
         void Dispatch(Material& material, const DispatchSize& groups, std::span<const std::byte> pushConstants);
+        void DispatchAndWait(Material& material, const DispatchSize& groups,
+                             std::span<const std::byte> pushConstants, VulkanUploader& uploader);
         FrameResult EndFrame();
 
         void BeginRenderTarget(const RenderTarget& renderTarget, RenderTargetLoad load);
@@ -76,6 +79,10 @@ namespace ByteForge
         void EndRendering();
 
         void FlushComputeWrites();
+
+        static void ValidateDispatch(const VulkanMaterial& material, std::span<const std::byte> pushConstants);
+        void RecordDispatch(VkCommandBuffer commandBuffer, const VulkanMaterial& material,
+                            const DispatchSize& groups, std::span<const std::byte> pushConstants) const;
 
     private:
         VulkanDevice& m_Device;
