@@ -101,6 +101,8 @@ add_library(Engine SHARED
         src/Core/Random.cpp
         src/Math/AABB.cpp
         src/Math/Frustum.cpp
+        src/Math/ColorGradient.cpp
+        src/Math/FloatCurve.cpp
         src/Input/Input.cpp
         src/Input/InputControl.cpp
         src/Input/InputControlSource.cpp
@@ -167,6 +169,7 @@ add_library(Engine SHARED
         src/Assets/AsyncAssetTraits.cpp
         src/Assets/ModelStore.cpp
         src/Assets/ModelExtraction.cpp
+        src/Assets/ParticleSystem.cpp
         src/Audio/AudioEngine.cpp
         src/Audio/AudioSystem.cpp
         src/Audio/AudioSpatial.cpp

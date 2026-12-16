@@ -11,6 +11,7 @@ add_executable(ByteForgeTests
         src/Core/DotNetLocatorTests.cpp
         src/Core/StringUtilsTests.cpp
         src/Math/FrustumTests.cpp
+        src/Math/KeyframeTests.cpp
         src/Scene/UUIDTests.cpp
         src/Scene/TransformTests.cpp
         src/Scene/SceneTests.cpp
@@ -85,6 +86,7 @@ add_executable(ByteForgeTests
         src/Assets/PhysicsMaterialTests.cpp
         src/Assets/AsyncStoreTests.cpp
         src/Assets/ModelCacheTests.cpp
+        src/Assets/ParticleSystemTests.cpp
         src/Project/ProjectTests.cpp
         src/Project/ProjectSettingsTests.cpp
         src/Project/RecentProjectsTests.cpp
