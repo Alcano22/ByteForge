@@ -8,6 +8,7 @@
 #include <glm/glm.hpp>
 #include <nlohmann/json_fwd.hpp>
 
+#include <utility>
 #include <vector>
 
 namespace ByteForge
@@ -80,6 +81,35 @@ namespace ByteForge
         f32 FlipbookCycles = 1.0f;
 
         bool operator==(const ParticleSystemData&) const = default;
+    };
+
+    struct BYTEFORGE_API ParticleSystemAsset
+    {
+    public:
+        using DataType = ParticleSystemData;
+
+        ParticleSystemAsset(const UUID handle, ParticleSystemData data)
+            : m_Handle(handle), m_Data(std::move(data)) {}
+
+        [[nodiscard]] UUID GetHandle() const { return m_Handle; }
+        [[nodiscard]] bool IsFileBacked() const { return m_Handle.IsSet(); }
+        [[nodiscard]] const ParticleSystemData& GetData() const { return m_Data; }
+
+        [[nodiscard]] u64 GetRevision() const { return m_Revision; }
+
+    private:
+        void SetData(ParticleSystemData data)
+        {
+            m_Data = std::move(data);
+            ++m_Revision;
+        }
+
+    private:
+        template<typename> friend class DocumentStore;
+
+        UUID m_Handle;
+        ParticleSystemData m_Data;
+        u64 m_Revision = 0;
     };
 
     [[nodiscard]] BYTEFORGE_API ParticleSystemData SanitizeParticleSystem(ParticleSystemData data);

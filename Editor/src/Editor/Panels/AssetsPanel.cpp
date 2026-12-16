@@ -17,6 +17,7 @@
 #include <Engine/Assets/Prefab.h>
 #include <Engine/Assets/SpriteSheet.h>
 #include <Engine/Assets/Tileset.h>
+#include <Engine/Assets/ParticleSystem.h>
 #include <Engine/Scene/SceneSerializer.h>
 #include <Engine/ImGui/ImGuiWidgets.h>
 #include <Engine/Scripting/Visual/ScriptGraph.h>
@@ -1037,6 +1038,8 @@ namespace ByteForge
 
             if (ImGui::MenuItem("Tileset"))
                 CreateTileset();
+            if (ImGui::MenuItem("Particle System"))
+                CreateParticleSystem();
             if (ImGui::MenuItem("Physics Material 2D"))
                 CreatePhysicsMaterial2D();
             if (ImGui::MenuItem("Physics Material 3D"))
@@ -1107,6 +1110,19 @@ namespace ByteForge
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Physics Material 3D", PhysicsMaterial3DExtension);
 
         if (const auto created = AssetManager::Create<PhysicsMaterial3DAsset>(path); !created)
+        {
+            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
+            return;
+        }
+
+        RenameAfterRefresh(path);
+    }
+
+    void AssetsPanel::CreateParticleSystem()
+    {
+        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Particle System", ParticleSystemExtension);
+
+        if (const auto created = AssetManager::Create<ParticleSystemAsset>(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;

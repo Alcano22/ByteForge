@@ -11,6 +11,7 @@
 #include "Engine/Assets/MaterialAsset.h"
 #include "Engine/Assets/Sprite.h"
 #include "Engine/Assets/Tileset.h"
+#include "Engine/Assets/ParticleSystem.h"
 #include "Engine/Assets/Model.h"
 #include "Engine/Assets/ShaderAsset.h"
 #include "Engine/Assets/EnvironmentMapAsset.h"
@@ -30,7 +31,8 @@
     X(AnimatorControllerAsset)       \
     X(InputActionsAsset)             \
     X(MaterialAsset)                 \
-    X(TilesetAsset)
+    X(TilesetAsset)                  \
+    X(ParticleSystemAsset)
 
 namespace ByteForge
 {

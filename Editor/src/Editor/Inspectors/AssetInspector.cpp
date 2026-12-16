@@ -1,6 +1,7 @@
 #include "Editor/Inspectors/AssetInspector.h"
 #include "Editor/Inspectors/ScriptInspector.h"
 #include "Editor/Inspectors/TextureSettingsEditor.h"
+#include "Editor/Inspectors/ParticleSystemInspector.h"
 #include "Editor/EditorContext.h"
 #include "Editor/EditorWidgets.h"
 #include "Editor/Panels/AnimationClipPanel.h"
@@ -1191,6 +1192,7 @@ namespace ByteForge::EditorUI
                 break;
             case AssetType::PhysicsMaterial2D:  DrawPhysicsMaterial2DInspector(metadata);           break;
             case AssetType::PhysicsMaterial3D:  DrawPhysicsMaterial3DInspector(metadata);           break;
+            case AssetType::ParticleSystem:     DrawParticleSystemInspector(metadata, context);     break;
             case AssetType::AnimationClip:      DrawAnimationClipInspector(metadata, context);      break;
             case AssetType::AnimatorController: DrawAnimatorControllerInspector(metadata, context); break;
             case AssetType::AudioClip:          DrawAudioClipInspector(metadata);                   break;

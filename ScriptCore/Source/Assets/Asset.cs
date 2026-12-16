@@ -21,7 +21,8 @@ public enum AssetType : byte
     Mesh,
     Shader,
     EnvironmentMap,
-    PhysicsMaterial3D
+    PhysicsMaterial3D,
+    ParticleSystem
 }
 
 public abstract class Asset

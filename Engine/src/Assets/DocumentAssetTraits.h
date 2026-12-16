@@ -6,6 +6,7 @@
 #include "Engine/Assets/MaterialAsset.h"
 #include "Engine/Assets/PhysicsMaterial2D.h"
 #include "Engine/Assets/PhysicsMaterial3D.h"
+#include "Engine/Assets/ParticleSystem.h"
 #include "Engine/Assets/Tileset.h"
 #include "Engine/Assets/AssetMetadata.h"
 #include "Engine/Assets/AssetType.h"
@@ -105,5 +106,15 @@ namespace ByteForge
         [[nodiscard]] static nlohmann::json Serialize(const TilesetData& data) { return SerializeTileset(data); }
 
         [[nodiscard]] static Result<> Validate(const TilesetData& data) { return ValidateTileset(data); }
+    };
+
+    template<>
+    struct DocumentAssetTraits<ParticleSystemAsset>
+    {
+        static constexpr AssetType Type = AssetType::ParticleSystem;
+        static constexpr std::string_view Name = "particle system";
+
+        [[nodiscard]] static Result<ParticleSystemData> Parse(const nlohmann::json& json) { return ParseParticleSystem(json); }
+        [[nodiscard]] static nlohmann::json Serialize(const ParticleSystemData& data) { return SerializeParticleSystem(data); }
     };
 }

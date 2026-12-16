@@ -93,6 +93,7 @@ namespace ByteForge
         void CreateMaterial();
         void CreateShader(ShaderDomain domain);
         void CreateTileset();
+        void CreateParticleSystem();
         void CreatePrefab(Entity entity);
 
         void RenameAfterRefresh(fs::path path);
