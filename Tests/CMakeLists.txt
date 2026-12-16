@@ -63,6 +63,7 @@ add_executable(ByteForgeTests
         src/Scripting/ScriptGraphWatchTests.cpp
         src/Scripting/ScriptEnumTests.cpp
         src/Scripting/ScriptFieldOverrideTests.cpp
+        src/Scripting/ParticleAPITests.cpp
         src/Input/InputGamepadTests.cpp
         src/Input/InputControlTests.cpp
         src/Input/InputActionSystemTests.cpp

@@ -45,7 +45,19 @@ namespace ByteForge
 
     void SceneParticles::Stop(const Entity entity) { m_Emitters.erase(entity.GetHandle()); }
 
+    void SceneParticles::StopEmitting(const Entity entity)
+    {
+        if (const auto it = m_Emitters.find(entity.GetHandle()); it != m_Emitters.end())
+            it->second->Emission.Emitting = false;
+    }
+
     bool SceneParticles::IsPlaying(const Entity entity) const { return m_Emitters.contains(entity.GetHandle()); }
+
+    bool SceneParticles::IsEmitting(const Entity entity) const
+    {
+        const auto it = m_Emitters.find(entity.GetHandle());
+        return it != m_Emitters.end() && it->second->Emission.Emitting;
+    }
 
     const ParticleSimulation* SceneParticles::GetSimulation(const entt::entity handle) const
     {

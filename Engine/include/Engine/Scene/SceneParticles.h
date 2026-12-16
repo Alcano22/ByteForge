@@ -22,8 +22,10 @@ namespace ByteForge
 
         void Play(Entity entity);
         void Stop(Entity entity);
+        void StopEmitting(Entity entity);
 
         [[nodiscard]] bool IsPlaying(Entity entity) const;
+        [[nodiscard]] bool IsEmitting(Entity entity) const;
 
         [[nodiscard]] const ParticleSimulation* GetSimulation(entt::entity handle) const;
 

@@ -8,6 +8,7 @@
 #include "Scripting/API/RandomAPI.h"
 #include "Scripting/API/StringAPI.h"
 #include "Scripting/API/AudioAPI.h"
+#include "Scripting/API/ParticleAPI.h"
 
 #include <format>
 #include <stdexcept>
@@ -76,6 +77,7 @@ namespace ByteForge
         RegisterCoreAPI(*this);
         RegisterPhysicsAPI(*this);
         RegisterAudioAPI(*this);
+        RegisterParticleAPI(*this);
         RegisterMathAPI(*this);
         RegisterLogicAPI(*this);
         RegisterStringAPI(*this);

@@ -18,7 +18,8 @@ internal static class BuiltInComponents
         [typeof(AudioSource)]           = new(ScriptAPI.AudioSource_Exists,           static entity => new AudioSource(entity)),
         [typeof(Animator)]              = new(ScriptAPI.Animator_Exists,              static entity => new Animator(entity)),
         [typeof(Text)]                  = new(ScriptAPI.Text_Exists,                  static entity => new Text(entity)),
-        [typeof(Tilemap)]               = new(ScriptAPI.Tilemap_Exists,               static entity => new Tilemap(entity))
+        [typeof(Tilemap)]               = new(ScriptAPI.Tilemap_Exists,               static entity => new Tilemap(entity)),
+        [typeof(ParticleEmitter)]       = new(ScriptAPI.ParticleEmitter_Exists,       static entity => new ParticleEmitter(entity))
     };
 
     internal static bool Contains(Type type) => s_Types.ContainsKey(type);

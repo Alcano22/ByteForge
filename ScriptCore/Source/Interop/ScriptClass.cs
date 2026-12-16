@@ -43,10 +43,11 @@ internal sealed unsafe class ScriptField(FieldInfo info, ScriptFieldType type, A
 
     private static readonly Dictionary<Type, AssetType> s_AssetTypes = new()
     {
-        [typeof(SceneAsset)] = AssetType.Scene,
-        [typeof(AudioClip)]  = AssetType.AudioClip,
-        [typeof(Prefab)]     = AssetType.Prefab,
-        [typeof(Tileset)]    = AssetType.Tileset
+        [typeof(SceneAsset)]     = AssetType.Scene,
+        [typeof(AudioClip)]      = AssetType.AudioClip,
+        [typeof(Prefab)]         = AssetType.Prefab,
+        [typeof(Tileset)]        = AssetType.Tileset,
+        [typeof(ParticleSystem)] = AssetType.ParticleSystem
     };
 
     private readonly byte[]? _componentTypeName =

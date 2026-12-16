@@ -147,6 +147,15 @@ internal static unsafe class ScriptAPI
     private static uint s_AudioPlayOneShot;
     private static uint s_AudioPlayClipAtPoint;
 
+    private static uint s_ParticleEmitterExists;
+    private static uint s_ParticleEmitterPlay;
+    private static uint s_ParticleEmitterStop;
+    private static uint s_ParticleEmitterStopEmitting;
+    private static uint s_ParticleEmitterIsPlaying;
+    private static uint s_ParticleEmitterIsEmitting;
+    private static uint s_ParticleEmitterGetSystem;
+    private static uint s_ParticleEmitterSetSystem;
+
     private static uint s_AnimatorExists;
     private static uint s_AnimatorPlay;
     private static uint s_AnimatorStop;
@@ -356,6 +365,15 @@ internal static unsafe class ScriptAPI
         s_AudioSourceSetConeOuterVolume            = Resolve("AudioSource.SetConeOuterVolume",            "(Entity,Float)->Void",                                             ref complete);
         s_AudioPlayOneShot                         = Resolve("Audio.PlayOneShot",                         "(Asset:AudioClip)->Void",                                          ref complete);
         s_AudioPlayClipAtPoint                     = Resolve("Audio.PlayClipAtPoint",                     "(Asset:AudioClip,Vector3,Float)->Void",                            ref complete);
+
+        s_ParticleEmitterExists                    = Resolve("ParticleEmitter.Exists",                    "(Entity)->Bool",                                                   ref complete);
+        s_ParticleEmitterPlay                      = Resolve("ParticleEmitter.Play",                      "(Entity)->Void",                                                   ref complete);
+        s_ParticleEmitterStop                      = Resolve("ParticleEmitter.Stop",                      "(Entity)->Void",                                                   ref complete);
+        s_ParticleEmitterStopEmitting              = Resolve("ParticleEmitter.StopEmitting",              "(Entity)->Void",                                                   ref complete);
+        s_ParticleEmitterIsPlaying                 = Resolve("ParticleEmitter.IsPlaying",                 "(Entity)->Bool",                                                   ref complete);
+        s_ParticleEmitterIsEmitting                = Resolve("ParticleEmitter.IsEmitting",                "(Entity)->Bool",                                                   ref complete);
+        s_ParticleEmitterGetSystem                 = Resolve("ParticleEmitter.GetSystem",                 "(Entity)->Asset:ParticleSystem",                                   ref complete);
+        s_ParticleEmitterSetSystem                 = Resolve("ParticleEmitter.SetSystem",                 "(Entity,Asset:ParticleSystem)->Void",                              ref complete);
           
         s_AnimatorExists                           = Resolve("Animator.Exists",                           "(Entity)->Bool",                                                   ref complete);
         s_AnimatorPlay                             = Resolve("Animator.Play",                             "(Entity,String,Bool)->Void",                                       ref complete);
@@ -808,6 +826,36 @@ internal static unsafe class ScriptAPI
 
     private static void SetSourceFloat(uint function, ulong entity, float value) =>
         Call(function, new APIValue { Handle = entity }, new APIValue { Float = value });
+
+    // Particle Emitter
+
+    public static bool ParticleEmitter_Exists(ulong entity) =>
+        Call(s_ParticleEmitterExists, EntityValue(entity)).Bool != 0;
+
+    public static void ParticleEmitter_Play(ulong entity) =>
+        Call(s_ParticleEmitterPlay, EntityValue(entity));
+
+    public static void ParticleEmitter_Stop(ulong entity) =>
+        Call(s_ParticleEmitterStop, EntityValue(entity));
+
+    public static void ParticleEmitter_StopEmitting(ulong entity) =>
+        Call(s_ParticleEmitterStopEmitting, EntityValue(entity));
+
+    public static bool ParticleEmitter_IsPlaying(ulong entity) =>
+        Call(s_ParticleEmitterIsPlaying, EntityValue(entity)).Bool != 0;
+
+    public static bool ParticleEmitter_IsEmitting(ulong entity) =>
+        Call(s_ParticleEmitterIsEmitting, EntityValue(entity)).Bool != 0;
+
+    public static ParticleSystem? ParticleEmitter_GetSystem(ulong entity)
+    {
+        ulong handle = Call(s_ParticleEmitterGetSystem, EntityValue(entity)).Handle;
+        return handle != 0 ? new ParticleSystem(handle) : null;
+    }
+
+    public static void ParticleEmitter_SetSystem(ulong entity, ParticleSystem? system) =>
+        Call(s_ParticleEmitterSetSystem, EntityValue(entity),
+             new APIValue { Handle = system?.Handle ?? 0, AssetType = (byte)AssetType.ParticleSystem });
 
     public static float AudioSource_GetVolume(ulong entity) => GetSourceFloat(s_AudioSourceGetVolume, entity);
     public static void AudioSource_SetVolume(ulong entity, float value) => SetSourceFloat(s_AudioSourceSetVolume, entity, value);

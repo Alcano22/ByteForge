@@ -44,10 +44,11 @@ public abstract class Asset
 
         return type switch
         {
-            AssetType.Scene     => new SceneAsset(handle),
-            AssetType.AudioClip => new AudioClip(handle),
-            AssetType.Prefab    => new Prefab(handle),
-            AssetType.Tileset   => new Tileset(handle),
+            AssetType.Scene          => new SceneAsset(handle),
+            AssetType.AudioClip      => new AudioClip(handle),
+            AssetType.Prefab         => new Prefab(handle),
+            AssetType.Tileset        => new Tileset(handle),
+            AssetType.ParticleSystem => new ParticleSystem(handle),
             _ => null
         };
     }

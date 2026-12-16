@@ -33,10 +33,11 @@ namespace ByteForge
         [[nodiscard]] bool IsSet() const { return Handle.IsSet(); }
     };
 
-    using AudioClipHandle = AssetHandle<AssetType::AudioClip>;
-    using PrefabHandle    = AssetHandle<AssetType::Prefab>;
-    using SceneHandle     = AssetHandle<AssetType::Scene>;
-    using TilesetHandle   = AssetHandle<AssetType::Tileset>;
+    using AudioClipHandle      = AssetHandle<AssetType::AudioClip>;
+    using PrefabHandle         = AssetHandle<AssetType::Prefab>;
+    using SceneHandle          = AssetHandle<AssetType::Scene>;
+    using TilesetHandle        = AssetHandle<AssetType::Tileset>;
+    using ParticleSystemHandle = AssetHandle<AssetType::ParticleSystem>;
 
     struct BYTEFORGE_API ScriptCallContext
     {
