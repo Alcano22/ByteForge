@@ -121,6 +121,16 @@ namespace ByteForge
         RenderBackend::Get().Submit(*material, *mesh, pushConstants, range);
     }
 
+    void Renderer::SubmitIndirectRaw(const Ref<Material>& material, const Ref<Mesh>& mesh,
+                                     const std::span<const std::byte> pushConstants,
+                                     const Ref<StorageBuffer>& arguments, const u64 offset)
+    {
+        if (!material || !mesh || !arguments)
+            throw LogicError("Renderer::SubmitIndirect: material, mesh and arguments must not be null");
+
+        RenderBackend::Get().SubmitIndirect(*material, *mesh, pushConstants, *arguments, offset);
+    }
+
     void Renderer::DispatchRaw(const Ref<ComputeKernel>& kernel, const DispatchSize& groups,
                                const std::span<const std::byte> pushConstants)
     {
@@ -128,6 +138,15 @@ namespace ByteForge
             throw LogicError("Renderer::Dispatch: the compute kernel must not be null");
 
         RenderBackend::Get().Dispatch(*kernel->m_Bindings, groups, pushConstants);
+    }
+
+    void Renderer::DispatchIndirectRaw(const Ref<ComputeKernel>& kernel, const std::span<const std::byte> pushConstants,
+                                       const Ref<StorageBuffer>& arguments, const u64 offset)
+    {
+        if (!kernel || !arguments)
+            throw LogicError("Renderer::DispatchIndirect: the compute kernel and arguments must not be null");
+
+        RenderBackend::Get().DispatchIndirect(*kernel->m_Bindings, pushConstants, *arguments, offset);
     }
 
     void Renderer::DispatchAndWaitRaw(const Ref<ComputeKernel>& kernel, const DispatchSize& groups,

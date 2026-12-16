@@ -439,6 +439,9 @@ namespace ByteForge
         if (ImGui::MenuItem("Camera"))
             context.CreateEntity("Camera", [](const Entity entity) { entity.AddComponent<CameraComponent>(); });
 
+        if (ImGui::MenuItem("Particle Emitter"))
+            context.CreateEntity("Particle Emitter", [](const Entity entity) { entity.AddComponent<ParticleEmitterComponent>(); });
+
         if (ImGui::BeginMenu("3D Object"))
         {
             for (const PrimitiveShape shape : magic_enum::enum_values<PrimitiveShape>())

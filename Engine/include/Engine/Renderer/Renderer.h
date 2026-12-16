@@ -10,6 +10,8 @@
 #include "Engine/Renderer/ViewportRect.h"
 #include "Engine/Renderer/DispatchSize.h"
 #include "Engine/Renderer/ComputeKernel.h"
+#include "Engine/Renderer/IndirectArguments.h"
+#include "Engine/Renderer/StorageBuffer.h"
 
 #include <cstddef>
 #include <span>
@@ -40,6 +42,18 @@ namespace ByteForge
         static void SubmitRaw(const Ref<Material>& material, const Ref<Mesh>& mesh,
                               std::span<const std::byte> pushConstants, const DrawRange& range = {});
 
+        template<typename T>
+        static void SubmitIndirect(const Ref<Material>& material, const Ref<Mesh>& mesh, const T& pushConstants,
+                                   const Ref<StorageBuffer>& arguments, const u64 offset = 0)
+        {
+            static_assert(std::is_trivially_copyable_v<T>, "Push constant data must be trivially copyable");
+            SubmitIndirectRaw(material, mesh, std::as_bytes(std::span(&pushConstants, 1)), arguments, offset);
+        }
+
+        static void SubmitIndirectRaw(const Ref<Material>& material, const Ref<Mesh>& mesh,
+                                      std::span<const std::byte> pushConstants,
+                                      const Ref<StorageBuffer>& arguments, u64 offset);
+
         static void Dispatch(const Ref<ComputeKernel>& kernel, const DispatchSize& groups)
         {
             DispatchRaw(kernel, groups, {});
@@ -54,6 +68,23 @@ namespace ByteForge
 
         static void DispatchRaw(const Ref<ComputeKernel>& kernel, const DispatchSize& groups,
                                 std::span<const std::byte> pushConstants);
+
+        static void DispatchIndirect(const Ref<ComputeKernel>& kernel, const Ref<StorageBuffer>& arguments,
+                                     const u64 offset = 0)
+        {
+            DispatchIndirectRaw(kernel, {}, arguments, offset);
+        }
+
+        template<typename T>
+        static void DispatchIndirect(const Ref<ComputeKernel>& kernel, const T& pushConstants,
+                                     const Ref<StorageBuffer>& arguments, const u64 offset = 0)
+        {
+            static_assert(std::is_trivially_copyable_v<T>, "Push constant data must be trivially copyable");
+            DispatchIndirectRaw(kernel, std::as_bytes(std::span(&pushConstants, 1)), arguments, offset);
+        }
+
+        static void DispatchIndirectRaw(const Ref<ComputeKernel>& kernel, std::span<const std::byte> pushConstants,
+                                        const Ref<StorageBuffer>& arguments, u64 offset);
 
         static void DispatchAndWait(const Ref<ComputeKernel>& kernel, const DispatchSize& groups)
         {

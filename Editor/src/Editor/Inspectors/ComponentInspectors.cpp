@@ -378,6 +378,21 @@ namespace ByteForge
             DrawLightShadows(light);
         }
 
+        void DrawParticleEmitter(ParticleEmitterComponent& emitter, Entity, EditorContext& context)
+        {
+            EditorUI::AssetReferenceField("Particle System", AssetType::ParticleSystem, emitter.System,
+                                          context.SelectionContext);
+            if (!emitter.System.IsSet())
+                ImGui::TextDisabled("Create one in the Assets panel: Create > Particle System");
+
+            ImGui::Checkbox("Play On Start", &emitter.PlayOnStart);
+            ImGui::SetItemTooltip("Start emitting when the scene starts playing");
+
+            ImGui::DragScalar("Seed", ImGuiDataType_U32, &emitter.Seed, 1.0f);
+            ImGui::SetItemTooltip("0 picks a new random seed on every start; any other value makes the effect "
+                                  "play the same way every time");
+        }
+
         bool EditPhysicsMaterial(const char* label, Ref<PhysicsMaterial2DAsset>& material,
                                  Selection& selection, const char* noneText)
         {
@@ -1131,6 +1146,7 @@ namespace ByteForge
             Inspect<ConvexHullCollider3DComponent, DrawConvexHullCollider3D>("Convex Hull Collider 3D", EditorIcon::ComponentConvexCollider),
             Inspect<MeshCollider3DComponent, DrawMeshCollider3D>("Mesh Collider 3D", EditorIcon::ComponentMeshCollider),
             Inspect<CharacterController3DComponent, DrawCharacterController3D>("Character Controller 3D", EditorIcon::ComponentCharacterController),
+            Inspect<ParticleEmitterComponent, DrawParticleEmitter>("Particle Emitter", EditorIcon::ComponentParticleEmitter),
             InspectUIElement<ImageComponent, DrawImage>("Image", EditorIcon::ComponentImage),
             InspectUIElement<ButtonComponent, DrawButton>("Button", EditorIcon::ComponentButton),
             InspectUIElement<TextComponent, DrawTextComponent>("Text", EditorIcon::ComponentText)

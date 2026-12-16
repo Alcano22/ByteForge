@@ -67,6 +67,7 @@ namespace ByteForge
         ComponentImage,
         ComponentButton,
         ComponentText,
+        ComponentParticleEmitter,
         Count
     };
 

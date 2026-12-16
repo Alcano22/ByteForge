@@ -13,6 +13,7 @@
 #include "Platform/Vulkan/VulkanUploader.h"
 #include "Platform/Vulkan/VulkanHelpers.h"
 #include "Engine/Renderer/Mesh.h"
+#include "Engine/Renderer/IndirectArguments.h"
 
 #include <algorithm>
 #include <format>
@@ -62,10 +63,25 @@ namespace ByteForge
                 .sType         = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
                 .srcStageMask  = sourceStages,
                 .srcAccessMask = hazards.AfterComputeWrite ? VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT : VkAccessFlags2{ 0 },
-                .dstStageMask  = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                .dstStageMask  = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
                 .dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT
-                               | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT
+                               | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT
             });
+        }
+
+        const VulkanStorageBuffer& ValidateIndirectArguments(const StorageBuffer& arguments, const u64 offset,
+                                                             const u64 size, const char* function)
+        {
+            if (offset % 4 != 0)
+                throw LogicError("{}: the argument offset {} must be a multiple of 4", function, offset);
+
+            if (offset > arguments.GetSize() || size > arguments.GetSize() - offset)
+            {
+                throw LogicError("{}: {} bytes of arguments at offset {} exceed the buffer's {} bytes",
+                                 function, size, offset, arguments.GetSize());
+            }
+
+            return static_cast<const VulkanStorageBuffer&>(arguments);
         }
 
         DrawRange ResolveDrawRange(const DrawRange& range, const u32 available, const bool indexed)
@@ -175,20 +191,9 @@ namespace ByteForge
                                 const DrawRange& range)
     {
         auto& vulkanMaterial = static_cast<VulkanMaterial&>(material);
-        const VulkanPipeline& pipeline = vulkanMaterial.GetVulkanPipeline();
-
-        if (pipeline.GetKind() != ShaderKind::Graphics)
-            throw LogicError("Renderer::Submit: the material uses a compute pipeline, run it with Renderer::Dispatch");
-
-        if (pushConstants.size() != pipeline.GetPushConstantSize())
-        {
-            throw LogicError("Renderer::Submit: got {} bytes of push constant data, "
-                             "but the shader expects {}",
-                             pushConstants.size(), pipeline.GetPushConstantSize());
-        }
+        ValidateDraw(vulkanMaterial, pushConstants, "Renderer::Submit");
 
         const auto& vertexBuffer = static_cast<const VulkanVertexBuffer&>(*mesh.GetVertexBuffer());
-
         const VkBuffer vertexBufferHandle = vertexBuffer.GetHandleForDraw();
 
         VkBuffer indexBufferHandle = nullptr;
@@ -211,7 +216,46 @@ namespace ByteForge
 
         if (m_FrameSkipped || resolved.Count == 0) return;
 
-        RecordDraw(vulkanMaterial, pushConstants, vertexBufferHandle, indexBufferHandle, resolved);
+        BindForDraw(vulkanMaterial, pushConstants, vertexBufferHandle, indexBufferHandle);
+
+        if (indexBufferHandle != nullptr)
+            vkCmdDrawIndexed(m_CurrentCommandBuffer, resolved.Count, 1, resolved.First, resolved.VertexOffset, 0);
+        else
+            vkCmdDraw(m_CurrentCommandBuffer, resolved.Count, 1, resolved.First, 0);
+    }
+
+    void VulkanRenderer::SubmitIndirect(Material& material, const Mesh& mesh, const std::span<const std::byte> pushConstants,
+                                        const StorageBuffer& arguments, const u64 offset)
+    {
+        auto& vulkanMaterial = static_cast<VulkanMaterial&>(material);
+        ValidateDraw(vulkanMaterial, pushConstants, "Renderer::SubmitIndirect");
+
+        const bool indexed = mesh.HasIndexBuffer();
+        const VulkanStorageBuffer& args = ValidateIndirectArguments(
+            arguments, offset, indexed ? sizeof(DrawIndexedIndirectArgs) : sizeof(DrawIndirectArgs),
+            "Renderer::SubmitIndirect");
+
+        const VkBuffer vertexBufferHandle = static_cast<const VulkanVertexBuffer&>(*mesh.GetVertexBuffer()).GetHandleForDraw();
+        const VkBuffer indexBufferHandle = indexed
+                                         ? static_cast<const VulkanIndexBuffer&>(*mesh.GetIndexBuffer()).GetHandle()
+                                         : nullptr;
+
+        vulkanMaterial.Flush();
+
+        m_StorageUses.clear();
+        vulkanMaterial.CollectStorageUses(m_StorageUses);
+        m_StorageUses.push_back({ .State = &args.GetAccessState(), .Write = false });
+        for (const StorageUse& use : m_StorageUses)
+            RecordGraphicsRead(*use.State, m_FrameData.GetFrameNumber());
+
+        if (m_FrameSkipped) return;
+
+        BindForDraw(vulkanMaterial, pushConstants, vertexBufferHandle, indexBufferHandle);
+
+        if (indexed)
+            vkCmdDrawIndexedIndirect(m_CurrentCommandBuffer, args.GetHandle(), offset, 1, sizeof(DrawIndexedIndirectArgs));
+        else
+            vkCmdDrawIndirect(m_CurrentCommandBuffer, args.GetHandle(), offset, 1, sizeof(DrawIndirectArgs));
     }
 
     void VulkanRenderer::Dispatch(Material& material, const DispatchSize& groups,
@@ -220,20 +264,46 @@ namespace ByteForge
         auto& vulkanMaterial = static_cast<VulkanMaterial&>(material);
         ValidateDispatch(vulkanMaterial, pushConstants);
 
+        const bool empty = groups.X == 0 || groups.Y == 0 || groups.Z == 0;
+        if (!PrepareDispatch(vulkanMaterial, nullptr, empty)) return;
+
+        BindForDispatch(m_CurrentCommandBuffer, vulkanMaterial, pushConstants);
+        vkCmdDispatch(m_CurrentCommandBuffer, groups.X, groups.Y, groups.Z);
+    }
+
+    void VulkanRenderer::DispatchIndirect(Material& material, const std::span<const std::byte> pushConstants,
+                                          const StorageBuffer& arguments, const u64 offset)
+    {
+        auto& vulkanMaterial = static_cast<VulkanMaterial&>(material);
+        ValidateDispatch(vulkanMaterial, pushConstants);
+
+        const VulkanStorageBuffer& args = ValidateIndirectArguments(arguments, offset, sizeof(DispatchIndirectArgs),
+                                                                    "Renderer::DispatchIndirect");
+
+        if (!PrepareDispatch(vulkanMaterial, &args.GetAccessState(), false)) return;
+
+        BindForDispatch(m_CurrentCommandBuffer, vulkanMaterial, pushConstants);
+        vkCmdDispatchIndirect(m_CurrentCommandBuffer, args.GetHandle(), offset);
+    }
+
+    bool VulkanRenderer::PrepareDispatch(VulkanMaterial& material, StorageAccessState* arguments, const bool empty)
+    {
         if (m_ActivePass == Pass::Target || m_ActivePass == Pass::ImGui)
         {
             throw LogicError("Renderer::Dispatch: compute work cannot run inside a render pass, "
                              "dispatch before BeginRenderTarget or after EndRenderTarget");
         }
 
-        vulkanMaterial.Flush();
+        material.Flush();
 
-        if (m_FrameSkipped || groups.X == 0 || groups.Y == 0 || groups.Z == 0) return;
+        if (m_FrameSkipped || empty) return false;
 
         EndRendering();
 
         m_StorageUses.clear();
-        vulkanMaterial.CollectStorageUses(m_StorageUses);
+        material.CollectStorageUses(m_StorageUses);
+        if (arguments != nullptr)
+            m_StorageUses.push_back({ .State = arguments, .Write = false });
 
         const ComputeHazards hazards = FindComputeHazards(m_StorageUses);
         if (hazards.Any())
@@ -242,7 +312,7 @@ namespace ByteForge
         if (RecordComputeUses(m_StorageUses, hazards.Any(), m_FrameData.GetFrameNumber()))
             m_ComputeWritesPending = true;
 
-        RecordDispatch(m_CurrentCommandBuffer, vulkanMaterial, groups, pushConstants);
+        return true;
     }
 
     void VulkanRenderer::DispatchAndWait(Material& material, const DispatchSize& groups,
@@ -298,8 +368,23 @@ namespace ByteForge
         }
     }
 
-    void VulkanRenderer::RecordDispatch(const VkCommandBuffer commandBuffer, const VulkanMaterial& material,
-                                        const DispatchSize& groups, const std::span<const std::byte> pushConstants) const
+    void VulkanRenderer::ValidateDraw(const VulkanMaterial& material, const std::span<const std::byte> pushConstants,
+                                      const char* function)
+    {
+        const VulkanPipeline& pipeline = material.GetVulkanPipeline();
+
+        if (pipeline.GetKind() != ShaderKind::Graphics)
+            throw LogicError("{}: the material uses a compute pipeline, run it with Renderer::Dispatch", function);
+
+        if (pushConstants.size() != pipeline.GetPushConstantSize())
+        {
+            throw LogicError("{}: got {} bytes of push constant data, but the shader expects {}",
+                             function, pushConstants.size(), pipeline.GetPushConstantSize());
+        }
+    }
+
+    void VulkanRenderer::BindForDispatch(const VkCommandBuffer commandBuffer, const VulkanMaterial& material,
+                                         const std::span<const std::byte> pushConstants) const
     {
         const VulkanPipeline& pipeline = material.GetVulkanPipeline();
         const VkPipelineLayout pipelineLayout = pipeline.GetLayoutHandle();
@@ -322,7 +407,12 @@ namespace ByteForge
             vkCmdPushConstants(commandBuffer, pipelineLayout, pipeline.GetPushConstantStages(),
                                0, static_cast<u32>(pushConstants.size()), pushConstants.data());
         }
+    }
 
+    void VulkanRenderer::RecordDispatch(const VkCommandBuffer commandBuffer, const VulkanMaterial& material,
+                                        const DispatchSize& groups, const std::span<const std::byte> pushConstants) const
+    {
+        BindForDispatch(commandBuffer, material, pushConstants);
         vkCmdDispatch(commandBuffer, groups.X, groups.Y, groups.Z);
     }
 
@@ -485,9 +575,8 @@ namespace ByteForge
         vkCmdSetScissor(m_CurrentCommandBuffer, 0, 1, &scissor);
     }
 
-    void VulkanRenderer::RecordDraw(const VulkanMaterial& material, const std::span<const std::byte> pushConstants,
-                                    const VkBuffer vertexBuffer, const VkBuffer indexBuffer,
-                                    const DrawRange& range)
+    void VulkanRenderer::BindForDraw(const VulkanMaterial& material, const std::span<const std::byte> pushConstants,
+                                     const VkBuffer vertexBuffer, const VkBuffer indexBuffer)
     {
         const VulkanPipeline& pipeline = material.GetVulkanPipeline();
         const VkFormat depthFormat = pipeline.GetDepthFormat();
@@ -536,11 +625,7 @@ namespace ByteForge
         vkCmdBindVertexBuffers(m_CurrentCommandBuffer, 0, 1, vertexBuffers, offsets);
 
         if (indexBuffer != nullptr)
-        {
             vkCmdBindIndexBuffer(m_CurrentCommandBuffer, indexBuffer, 0, VK_INDEX_TYPE_UINT32);
-            vkCmdDrawIndexed(m_CurrentCommandBuffer, range.Count, 1, range.First, range.VertexOffset, 0);
-        } else
-            vkCmdDraw(m_CurrentCommandBuffer, range.Count, 1, range.First, 0);
     }
 
     void VulkanRenderer::BeginSwapchainPass(const bool withDepth)

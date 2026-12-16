@@ -5,6 +5,7 @@
 #include "Engine/Renderer/ViewportRect.h"
 #include "Engine/Renderer/RenderTarget.h"
 #include "Engine/Renderer/DispatchSize.h"
+#include "Engine/Renderer/StorageBuffer.h"
 #include "Renderer/StorageAccess.h"
 
 #include <vulkan/vulkan.h>
@@ -39,7 +40,11 @@ namespace ByteForge
         FrameResult BeginFrame();
         void Submit(Material& material, const Mesh& mesh, std::span<const std::byte> pushConstants,
                     const DrawRange& range);
+        void SubmitIndirect(Material& material, const Mesh& mesh, std::span<const std::byte> pushConstants,
+                            const StorageBuffer& arguments, u64 offset);
         void Dispatch(Material& material, const DispatchSize& groups, std::span<const std::byte> pushConstants);
+        void DispatchIndirect(Material& material, std::span<const std::byte> pushConstants,
+                              const StorageBuffer& arguments, u64 offset);
         void DispatchAndWait(Material& material, const DispatchSize& groups,
                              std::span<const std::byte> pushConstants, VulkanUploader& uploader);
         FrameResult EndFrame();
@@ -63,8 +68,15 @@ namespace ByteForge
     private:
         enum class Pass { None, Swapchain, Target, ImGui };
 
-        void RecordDraw(const VulkanMaterial& material, std::span<const std::byte> pushConstants,
-                        VkBuffer vertexBuffer, VkBuffer indexBuffer, const DrawRange& range);
+        void BindForDraw(const VulkanMaterial& material, std::span<const std::byte> pushConstants,
+                         VkBuffer vertexBuffer, VkBuffer indexBuffer);
+
+        static void ValidateDraw(const VulkanMaterial& material, std::span<const std::byte> pushConstants,
+                                 const char* function);
+
+        bool PrepareDispatch(VulkanMaterial& material, StorageAccessState* arguments, bool empty);
+        void BindForDispatch(VkCommandBuffer commandBuffer, const VulkanMaterial& material,
+                             std::span<const std::byte> pushConstants) const;
 
         void BeginSwapchainPass(bool withDepth);
         void EnsureSwapchainCleared();

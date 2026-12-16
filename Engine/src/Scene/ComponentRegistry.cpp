@@ -77,7 +77,8 @@ namespace ByteForge
             Describe<CapsuleCollider3DComponent>("capsuleCollider3D"),
             Describe<ConvexHullCollider3DComponent>("convexHullCollider3D"),
             Describe<MeshCollider3DComponent>("meshCollider3D"),
-            Describe<CharacterController3DComponent>("characterController3D")
+            Describe<CharacterController3DComponent>("characterController3D"),
+            Describe<ParticleEmitterComponent>("particleEmitter")
         };
 
         constexpr bool HasUniqueKeys()

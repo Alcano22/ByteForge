@@ -72,8 +72,12 @@ namespace ByteForge
         void BeginScene(const SceneUniforms& uniforms) override;
         void Submit(Material& material, const Mesh& mesh, std::span<const std::byte> pushConstants,
                     const DrawRange& range) override;
+        void SubmitIndirect(Material& material, const Mesh& mesh, std::span<const std::byte> pushConstants,
+                            const StorageBuffer& arguments, u64 offset) override;
         void Dispatch(Material& material, const DispatchSize& groups,
                       std::span<const std::byte> pushConstants) override;
+        void DispatchIndirect(Material& material, std::span<const std::byte> pushConstants,
+                              const StorageBuffer& arguments, u64 offset) override;
         void DispatchAndWait(Material& material, const DispatchSize& groups,
                              std::span<const std::byte> pushConstants) override;
         void BeginRenderTarget(const RenderTarget& target, RenderTargetLoad load) override;

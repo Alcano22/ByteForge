@@ -147,6 +147,7 @@ add_library(Engine SHARED
         src/Scene/Components/ConvexHullCollider3DComponent.cpp
         src/Scene/Components/MeshCollider3DComponent.cpp
         src/Scene/Components/CharacterController3DComponent.cpp
+        src/Scene/Components/ParticleEmitterComponent.cpp
         src/Physics/JoltRuntime.cpp
         src/UI/GameUI.cpp
         src/Assets/AssetManager.cpp

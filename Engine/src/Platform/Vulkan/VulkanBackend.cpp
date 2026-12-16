@@ -130,10 +130,22 @@ namespace ByteForge
         m_Renderer->Submit(material, mesh, pushConstants, range);
     }
 
+    void VulkanContext::SubmitIndirect(Material& material, const Mesh& mesh, const std::span<const std::byte> pushConstants,
+                                       const StorageBuffer& arguments, const u64 offset)
+    {
+        m_Renderer->SubmitIndirect(material, mesh, pushConstants, arguments, offset);
+    }
+
     void VulkanContext::Dispatch(Material& material, const DispatchSize& groups,
                                  const std::span<const std::byte> pushConstants)
     {
         m_Renderer->Dispatch(material, groups, pushConstants);
+    }
+
+    void VulkanContext::DispatchIndirect(Material& material, const std::span<const std::byte> pushConstants,
+                                         const StorageBuffer& arguments, const u64 offset)
+    {
+        m_Renderer->DispatchIndirect(material, pushConstants, arguments, offset);
     }
 
     void VulkanContext::DispatchAndWait(Material& material, const DispatchSize& groups,
