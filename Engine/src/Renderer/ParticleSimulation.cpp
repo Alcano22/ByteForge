@@ -19,7 +19,7 @@ namespace ByteForge
         constexpr f32 MaxStepSeconds = 0.1f;
 
         constexpr u64 SimulateArgumentsOffset = 12;
-        constexpr u32 ArgumentWords           = 10;
+        constexpr u32 ArgumentWords           = 11;
 
         struct SimulationParams
         {

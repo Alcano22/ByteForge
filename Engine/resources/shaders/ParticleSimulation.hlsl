@@ -1,3 +1,5 @@
+#include "ByteForge/Particle.hlsl"
+
 static const uint ThreadCount = 64;
 
 static const uint CounterDead   = 0;
@@ -19,19 +21,6 @@ struct SimulationParams
 };
 
 [[vk::push_constant]] SimulationParams u_Params;
-
-struct Particle
-{
-    float3 Position;
-    float Age;
-    float3 Velocity;
-    float Lifetime;
-    float4 Color;
-    float Size;
-    float Rotation;
-    float RotationSpeed;
-    uint _Pad;
-};
 
 #if defined(EMIT) || defined(SIMULATE)
 [[vk::binding(0, 1)]] RWStructuredBuffer<Particle> u_Particles;
@@ -236,10 +225,11 @@ void CSMain(uint3 id : SV_DispatchThreadID)
 [numthreads(1, 1, 1)]
 void CSMain()
 {
-    u_Arguments[6] = 6;
-    u_Arguments[7] = u_Counters[CounterAlive0 + NextList()];
-    u_Arguments[8] = 0;
-    u_Arguments[9] = 0;
+    u_Arguments[6]  = 6;
+    u_Arguments[7]  = u_Counters[CounterAlive0 + NextList()];
+    u_Arguments[8]  = 0;
+    u_Arguments[9]  = 0;
+    u_Arguments[10] = 0;
 }
 
 #endif

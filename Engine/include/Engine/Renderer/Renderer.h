@@ -42,6 +42,12 @@ namespace ByteForge
         static void SubmitRaw(const Ref<Material>& material, const Ref<Mesh>& mesh,
                               std::span<const std::byte> pushConstants, const DrawRange& range = {});
 
+        static void SubmitIndirect(const Ref<Material>& material, const Ref<Mesh>& mesh,
+                                   const Ref<StorageBuffer>& arguments, const u64 offset = 0)
+        {
+            SubmitIndirectRaw(material, mesh, {}, arguments, offset);
+        }
+
         template<typename T>
         static void SubmitIndirect(const Ref<Material>& material, const Ref<Mesh>& mesh, const T& pushConstants,
                                    const Ref<StorageBuffer>& arguments, const u64 offset = 0)

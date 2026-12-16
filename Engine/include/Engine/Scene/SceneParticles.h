@@ -12,6 +12,7 @@ namespace ByteForge
 {
     class Entity;
     class Scene;
+    class ParticleSimulation;
 
     class BYTEFORGE_API SceneParticles : NonCopyable
     {
@@ -23,6 +24,8 @@ namespace ByteForge
         void Stop(Entity entity);
 
         [[nodiscard]] bool IsPlaying(Entity entity) const;
+
+        [[nodiscard]] const ParticleSimulation* GetSimulation(entt::entity handle) const;
 
         void Update(f32 dt);
         void Dispatch();

@@ -15,11 +15,15 @@ namespace ByteForge
     class Mesh;
     class MeshRenderer;
     class Renderer2D;
+    class ParticleRenderer;
     struct MeshRendererComponent;
 
     class BYTEFORGE_API SceneRenderer
     {
     public:
+        SceneRenderer();
+        ~SceneRenderer();
+
         void PrepareRendering(const Scene& scene, MeshRenderer& meshes, const Camera& camera);
         void RenderMeshes(const Scene& scene, MeshRenderer& meshes, const Camera& camera, bool drawSkybox = false);
         void RenderSprites(const Scene& scene, Renderer2D& sprites, const Camera& camera);
@@ -41,5 +45,6 @@ namespace ByteForge
         std::unordered_map<entt::entity, MeshMotion> m_MeshMotion;
         u64 m_MeshMotionFrame = std::numeric_limits<u64>::max();
         const Scene* m_MotionScene = nullptr;
+        Scope<ParticleRenderer> m_ParticleRenderer;
     };
 }

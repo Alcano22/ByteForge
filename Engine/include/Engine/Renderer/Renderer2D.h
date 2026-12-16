@@ -84,8 +84,10 @@ namespace ByteForge
                       const glm::vec2& uvMax, const glm::vec4& tint, const Ref<MaterialAsset>& material,
                       u32 entityId = 0);
 
-        [[nodiscard]] const Ref<Texture2D>& GetWhiteTexture() const { return m_WhiteTexture; }
+        void Flush();
 
+        [[nodiscard]] const Ref<Texture2D>& GetWhiteTexture() const { return m_WhiteTexture; }
+        [[nodiscard]] const Renderer2DSpec& GetSpec() const { return m_Spec; }
         [[nodiscard]] const Renderer2DStats& GetStats() const { return m_Stats; }
         [[nodiscard]] u32 GetCapacity() const { return m_Capacity; }
 
@@ -97,8 +99,6 @@ namespace ByteForge
         void AppendQuad(const std::array<glm::vec3, 4>& positions, const Ref<Texture2D>& texture,
                         const glm::vec2& uvMin, const glm::vec2& uvMax, const glm::vec4& color,
                         const Ref<MaterialAsset>& material, u32 entityId);
-
-        void Flush();
 
         void CreateBuffers(u32 capacity);
         [[nodiscard]] bool Grow();

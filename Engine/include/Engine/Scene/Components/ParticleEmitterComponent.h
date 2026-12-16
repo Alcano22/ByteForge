@@ -12,6 +12,7 @@ namespace ByteForge
         UUID System{ 0 };
         bool PlayOnStart = true;
         u32 Seed = 0;
+        i32 SortingLayer = 0;
 
         bool operator==(const ParticleEmitterComponent&) const = default;
 

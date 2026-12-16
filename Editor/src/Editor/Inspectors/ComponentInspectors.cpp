@@ -391,6 +391,9 @@ namespace ByteForge
             ImGui::DragScalar("Seed", ImGuiDataType_U32, &emitter.Seed, 1.0f);
             ImGui::SetItemTooltip("0 picks a new random seed on every start; any other value makes the effect "
                                   "play the same way every time");
+
+            ImGui::DragInt("Sorting Layer", &emitter.SortingLayer, 0.1f);
+            ImGui::SetItemTooltip("Draw order among sprites, higher layers draw on top");
         }
 
         bool EditPhysicsMaterial(const char* label, Ref<PhysicsMaterial2DAsset>& material,

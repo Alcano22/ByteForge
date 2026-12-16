@@ -3,9 +3,11 @@
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/SceneCamera.h"
 #include "Engine/Scene/SceneParticles.h"
+#include "Engine/Scene/Components/ParticleEmitterComponent.h"
 #include "Engine/Assets/AssetManager.h"
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Tileset.h"
+#include "Engine/Assets/ParticleSystem.h"
 #include "Engine/Math/AABB.h"
 #include "Engine/Math/Frustum.h"
 #include "Engine/Renderer/Renderer.h"
@@ -13,6 +15,8 @@
 #include "Engine/Renderer/MeshRenderer.h"
 #include "Engine/Renderer/Light2D.h"
 #include "Engine/Renderer/Light3D.h"
+#include "Renderer/ParticleRenderer.h"
+#include "Renderer/ParticleSimulation.h"
 
 #include <algorithm>
 #include <array>
@@ -33,6 +37,7 @@ namespace ByteForge
             TransformComponent World;
             f32 Depth = 0.0f;
             bool IsTilemap = false;
+            bool IsParticles = false;
         };
 
         constexpr f32 MinScaleMagnitude = 1e-6f;
@@ -216,6 +221,9 @@ namespace ByteForge
         }
     }
 
+    SceneRenderer::SceneRenderer() = default;
+    SceneRenderer::~SceneRenderer() = default;
+
     void SceneRenderer::PrepareRendering(const Scene& scene, MeshRenderer& meshes, const Camera& camera)
     {
         scene.GetParticles().Dispatch();
@@ -306,9 +314,11 @@ namespace ByteForge
         const auto view = registry.view<const TransformComponent, const SpriteRendererComponent>();
         const auto tilemaps = registry.view<const TransformComponent, const TilemapComponent>();
         const auto lightView = registry.view<const TransformComponent, const Light2DComponent>();
+        const auto emitters = registry.view<const TransformComponent, const ParticleEmitterComponent>();
+        const SceneParticles& particles = scene.GetParticles();
 
         Scene::WorldCache worlds;
-        worlds.reserve(view.size_hint() + tilemaps.size_hint() + lightView.size_hint());
+        worlds.reserve(view.size_hint() + tilemaps.size_hint() + lightView.size_hint() + emitters.size_hint());
 
         std::vector<Light2D> lights;
         for (const auto handle : lightView)
@@ -356,6 +366,24 @@ namespace ByteForge
             queue.push_back({ handle, tilemap.SortingLayer, world, depthOf(world), true });
         }
 
+        for (const auto handle : emitters)
+        {
+            if (particles.GetSimulation(handle) == nullptr) continue;
+
+            const auto& emitter = emitters.get<const ParticleEmitterComponent>(handle);
+            const TransformComponent& world = scene.GetCachedWorldTransform(handle, worlds);
+            queue.push_back({ handle, emitter.SortingLayer, world, depthOf(world), false, true });
+        }
+
+        const Renderer2DSpec& spriteSpec = sprites.GetSpec();
+        const ParticleRendererSpec particleSpec{
+            .ColorFormat    = spriteSpec.ColorFormat,
+            .DepthFormat    = spriteSpec.DepthFormat,
+            .EntityIdFormat = spriteSpec.EntityIdFormat
+        };
+        if (!m_ParticleRenderer || m_ParticleRenderer->GetSpec() != particleSpec)
+            m_ParticleRenderer = MakeScope<ParticleRenderer>(particleSpec);
+
         std::ranges::stable_sort(queue, [](const SpriteDrawItem& a, const SpriteDrawItem& b)
         {
             if (a.Layer != b.Layer)
@@ -372,6 +400,22 @@ namespace ByteForge
             {
                 DrawTilemap(sprites, tilemaps.get<const TilemapComponent>(item.Handle), item.World,
                             GetVisibleRect(camera, item.World.Position.z), pickingId);
+                continue;
+            }
+
+            if (item.IsParticles)
+            {
+                const auto& emitter = emitters.get<const ParticleEmitterComponent>(item.Handle);
+                const Ref<ParticleSystemAsset> system = AssetManager::Load<ParticleSystemAsset>(emitter.System);
+                const ParticleSimulation* simulation = particles.GetSimulation(item.Handle);
+                if (!system || simulation == nullptr) continue;
+
+                const ParticleSystemData& data = system->GetData();
+                const Ref<Texture2D> texture = AssetManager::GetLoadedTexture2D(data.Texture);
+
+                sprites.Flush();
+                m_ParticleRenderer->Draw(item.Handle, *simulation, data, item.World.GetMatrix(),
+                                         texture ? texture : sprites.GetWhiteTexture(), pickingId);
                 continue;
             }
 

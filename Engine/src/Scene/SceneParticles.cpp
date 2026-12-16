@@ -47,6 +47,12 @@ namespace ByteForge
 
     bool SceneParticles::IsPlaying(const Entity entity) const { return m_Emitters.contains(entity.GetHandle()); }
 
+    const ParticleSimulation* SceneParticles::GetSimulation(const entt::entity handle) const
+    {
+        const auto it = m_Emitters.find(handle);
+        return it != m_Emitters.end() ? it->second->Simulation.get() : nullptr;
+    }
+
     void SceneParticles::Update(const f32 dt)
     {
         std::erase_if(m_Emitters, [&](const auto& entry)
