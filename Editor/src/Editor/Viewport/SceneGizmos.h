@@ -41,5 +41,7 @@ namespace ByteForge
         void DrawLight3D(LineRenderer& lines, Entity entity);
 
         void DrawAudioSource(LineRenderer& lines, Entity entity, bool view3D);
+
+        void DrawParticleEmitter(LineRenderer& lines, Entity entity, bool view3D);
     }
 }

@@ -302,6 +302,7 @@ namespace ByteForge
                 {
                     SceneGizmos::DrawLight3D(lines, selected);
                     SceneGizmos::DrawAudioSource(lines, selected, view3D);
+                    SceneGizmos::DrawParticleEmitter(lines, selected, view3D);
                 }
                 lines.EndScene();
             });
@@ -337,6 +338,8 @@ namespace ByteForge
 
             if (Is3D())
                 DrawShadingOverlay();
+
+            DrawParticleOverlay();
 
             const bool painting = HandleTilePainting();
             const bool gizmoOwnsPointer = !painting && DrawTransformGizmo();
@@ -810,6 +813,47 @@ namespace ByteForge
             ImGui::SameLine(0.0f, style.ItemSpacing.x * 0.5f);
         }
         ImGui::NewLine();
+    }
+
+    void ScenePanel::DrawParticleOverlay()
+    {
+        EditorContext& context = GetContext();
+        ParticleSystemPreview& preview = context.ParticlePreview;
+        if (!preview.IsPreviewing(context.SelectionContext.GetEntity())) return;
+
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const auto buttonWidth = [&](const char* label)
+        {
+            return ImGui::CalcTextSize(label).x + style.FramePadding.x * 2.0f;
+        };
+
+        const f32 toggleWidth = std::max(buttonWidth("Pause"), buttonWidth("Play"));
+        const f32 timeWidth = ImGui::CalcTextSize("000.00 s").x;
+        const f32 width = toggleWidth + buttonWidth("Restart") + buttonWidth("Stop") + timeWidth +
+                          style.ItemSpacing.x * 3.0f;
+
+        const ImVec2 min = m_Canvas.GetScreenMin();
+        const f32 right = min.x + m_Canvas.GetSize().x - OverlayMargin;
+        const f32 bottom = min.y + m_Canvas.GetSize().y - OverlayMargin - ImGui::GetTextLineHeight() - 6.0f;
+        ImGui::SetCursorScreenPos(ImVec2(right - width, bottom - ImGui::GetFrameHeight()));
+
+        if (ImGui::Button(preview.IsRunning() ? "Pause" : "Play", ImVec2(toggleWidth, 0.0f)))
+            preview.TogglePause();
+
+        ImGui::SameLine();
+        if (ImGui::Button("Restart"))
+            preview.Restart();
+        ImGui::SetItemTooltip("Start the effect over with fresh particles");
+
+        ImGui::SameLine();
+        ImGui::BeginDisabled(preview.IsStopped());
+        if (ImGui::Button("Stop"))
+            preview.Stop();
+        ImGui::EndDisabled();
+
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%6.2f s", preview.GetTime());
     }
 
     bool ScenePanel::DrawTransformGizmo()

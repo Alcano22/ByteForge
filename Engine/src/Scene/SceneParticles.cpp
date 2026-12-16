@@ -53,7 +53,7 @@ namespace ByteForge
         return it != m_Emitters.end() ? it->second->Simulation.get() : nullptr;
     }
 
-    void SceneParticles::Update(const f32 dt)
+    void SceneParticles::RemoveStale()
     {
         std::erase_if(m_Emitters, [&](const auto& entry)
         {
@@ -64,6 +64,11 @@ namespace ByteForge
             const auto* component = m_Registry.try_get<ParticleEmitterComponent>(handle);
             return component == nullptr || component->System != emitter->System;
         });
+    }
+
+    void SceneParticles::Update(const f32 dt)
+    {
+        RemoveStale();
 
         for (auto& [handle, emitter] : m_Emitters)
         {
@@ -86,6 +91,8 @@ namespace ByteForge
         const u64 frame = Renderer::GetFrameNumber();
         if (frame == m_LastDispatchFrame) return;
         m_LastDispatchFrame = frame;
+
+        RemoveStale();
 
         for (auto& [handle, emitter] : m_Emitters)
         {

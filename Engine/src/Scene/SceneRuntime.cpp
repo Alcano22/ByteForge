@@ -34,6 +34,7 @@ namespace ByteForge
         m_Scripts->Start();
 
         SceneParticles& particles = m_Scene.GetParticles();
+        particles.Clear();
         for (const auto handle : m_Registry.view<ParticleEmitterComponent>())
         {
             if (m_Registry.get<ParticleEmitterComponent>(handle).PlayOnStart)

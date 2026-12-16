@@ -17,6 +17,7 @@
 #include "Editor/Commands/CommandHistory.h"
 #include "Editor/Tilemap/TileBrush.h"
 #include "Editor/Inspectors/AudioSourcePreview.h"
+#include "Editor/Viewport/ParticleSystemPreview.h"
 #include "Editor/Thumbnails/ThumbnailCache.h"
 
 #include <Engine/Core/Core.h>
@@ -89,6 +90,7 @@ namespace ByteForge
             UpdateScene(ts);
 
             AudioPreview.Update(IsEditing() ? SelectionContext.GetEntity() : Entity{});
+            ParticlePreview.Update(ActiveScene, SelectionContext.GetEntity(), IsEditing(), ts.GetSeconds());
             Thumbnails.Update();
 
             for (const auto& [type, panel] : m_Panels)
@@ -197,6 +199,7 @@ namespace ByteForge
         CommandHistory History;
         TileBrush Brush;
         AudioSourcePreview AudioPreview;
+        ParticleSystemPreview ParticlePreview;
         SceneState State = SceneState::Edit;
         EditorIcons Icons;
         ThumbnailCache Thumbnails;

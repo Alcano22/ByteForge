@@ -56,6 +56,7 @@ namespace ByteForge
 
         void DrawToolOverlay();
         void DrawShadingOverlay();
+        void DrawParticleOverlay();
 
         bool DrawTransformGizmo();
         void CommitDrag(Entity entity);

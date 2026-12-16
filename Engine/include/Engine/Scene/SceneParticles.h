@@ -33,6 +33,9 @@ namespace ByteForge
         void Clear();
 
     private:
+        void RemoveStale();
+
+    private:
         struct Emitter;
 
         Scene& m_Scene;

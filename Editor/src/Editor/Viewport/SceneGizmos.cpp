@@ -4,6 +4,7 @@
 #include "Editor/Theme/EditorColors.h"
 
 #include <Engine/Assets/AssetManager.h>
+#include <Engine/Assets/ParticleSystem.h>
 #include <Engine/Scene/ColliderGeometry.h>
 #include <Engine/Scene/ColliderGeometry3D.h>
 #include <Engine/Scene/Collider3DQueries.h>
@@ -663,5 +664,129 @@ namespace ByteForge::SceneGizmos
 
         drawCone(spatial.ConeInnerAngle, Color);
         drawCone(spatial.ConeOuterAngle, Faint);
+    }
+
+    void DrawParticleEmitter(LineRenderer& lines, const Entity entity, const bool view3D)
+    {
+        const auto* emitter = entity.TryGetComponent<ParticleEmitterComponent>();
+        if (emitter == nullptr || !emitter->System.IsSet()) return;
+
+        const Ref<ParticleSystemAsset> system = AssetManager::Load<ParticleSystemAsset>(emitter->System);
+        if (!system) return;
+
+        constexpr glm::vec4 Color{ 0.48f, 0.64f, 0.97f, 0.9f };
+        constexpr glm::vec3 X{ 1.0f, 0.0f, 0.0f };
+        constexpr glm::vec3 Y{ 0.0f, 1.0f, 0.0f };
+        constexpr glm::vec3 Z{ 0.0f, 0.0f, 1.0f };
+        constexpr f32 Pi = std::numbers::pi_v<f32>;
+        constexpr i32 Segments = 48;
+
+        const ParticleEmitterShape& shape = system->GetData().Shape;
+        const glm::mat4 world = entity.GetWorldTransform().GetMatrix();
+
+        const auto point = [&](const glm::vec3& local) { return glm::vec3(world * glm::vec4(local, 1.0f)); };
+        const auto line = [&](const glm::vec3& from, const glm::vec3& to) { lines.DrawLine(point(from), point(to), Color); };
+
+        const auto arc = [&](const glm::vec3& center, const glm::vec3& axisA, const glm::vec3& axisB,
+                             const f32 radius, const f32 from, const f32 to)
+        {
+            glm::vec3 previous = center + (axisA * std::cos(from) + axisB * std::sin(from)) * radius;
+            for (i32 i = 1; i <= Segments; ++i)
+            {
+                const f32 angle = from + (to - from) * static_cast<f32>(i) / Segments;
+                const glm::vec3 next = center + (axisA * std::cos(angle) + axisB * std::sin(angle)) * radius;
+                line(previous, next);
+                previous = next;
+            }
+        };
+
+        const f32 radius = shape.Radius;
+
+        switch (shape.Shape)
+        {
+            case ParticleShape::Point:
+            {
+                constexpr f32 Size = 0.15f;
+                line(-X * Size, X * Size);
+                line(-Y * Size, Y * Size);
+                if (view3D)
+                    line(-Z * Size, Z * Size);
+                break;
+            }
+
+            case ParticleShape::Sphere:
+            {
+                arc({}, X, Y, radius, 0.0f, 2.0f * Pi);
+                if (!view3D) break;
+                arc({}, X, Z, radius, 0.0f, 2.0f * Pi);
+                arc({}, Z, Y, radius, 0.0f, 2.0f * Pi);
+                break;
+            }
+
+            case ParticleShape::Hemisphere:
+            {
+                arc({}, X, Y, radius, 0.0f, Pi);
+                if (!view3D)
+                {
+                    line(-X * radius, X * radius);
+                    break;
+                }
+                arc({}, Z, Y, radius, 0.0f, Pi);
+                arc({}, X, Z, radius, 0.0f, 2.0f * Pi);
+                break;
+            }
+
+            case ParticleShape::Cone:
+            {
+                constexpr f32 Length = 1.0f;
+                constexpr f32 MaxSlope = 10.0f;
+                const f32 top = radius + Length * std::min(std::tan(glm::radians(shape.Angle)), MaxSlope);
+
+                const auto side = [&](const glm::vec3& direction)
+                {
+                    line(direction * radius, direction * top + Y * Length);
+                };
+
+                side(X);
+                side(-X);
+                if (!view3D)
+                {
+                    line(-X * radius, X * radius);
+                    line(-X * top + Y * Length, X * top + Y * Length);
+                    break;
+                }
+
+                side(Z);
+                side(-Z);
+                arc({}, X, Z, radius, 0.0f, 2.0f * Pi);
+                arc(Y * Length, X, Z, top, 0.0f, 2.0f * Pi);
+                break;
+            }
+
+            case ParticleShape::Box:
+            {
+                const glm::vec3 half = shape.BoxSize * 0.5f;
+                std::array<glm::vec3, 8> corners{};
+                for (usize i = 0; i < corners.size(); ++i)
+                    corners[i] = glm::vec3((i & 1) ? half.x : -half.x, (i & 2) ? half.y : -half.y,
+                                           (i & 4) ? half.z : -half.z);
+
+                for (usize i = 0; i < corners.size(); ++i)
+                {
+                    for (const usize bit : { 1u, 2u, 4u })
+                    {
+                        if ((i & bit) == 0)
+                            line(corners[i], corners[i | bit]);
+                    }
+                }
+                break;
+            }
+
+            case ParticleShape::Circle:
+            {
+                arc({}, X, Y, radius, 0.0f, 2.0f * Pi);
+                break;
+            }
+        }
     }
 }

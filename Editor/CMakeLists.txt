@@ -87,6 +87,7 @@ add_executable(Editor
         src/Editor/Viewport/TransformGizmo.cpp
         src/Editor/Viewport/SceneUI.cpp
         src/Editor/Viewport/RectGizmo.cpp
+        src/Editor/Viewport/ParticleSystemPreview.cpp
         src/Editor/Graph/GraphTheme.cpp
         src/Editor/Graph/GraphIds.cpp
         src/Editor/Graph/GraphDocument.cpp
