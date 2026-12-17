@@ -2,7 +2,15 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Core/NonCopyable.h"
-#include "Engine/Renderer/MeshRenderer.h"
+#include "Engine/Renderer/ComputeKernel.h"
+#include "Engine/Renderer/Environment.h"
+#include "Engine/Renderer/Material.h"
+#include "Engine/Renderer/Mesh.h"
+#include "Engine/Renderer/MeshRendererTypes.h"
+#include "Engine/Renderer/SceneLighting.h"
+#include "Engine/Renderer/StorageTexture.h"
+#include "Engine/Renderer/Texture2D.h"
+#include "Engine/Renderer/TextureCube.h"
 
 #include <glm/glm.hpp>
 

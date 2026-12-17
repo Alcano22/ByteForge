@@ -2,24 +2,19 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Core/NonCopyable.h"
-#include "Engine/Math/AABB.h"
 #include "Engine/Assets/MaterialAsset.h"
 #include "Engine/Renderer/Camera.h"
-#include "Engine/Renderer/ImageFormat.h"
+#include "Engine/Renderer/Environment.h"
 #include "Engine/Renderer/Light3D.h"
 #include "Engine/Renderer/Material.h"
 #include "Engine/Renderer/Mesh.h"
 #include "Engine/Renderer/MeshPrimitives.h"
+#include "Engine/Renderer/MeshRendererTypes.h"
 #include "Engine/Renderer/Pipeline.h"
-#include "Engine/Renderer/SceneLighting.h"
+#include "Engine/Renderer/RenderTarget.h"
 #include "Engine/Renderer/Shader.h"
-#include "Engine/Renderer/Texture2D.h"
-#include "Engine/Renderer/TextureCube.h"
-#include "Engine/Renderer/TextureArray.h"
-#include "Engine/Renderer/Environment.h"
 #include "Engine/Renderer/ShadowSettings.h"
-#include "Engine/Renderer/ComputeKernel.h"
-#include "Engine/Renderer/StorageTexture.h"
+#include "Engine/Renderer/Texture2D.h"
 
 #include <glm/glm.hpp>
 #include <magic_enum/magic_enum.hpp>
@@ -40,31 +35,6 @@ namespace ByteForge
     class ShadowPass;
     class DepthPrepass;
     class AmbientOcclusionPass;
-
-    struct MeshRendererSpec
-    {
-        ImageFormat ColorFormat    = ImageFormat::Swapchain;
-        ImageFormat VelocityFormat = ImageFormat::None;
-        ImageFormat DepthFormat    = ImageFormat::None;
-        ImageFormat EntityIdFormat = ImageFormat::None;
-    };
-
-    struct ShadowCaster
-    {
-        Ref<Mesh> Geometry;
-        usize Submesh = 0;
-        Ref<MaterialAsset> Material;
-        glm::mat4 Transform{ 1.0f };
-        AABB Bounds;
-    };
-
-    enum class MeshShading : u8
-    {
-        Wireframe,
-        Flat,
-        Shaded,
-        Full
-    };
 
     class BYTEFORGE_API MeshRenderer : NonCopyable
     {
@@ -136,47 +106,6 @@ namespace ByteForge
             Ref<Material> Instance;
         };
 
-        MeshRendererSpec m_Spec;
-        Ref<Texture2D> m_WhiteTexture;
-        Ref<Texture2D> m_BlackTexture;
-        Scope<MaterialShaderCache> m_Shaders;
-        std::unordered_map<const MaterialAsset*, MaterialEntry> m_Materials;
-        std::array<Ref<Mesh>, magic_enum::enum_count<PrimitiveShape>()> m_Primitives;
-
-        Ref<Material> m_Wireframe;
-        MeshShading m_Shading = MeshShading::Full;
-        Ref<Mesh> m_FullscreenTriangle;
-        glm::mat4 m_InverseViewProjection{ 1.0f };
-
-        Scope<EnvironmentLighting> m_Environment;
-
-        Scope<ShadowPass> m_ShadowPass;
-        bool m_ShadowCascadeDebug = false;
-
-        enum class MeshPass : u8
-        {
-            Main,
-            DepthPrepass
-        };
-
-        MeshPass m_Pass = MeshPass::Main;
-        Scope<DepthPrepass> m_Prepass;
-        Scope<AmbientOcclusionPass> m_AoPass;
-
-        AmbientOcclusionSettings m_AmbientOcclusion;
-        bool m_AoActive = false;
-        bool m_AmbientOcclusionDebug = false;
-
-        glm::vec2 m_Jitter{ 0.0f };
-        glm::mat4 m_CurrentViewProjection{ 1.0f };
-        glm::mat4 m_PreviousViewProjection{ 1.0f };
-        bool m_HasViewProjection = false;
-
-        u64 m_Frame = std::numeric_limits<u64>::max();
-        bool m_InScene = false;
-        bool m_LinearizeColors = false;
-        bool m_LightOverflowReported = false;
-
         struct TransparentDraw
         {
             Ref<Mesh> Geometry;
@@ -186,8 +115,47 @@ namespace ByteForge
             f32 DistanceSquared = 0.0f;
         };
 
-        std::vector<TransparentDraw> m_TransparentDraws;
+        enum class MeshPass : u8
+        {
+            Main,
+            DepthPrepass
+        };
+
+        MeshRendererSpec m_Spec;
+        bool m_LinearizeColors = false;
+        MeshShading m_Shading = MeshShading::Full;
+
+        Ref<Texture2D> m_WhiteTexture;
+        Ref<Texture2D> m_BlackTexture;
+        Ref<Mesh> m_FullscreenTriangle;
+        std::array<Ref<Mesh>, magic_enum::enum_count<PrimitiveShape>()> m_Primitives;
+
+        Scope<MaterialShaderCache> m_Shaders;
+        std::unordered_map<const MaterialAsset*, MaterialEntry> m_Materials;
+        Ref<Material> m_Wireframe;
+
+        Scope<EnvironmentLighting> m_Environment;
+        Scope<ShadowPass> m_ShadowPass;
+        Scope<DepthPrepass> m_Prepass;
+        Scope<AmbientOcclusionPass> m_AoPass;
         Scope<SceneColorPyramid> m_SceneColor;
+
+        AmbientOcclusionSettings m_AmbientOcclusion;
+        bool m_ShadowCascadeDebug = false;
+        bool m_AmbientOcclusionDebug = false;
+        bool m_LightOverflowReported = false;
+
+        MeshPass m_Pass = MeshPass::Main;
+        u64 m_Frame = std::numeric_limits<u64>::max();
+        bool m_InScene = false;
+        bool m_AoActive = false;
         glm::vec3 m_CameraPosition{ 0.0f };
+        glm::mat4 m_InverseViewProjection{ 1.0f };
+        std::vector<TransparentDraw> m_TransparentDraws;
+
+        glm::vec2 m_Jitter{ 0.0f };
+        glm::mat4 m_CurrentViewProjection{ 1.0f };
+        glm::mat4 m_PreviousViewProjection{ 1.0f };
+        bool m_HasViewProjection = false;
     };
 }

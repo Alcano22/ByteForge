@@ -2,6 +2,11 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Core/NonCopyable.h"
+#include "Engine/Renderer/Environment.h"
+#include "Engine/Renderer/Material.h"
+#include "Engine/Renderer/Mesh.h"
+#include "Engine/Renderer/RenderTarget.h"
+#include "Engine/Renderer/Texture2D.h"
 #include "Renderer/Mesh/DepthPrepass.h"
 
 #include <array>
