@@ -36,6 +36,7 @@ namespace ByteForge
 {
     class MaterialShaderCache;
     class SceneColorPyramid;
+    class EnvironmentLighting;
 
     struct MeshRendererSpec
     {
@@ -114,8 +115,6 @@ namespace ByteForge
         [[nodiscard]] Ref<Pipeline> CreatePipeline(const Ref<Shader>& program, BlendMode blend, bool doubleSided) const;
         [[nodiscard]] Ref<Material> GetMaterial(const Ref<MaterialAsset>& asset);
 
-        void FilterEnvironment(const EnvironmentSettings& environment, const Ref<Texture2D>& map);
-
         void EnsureShadowMap(u32 resolution, u32 cascades);
 
         struct AlphaCutout
@@ -160,8 +159,6 @@ namespace ByteForge
         void EnsureAmbientOcclusionTargets(bool prepassResized);
         void RenderAmbientOcclusion(const PrepassCamera& camera);
 
-        void EnsureBrdfLut();
-
         void EvictUnusedMaterials();
 
     private:
@@ -190,32 +187,14 @@ namespace ByteForge
         std::unordered_map<const MaterialAsset*, MaterialEntry> m_Materials;
         std::array<Ref<Mesh>, magic_enum::enum_count<PrimitiveShape>()> m_Primitives;
 
-        Ref<Material> m_Skybox;
         Ref<Material> m_Wireframe;
         MeshShading m_Shading = MeshShading::Full;
         Ref<Mesh> m_FullscreenTriangle;
         glm::mat4 m_InverseViewProjection{ 1.0f };
 
-        EnvironmentSettings m_EnvironmentSettings;
-        SkyGradient m_Sky;
-        AmbientSH m_AmbientSH{};
-        bool m_EnvironmentReady = false;
+        Scope<EnvironmentLighting> m_Environment;
 
         Ref<Texture2D> m_BlackTexture;
-        Ref<Texture2D> m_SkyboxTexture;
-        Ref<Texture2D> m_SkyboxMap;
-        glm::vec4 m_SkyboxMapParams{ 0.0f };
-        u64 m_EnvironmentMapRevision = 0;
-
-        Ref<TextureCube> m_EnvironmentSpecular;
-        Ref<StorageTexture> m_BrdfLut;
-        Ref<ComputeKernel> m_BrdfKernel;
-        bool m_BrdfLutReady = false;
-        Ref<Material> m_Prefilter;
-        Ref<Texture2D> m_PrefilterSource;
-        EnvironmentSettings m_FilteredEnvironment;
-        u64 m_FilteredMapRevision = 0;
-        bool m_SpecularReady = false;
 
         Ref<TextureArray> m_ShadowMap;
         Ref<Material> m_ShadowCaster;
