@@ -37,6 +37,7 @@ namespace ByteForge
     class MaterialShaderCache;
     class SceneColorPyramid;
     class EnvironmentLighting;
+    class ShadowPass;
 
     struct MeshRendererSpec
     {
@@ -115,36 +116,6 @@ namespace ByteForge
         [[nodiscard]] Ref<Pipeline> CreatePipeline(const Ref<Shader>& program, BlendMode blend, bool doubleSided) const;
         [[nodiscard]] Ref<Material> GetMaterial(const Ref<MaterialAsset>& asset);
 
-        void EnsureShadowMap(u32 resolution, u32 cascades);
-
-        struct AlphaCutout
-        {
-            Ref<Texture2D> Texture;
-            glm::vec4 UVTransform{ 1.0f, 1.0f, 0.0f, 0.0f };
-            f32 Cutoff = 0.0f;
-            f32 Alpha = 1.0f;
-        };
-
-        struct ShadowCasterInfo
-        {
-            bool Casts = true;
-            std::optional<AlphaCutout> Cutout;
-        };
-
-        [[nodiscard]] static std::vector<ShadowCasterInfo> DescribeCasters(std::span<const ShadowCaster> casters);
-        void DrawShadowCasters(const glm::mat4& viewProjection, std::span<const ShadowCaster> casters,
-                               std::span<const ShadowCasterInfo> infos);
-        void RenderSunShadows(const Camera& camera, const SceneDirectionalLight& sun,
-                              std::span<const ShadowCaster> casters, std::span<const ShadowCasterInfo> infos);
-        void RenderLocalShadows(const Camera& camera, std::span<const SceneLight3D> lights,
-                                std::span<const ShadowCaster> casters, std::span<const ShadowCasterInfo> infos);
-        void EnsureLocalShadowAtlas(u32 resolution);
-
-        [[nodiscard]] static std::optional<AlphaCutout> FindAlphaCutout(const MaterialAsset* material);
-        [[nodiscard]] static bool IsTransparentSurface(const MaterialAsset& material);
-        [[nodiscard]] Ref<Material> GetCutoutCaster(const Ref<Texture2D>& texture);
-        [[nodiscard]] static bool UsesTransmission(const MaterialAsset& material);
-
         void SubmitPrepass(const Ref<Mesh>& mesh, const Submesh& part, const MaterialAsset& material,
                            const std::array<glm::vec4, 3>& modelRows, const std::array<glm::vec4, 3>& previousRows);
         [[nodiscard]] Ref<Material> GetPrepassCutout(const Ref<Texture2D>& texture, bool doubleSided);
@@ -196,25 +167,8 @@ namespace ByteForge
 
         Ref<Texture2D> m_BlackTexture;
 
-        Ref<TextureArray> m_ShadowMap;
-        Ref<Material> m_ShadowCaster;
-        SceneShadows m_Shadows;
-
-        struct CutoutCasterEntry
-        {
-            std::weak_ptr<Texture2D> Texture;
-            Ref<Material> Instance;
-        };
-
-        Ref<Pipeline> m_CutoutCasterPipeline;
-        std::unordered_map<const Texture2D*, CutoutCasterEntry> m_CutoutCasters;
+        Scope<ShadowPass> m_ShadowPass;
         bool m_ShadowCascadeDebug = false;
-
-        Ref<TextureArray> m_LocalShadowAtlas;
-        Ref<Material> m_ShadowClear;
-        std::vector<SceneShadowTile> m_LocalShadowTiles;
-        std::unordered_map<u64, i32> m_LocalShadowLights;
-        std::unordered_map<u64, u64> m_LocalShadowCache;
 
         enum class MeshPass : u8
         {

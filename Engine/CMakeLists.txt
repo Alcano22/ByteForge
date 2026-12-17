@@ -223,6 +223,8 @@ add_library(Engine SHARED
         src/Renderer/ParticleRenderer.cpp
         src/Renderer/Mesh/SceneColorPyramid.cpp
         src/Renderer/Mesh/EnvironmentLighting.cpp
+        src/Renderer/Mesh/MeshMaterialQueries.cpp
+        src/Renderer/Mesh/ShadowPass.cpp
         src/Text/FontAtlas.cpp
         src/Text/FontAtlasFile.cpp
         src/Text/Font.cpp
