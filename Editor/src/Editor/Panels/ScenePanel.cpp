@@ -266,6 +266,7 @@ namespace ByteForge
         meshRenderer.SetShading(shading);
         meshRenderer.SetShadowCascadeDebug(view3D && m_ShowCascades);
         meshRenderer.SetAmbientOcclusionDebug(view3D && m_ShowOcclusion && render);
+        meshRenderer.SetShadowSettings(GetContext().ProjectShadows);
         m_Canvas.SetMotionVectorDebug(view3D && m_ShowMotion);
 
         m_Canvas.Render(tonemap,

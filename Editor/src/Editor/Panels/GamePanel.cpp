@@ -56,6 +56,7 @@ namespace ByteForge
 
         m_Canvas.SetClearColor(settings.ClearColor);
         m_Canvas.SetFixedAspect(settings.UseFixedAspect ? std::optional(settings.FixedAspect) : std::nullopt);
+        m_Canvas.GetMeshRenderer().SetShadowSettings(GetContext().ProjectShadows);
 
         const glm::vec2 size = m_Canvas.GetSize();
         const f32 aspect = settings.UseFixedAspect ? settings.FixedAspect : size.x / size.y;

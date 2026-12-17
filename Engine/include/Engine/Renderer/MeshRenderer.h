@@ -50,8 +50,8 @@ namespace ByteForge
 
         void PrepareEnvironment(const EnvironmentSettings& environment);
 
-        [[nodiscard]] static const ShadowSettings& GetShadowSettings();
-        static void SetShadowSettings(const ShadowSettings& settings);
+        [[nodiscard]] const ShadowSettings& GetShadowSettings() const { return m_ShadowSettings; }
+        void SetShadowSettings(const ShadowSettings& settings) { m_ShadowSettings = settings.Sanitized(); }
 
         void RenderShadows(const Camera& camera, std::span<const Light3D> lights,
                            std::span<const ShadowCaster> casters);
@@ -140,6 +140,7 @@ namespace ByteForge
         Scope<AmbientOcclusionPass> m_AoPass;
         Scope<SceneColorPyramid> m_SceneColor;
 
+        ShadowSettings m_ShadowSettings;
         AmbientOcclusionSettings m_AmbientOcclusion;
         bool m_ShadowCascadeDebug = false;
         bool m_AmbientOcclusionDebug = false;

@@ -20,8 +20,8 @@ namespace ByteForge
         void Draw(EditorContext&) override;
 
     private:
-        void Reload();
-        void Apply();
+        void Reload(EditorContext& context);
+        void Apply(EditorContext& context);
 
         [[nodiscard]] static fs::path GetFile();
         [[nodiscard]] static fs::file_time_type ReadFileTime();

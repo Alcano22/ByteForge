@@ -88,7 +88,6 @@ namespace ByteForge
         void OnAttach() override
         {
             MountAssets();
-            MeshRenderer::SetShadowSettings(m_Settings.Shadows);
 
             m_Renderer = MakeScope<Renderer2D>(Renderer2DSpec{ .DepthFormat = ImageFormat::Depth32F });
             m_MeshRenderer = MakeScope<MeshRenderer>(MeshRendererSpec{
@@ -96,6 +95,7 @@ namespace ByteForge
                 .VelocityFormat = TonemapRenderer::SceneVelocityFormat,
                 .DepthFormat    = TonemapRenderer::SceneDepthFormat
             });
+            m_MeshRenderer->SetShadowSettings(m_Settings.Shadows);
             m_Tonemap = MakeScope<TonemapRenderer>(TonemapRendererSpec{
                 .ColorFormat = ImageFormat::Swapchain,
                 .DepthFormat = ImageFormat::Depth32F

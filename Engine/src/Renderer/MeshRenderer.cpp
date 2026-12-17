@@ -27,8 +27,6 @@ namespace ByteForge
 {
     namespace
     {
-        ShadowSettings s_ShadowSettings;
-
         std::array<glm::vec4, 3> ToRows(const glm::mat4& matrix)
         {
             return {{ glm::row(matrix, 0), glm::row(matrix, 1), glm::row(matrix, 2) }};
@@ -247,13 +245,6 @@ namespace ByteForge
         m_Environment->Prepare(environment);
     }
 
-    const ShadowSettings& MeshRenderer::GetShadowSettings() { return s_ShadowSettings; }
-
-    void MeshRenderer::SetShadowSettings(const ShadowSettings& settings)
-    {
-        s_ShadowSettings = settings.Sanitized();
-    }
-
     void MeshRenderer::RenderShadows(const Camera& camera, const std::span<const Light3D> lights,
                                      const std::span<const ShadowCaster> casters)
     {
@@ -267,7 +258,7 @@ namespace ByteForge
         }
 
         const PreparedLights3D prepared = PrepareLights3D(lights, camera.GetPosition(), m_LinearizeColors);
-        m_ShadowPass->Render(camera, prepared, casters, s_ShadowSettings);
+        m_ShadowPass->Render(camera, prepared, casters, m_ShadowSettings);
     }
 
     void MeshRenderer::SetTemporalJitter(const bool enabled, const glm::uvec2 targetSize)

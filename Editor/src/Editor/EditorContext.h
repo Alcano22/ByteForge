@@ -27,6 +27,7 @@
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/UUID.h>
 #include <Engine/Renderer/Texture2D.h>
+#include <Engine/Renderer/ShadowSettings.h>
 
 #include <nlohmann/json.hpp>
 #include <glm/glm.hpp>
@@ -207,6 +208,7 @@ namespace ByteForge
         ScriptProject Scripts{ Project::GetActive().GetRoot() };
 
         glm::vec2 GameViewSize{ 1280.0f, 720.0f };
+        ShadowSettings ProjectShadows;
 
     private:
         std::vector<std::pair<std::type_index, Scope<EditorPanel>>> m_Panels;

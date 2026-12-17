@@ -6,7 +6,6 @@
 #include <Engine/Core/Log.h>
 #include <Engine/Project/Project.h>
 #include <Engine/Project/ProjectSettings.h>
-#include <Engine/Renderer/MeshRenderer.h>
 
 #include <imgui.h>
 
@@ -17,10 +16,10 @@
 
 namespace ByteForge
 {
-    void ProjectGraphicsPage::Draw(EditorContext&)
+    void ProjectGraphicsPage::Draw(EditorContext& context)
     {
         if (!m_Dirty && (!m_Loaded || ReadFileTime() != m_FileTime))
-            Reload();
+            Reload(context);
 
         if (!m_Error.empty())
         {
@@ -81,10 +80,10 @@ namespace ByteForge
 
         ImGui::BeginDisabled(!m_Dirty);
         if (ImGui::Button("Apply"))
-            Apply();
+            Apply(context);
         ImGui::SameLine();
         if (ImGui::Button("Revert"))
-            Reload();
+            Reload(context);
         ImGui::EndDisabled();
 
         if (m_Dirty)
@@ -94,7 +93,7 @@ namespace ByteForge
         }
     }
 
-    void ProjectGraphicsPage::Reload()
+    void ProjectGraphicsPage::Reload(EditorContext& context)
     {
         m_Error.clear();
 
@@ -107,14 +106,14 @@ namespace ByteForge
             m_Error = std::format("{} (applying will replace the file)", loaded.error());
 
         m_Shadows = settings.Shadows.Sanitized();
-        MeshRenderer::SetShadowSettings(m_Shadows);
+        context.ProjectShadows = m_Shadows;
 
         m_FileTime = ReadFileTime();
         m_Loaded = true;
         m_Dirty = false;
     }
 
-    void ProjectGraphicsPage::Apply()
+    void ProjectGraphicsPage::Apply(EditorContext& context)
     {
         const Project& project = Project::GetActive();
         ProjectSettings settings = project.LoadSettings().value_or(project.MakeDefaultSettings());
@@ -126,7 +125,7 @@ namespace ByteForge
             return;
         }
 
-        MeshRenderer::SetShadowSettings(settings.Shadows);
+        context.ProjectShadows = settings.Shadows;
         APP_INFO("Graphics settings saved");
 
         m_Error.clear();

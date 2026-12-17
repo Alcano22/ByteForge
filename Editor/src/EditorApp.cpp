@@ -111,9 +111,6 @@ ByteForge::Application* ByteForge::CreateApplication()
     APP_INFO("Opening project '{}' at '{}'", project->GetName(), ToUtf8(project->GetRoot()));
     Project::SetActive(std::move(*project));
 
-    if (const Result<ProjectSettings> settings = Project::GetActive().LoadSettings())
-        MeshRenderer::SetShadowSettings(settings->Shadows);
-
     if (const Result<> recorded = RecentProjects::Touch(Project::GetActive()); !recorded)
         APP_WARN("Cannot update the recent projects list: {}", recorded.error());
 

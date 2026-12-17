@@ -16,14 +16,14 @@
 #include <Engine/Core/RuntimePaths.h>
 #include <Engine/Core/Log.h>
 #include <Engine/Assets/AssetRegistry.h>
+#include <Engine/Assets/AssetManager.h>
 #include <Engine/Event/ApplicationEvent.h>
 #include <Engine/Event/Event.h>
 #include <Engine/Input/Input.h>
+#include <Engine/Project/ProjectSettings.h>
 
 #include <filesystem>
 #include <system_error>
-
-#include "Engine/Assets/AssetManager.h"
 
 namespace ByteForge
 {
@@ -62,6 +62,9 @@ namespace ByteForge
         m_Context.Layouts.Init();
         m_Context.Themes.Init();
         m_Context.CodeEditor.Init();
+
+        if (const Result<ProjectSettings> settings = Project::GetActive().LoadSettings())
+            m_Context.ProjectShadows = settings->Shadows;
 
         AssetRegistry::Init(Project::GetActive().GetAssetDirectory());
         m_HotReload = MakeScope<AssetHotReload>();
