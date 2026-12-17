@@ -154,6 +154,7 @@ namespace ByteForge
 
         MeshRendererSpec m_Spec;
         Ref<Texture2D> m_WhiteTexture;
+        Ref<Texture2D> m_BlackTexture;
         Scope<MaterialShaderCache> m_Shaders;
         std::unordered_map<const MaterialAsset*, MaterialEntry> m_Materials;
         std::array<Ref<Mesh>, magic_enum::enum_count<PrimitiveShape>()> m_Primitives;
@@ -164,8 +165,6 @@ namespace ByteForge
         glm::mat4 m_InverseViewProjection{ 1.0f };
 
         Scope<EnvironmentLighting> m_Environment;
-
-        Ref<Texture2D> m_BlackTexture;
 
         Scope<ShadowPass> m_ShadowPass;
         bool m_ShadowCascadeDebug = false;

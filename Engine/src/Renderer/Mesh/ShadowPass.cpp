@@ -168,7 +168,7 @@ namespace ByteForge
         m_LocalLights.clear();
     }
 
-    void ShadowPass::AssignTiles(std::span<SceneLight3D> lights) const
+    void ShadowPass::AssignTiles(const std::span<SceneLight3D> lights) const
     {
         for (SceneLight3D& light : lights)
         {

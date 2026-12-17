@@ -1,8 +1,6 @@
 #include "Engine/Renderer/MeshRenderer.h"
 #include "Engine/Renderer/MeshVertex.h"
 #include "Engine/Renderer/Renderer.h"
-#include "Engine/Renderer/ShadowCascades.h"
-#include "Engine/Renderer/ShadowAtlas.h"
 #include "Engine/Renderer/TemporalJitter.h"
 #include "Renderer/BuiltInShaders.h"
 #include "Renderer/ColorSpace.h"
@@ -12,13 +10,9 @@
 #include "Renderer/Mesh/MeshMaterialQueries.h"
 #include "Renderer/Mesh/ShadowPass.h"
 #include "Engine/Core/Log.h"
-#include "Engine/Math/Frustum.h"
 #include "Engine/Assets/AssetManager.h"
 
 #include <glm/gtc/matrix_access.hpp>
-#include <glm/gtc/matrix_transform.hpp>
-#include <glm/gtc/constants.hpp>
-#include <glm/gtc/packing.hpp>
 
 #include <algorithm>
 #include <array>
@@ -26,7 +20,6 @@
 #include <cstddef>
 #include <stdexcept>
 #include <string>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -38,27 +31,6 @@ namespace ByteForge
 
     namespace
     {
-        struct SkyboxDraw
-        {
-            glm::mat4 InverseViewProjection;
-            glm::vec4 Map;
-        };
-
-        struct PrefilterDraw
-        {
-            glm::vec4 Params;
-            glm::vec4 Source;
-            glm::vec4 SkyColor;
-            glm::vec4 HorizonColor;
-            glm::vec4 GroundColor;
-        };
-
-        struct BrdfLutParams
-        {
-            u32 Size;
-            u32 SampleCount;
-        };
-
         ShadowSettings s_ShadowSettings;
 
         struct PrepassDraw
