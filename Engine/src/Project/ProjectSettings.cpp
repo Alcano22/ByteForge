@@ -38,6 +38,7 @@ namespace ByteForge
                 settings.WindowTitle = window->value("title", settings.Name);
                 settings.WindowWidth = window->value("width", defaults.WindowWidth);
                 settings.WindowHeight = window->value("height", defaults.WindowHeight);
+                settings.VSync = window->value("vsync", defaults.VSync);
             } else
                 settings.WindowTitle = settings.Name;
 
@@ -73,7 +74,8 @@ namespace ByteForge
             { "window", {
                 { "title",  WindowTitle  },
                 { "width",  WindowWidth  },
-                { "height", WindowHeight }
+                { "height", WindowHeight },
+                { "vsync",  VSync        }
             } },
             { "shadows", {
                 { "distance",        Shadows.Distance        },

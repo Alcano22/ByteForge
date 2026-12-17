@@ -4,8 +4,8 @@
 
 namespace ByteForge
 {
-    Scope<GraphicsContext> GraphicsContext::Create(SDL_Window* windowHandle)
+    Scope<GraphicsContext> GraphicsContext::Create(SDL_Window* windowHandle, const bool vsync)
     {
-        return MakeScope<VulkanContext>(windowHandle);
+        return MakeScope<VulkanContext>(windowHandle, vsync);
     }
 }

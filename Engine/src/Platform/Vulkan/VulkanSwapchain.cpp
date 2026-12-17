@@ -3,7 +3,6 @@
 #include "Platform/Vulkan/VulkanHelpers.h"
 #include "Platform/Vulkan/VulkanAllocator.h"
 #include "Engine/Core/Log.h"
-#include "Engine/Renderer/SwapchainSettings.h"
 
 #include <SDL3/SDL.h>
 
@@ -39,13 +38,13 @@ namespace ByteForge
     }
 
     VulkanSwapchain::VulkanSwapchain(const VulkanDevice& device, const VulkanAllocator& allocator,
-                                     const VkSurfaceKHR surface, SDL_Window* windowHandle,
+                                     const VkSurfaceKHR surface, SDL_Window* windowHandle, const bool vsync,
                                      const VkSwapchainKHR oldSwapchain)
         : m_Device(device), m_Surface(surface)
     {
         const SwapchainSupportDetails support = QuerySwapchainSupport(m_Device.GetPhysicalDevice(), m_Surface);
         const VkSurfaceFormatKHR surfaceFormat = ChooseSurfaceFormat(support.Formats);
-        const VkPresentModeKHR presentMode = ChoosePresentMode(support.PresentModes);
+        const VkPresentModeKHR presentMode = ChoosePresentMode(support.PresentModes, vsync);
         const VkExtent2D extent = ChooseExtent(support.Capabilities, windowHandle);
 
         u32 imageCount = std::max<u32>(3, support.Capabilities.minImageCount);
@@ -200,25 +199,19 @@ namespace ByteForge
         return available[0];
     }
 
-    VkPresentModeKHR VulkanSwapchain::ChoosePresentMode(const std::vector<VkPresentModeKHR>& available)
+    VkPresentModeKHR VulkanSwapchain::ChoosePresentMode(const std::vector<VkPresentModeKHR>& available,
+                                                        const bool vsync)
     {
-        VkPresentModeKHR preferred;
-        switch (SwapchainSettings::GetPreferredPresentMode())
+        if (vsync)
+            return VK_PRESENT_MODE_FIFO_KHR;
+
+        for (const VkPresentModeKHR preferred : { VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR })
         {
-            case PresentMode::Immediate:   preferred = VK_PRESENT_MODE_IMMEDIATE_KHR;    break;
-            case PresentMode::Mailbox:     preferred = VK_PRESENT_MODE_MAILBOX_KHR;      break;
-            case PresentMode::Fifo:        preferred = VK_PRESENT_MODE_FIFO_KHR;         break;
-            case PresentMode::FifoRelaxed: preferred = VK_PRESENT_MODE_FIFO_RELAXED_KHR; break;
-            default:                       preferred = VK_PRESENT_MODE_FIFO_KHR;         break;
+            if (std::ranges::contains(available, preferred))
+                return preferred;
         }
 
-        for (const VkPresentModeKHR mode : available)
-        {
-            if (mode == preferred)
-                return mode;
-        }
-
-        CORE_WARN("Preferred present mode not supported by this surface, falling back to FIFO");
+        CORE_WARN("This surface only presents with FIFO, vsync stays on");
         return VK_PRESENT_MODE_FIFO_KHR;
     }
 

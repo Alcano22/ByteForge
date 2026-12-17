@@ -154,7 +154,7 @@ namespace ByteForge
 
         CORE_DEBUG("Created window '{}' ({}x{})", m_Data.Title, m_Data.Width, m_Data.Height);
 
-        m_Context = GraphicsContext::Create(m_Window.get());
+        m_Context = GraphicsContext::Create(m_Window.get(), props.VSync);
         m_Context->Init();
     }
 

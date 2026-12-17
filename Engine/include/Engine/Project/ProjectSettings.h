@@ -23,6 +23,7 @@ namespace ByteForge
         std::string WindowTitle = "ByteForge Game";
         u32 WindowWidth = 1280;
         u32 WindowHeight = 720;
+        bool VSync = true;
 
         ShadowSettings Shadows;
 

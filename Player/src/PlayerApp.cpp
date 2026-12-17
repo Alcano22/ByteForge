@@ -359,7 +359,8 @@ namespace ByteForge
         auto app = MakeScope<Application>(WindowProps{
             .Title  = settings->WindowTitle,
             .Width  = settings->WindowWidth,
-            .Height = settings->WindowHeight
+            .Height = settings->WindowHeight,
+            .VSync  = settings->VSync
         });
         app->PushLayer(MakeScope<PlayerLayer>(std::move(*settings)));
         return app.release();

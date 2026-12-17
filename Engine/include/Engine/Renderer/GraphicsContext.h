@@ -15,6 +15,6 @@ namespace ByteForge
 
         virtual void Init() = 0;
 
-        static Scope<GraphicsContext> Create(SDL_Window* windowHandle);
+        static Scope<GraphicsContext> Create(SDL_Window* windowHandle, bool vsync);
     };
 }

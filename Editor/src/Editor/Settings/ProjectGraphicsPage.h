@@ -27,6 +27,7 @@ namespace ByteForge
         [[nodiscard]] static fs::file_time_type ReadFileTime();
 
     private:
+        bool m_VSync = true;
         ShadowSettings m_Shadows;
 
         std::string m_Error;

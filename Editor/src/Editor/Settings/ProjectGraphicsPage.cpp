@@ -30,6 +30,12 @@ namespace ByteForge
         constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
         bool changed = false;
 
+        ImGui::SeparatorText("Display");
+
+        changed |= ImGui::Checkbox("VSync", &m_VSync);
+        ImGui::SetItemTooltip("Wait for the monitor's refresh in the exported game. Off presents as fast as possible, "
+                              "without tearing where the driver supports mailbox. The editor always uses vsync");
+
         ImGui::SeparatorText("Shadows");
 
         changed |= ImGui::DragFloat("Distance", &m_Shadows.Distance, 0.5f, ShadowSettings::MinDistance,
@@ -106,6 +112,7 @@ namespace ByteForge
             m_Error = std::format("{} (applying will replace the file)", loaded.error());
 
         m_Shadows = settings.Shadows.Sanitized();
+        m_VSync = settings.VSync;
         context.ProjectShadows = m_Shadows;
 
         m_FileTime = ReadFileTime();
@@ -118,6 +125,7 @@ namespace ByteForge
         const Project& project = Project::GetActive();
         ProjectSettings settings = project.LoadSettings().value_or(project.MakeDefaultSettings());
         settings.Shadows = m_Shadows.Sanitized();
+        settings.VSync = m_VSync;
 
         if (const auto saved = settings.Save(GetFile()); !saved)
         {

@@ -28,7 +28,7 @@ namespace ByteForge
     class VulkanContext : public RenderBackend
     {
     public:
-        explicit VulkanContext(SDL_Window* windowHandle);
+        explicit VulkanContext(SDL_Window* windowHandle, bool vsync);
         ~VulkanContext() override;
 
         void Init() override;
@@ -118,6 +118,7 @@ namespace ByteForge
 
     private:
         SDL_Window* m_WindowHandle;
+        bool m_VSync;
 
         Scope<VulkanInstance> m_Instance;
         VkSurfaceKHR m_Surface = nullptr;

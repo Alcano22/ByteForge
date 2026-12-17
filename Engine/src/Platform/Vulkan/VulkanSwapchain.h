@@ -25,7 +25,7 @@ namespace ByteForge
     {
     public:
         VulkanSwapchain(const VulkanDevice& device, const VulkanAllocator& allocator, VkSurfaceKHR surface,
-                        SDL_Window* windowHandle, VkSwapchainKHR oldSwapchain = nullptr);
+                        SDL_Window* windowHandle, bool vsync, VkSwapchainKHR oldSwapchain = nullptr);
         ~VulkanSwapchain();
 
         [[nodiscard]] VkSwapchainKHR GetHandle() const { return m_Swapchain; }
@@ -45,7 +45,8 @@ namespace ByteForge
         void CreateImageViews();
 
         [[nodiscard]] static VkSurfaceFormatKHR ChooseSurfaceFormat(const std::vector<VkSurfaceFormatKHR>& available);
-        [[nodiscard]] static VkPresentModeKHR ChoosePresentMode(const std::vector<VkPresentModeKHR>& available);
+        [[nodiscard]] static VkPresentModeKHR ChoosePresentMode(const std::vector<VkPresentModeKHR>& available,
+                                                                bool vsync);
         [[nodiscard]] static VkExtent2D ChooseExtent(const VkSurfaceCapabilitiesKHR& capabilities, SDL_Window* windowHandle);
 
     public:

@@ -48,3 +48,28 @@ TEST_CASE("Project settings keep every shadow setting", "[project][renderer]")
     REQUIRE(loaded.has_value());
     CHECK(loaded->Shadows == settings.Shadows);
 }
+
+TEST_CASE("Project settings keep vsync", "[project][renderer]")
+{
+    const Tests::TemporaryDirectory directory;
+    const fs::path file = directory / ProjectSettings::FileName;
+
+    ProjectSettings settings;
+    settings.VSync = false;
+    Tests::RequireSuccess(settings.Save(file));
+
+    const Result<ProjectSettings> loaded = ProjectSettings::Load(file);
+    REQUIRE(loaded.has_value());
+    CHECK_FALSE(loaded->VSync);
+}
+
+TEST_CASE("Older project files load with vsync on", "[project][renderer]")
+{
+    const Tests::TemporaryDirectory directory;
+    const fs::path file = directory / ProjectSettings::FileName;
+    Tests::WriteTextFile(file, R"({ "version": 1, "name": "Game", "window": { "width": 800, "height": 600 } })");
+
+    const Result<ProjectSettings> loaded = ProjectSettings::Load(file);
+    REQUIRE(loaded.has_value());
+    CHECK(loaded->VSync);
+}

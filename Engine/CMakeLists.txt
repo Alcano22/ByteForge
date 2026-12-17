@@ -177,7 +177,6 @@ add_library(Engine SHARED
         src/Audio/AudioWaveform.cpp
         src/Audio/MiniAudioImpl.cpp
         src/Animation/AnimationSystem.cpp
-        src/Renderer/SwapchainSettings.cpp
         src/Renderer/Buffer.cpp
         src/Renderer/UniformBuffer.cpp
         src/Renderer/Shader.cpp
