@@ -19,21 +19,6 @@ namespace ByteForge
 {
     namespace
     {
-        std::string MakeFileStem(const std::string_view name, const std::string_view fallback = "Material")
-        {
-            std::string stem;
-            for (const char c : name)
-            {
-                const bool forbidden = std::iscntrl(static_cast<u8>(c)) != 0 ||
-                                       std::string_view(R"(<>:"/\|?*)").find(c) != std::string_view::npos;
-                stem.push_back(forbidden ? '_' : c);
-            }
-
-            while (!stem.empty() && (stem.back() == ' ' || stem.back() == '.'))
-                stem.pop_back();
-            return stem.empty() ? std::string(fallback) : stem;
-        }
-
         Result<> WriteBinaryFile(const fs::path& path, const std::span<const std::byte> bytes)
         {
             std::ofstream stream(path, std::ios::binary | std::ios::trunc);
@@ -89,7 +74,8 @@ namespace ByteForge
                 it != settings.RemappedMaterials.end() && AssetRegistry::TryGetMetadata(it->second, existing))
                 continue;
 
-            const fs::path path = MakeUniqueAssetPath(folder, MakeFileStem(model->Materials[i].Name), MaterialExtension);
+            const fs::path path = MakeUniqueAssetPath(folder, SanitizeFileName(model->Materials[i].Name, "Material"),
+                                                      MaterialExtension);
             const MaterialData data = BuildModelMaterial(metadata, *model, i, false);
 
             if (const auto written = WriteJsonFile(AssetRegistry::GetAssetRoot() / path, SerializeMaterial(data)); !written)
@@ -172,7 +158,7 @@ namespace ByteForge
                 break;
             }
 
-            const fs::path path = MakeUniqueAssetPath(folder, MakeFileStem(image.Name, "Texture"), image.Extension);
+            const fs::path path = MakeUniqueAssetPath(folder, SanitizeFileName(image.Name, "Texture"), image.Extension);
             if (const Result<> written = WriteBinaryFile(AssetRegistry::GetAssetRoot() / path, *bytes); !written)
             {
                 failure = std::format("cannot write '{}': {}", ToGenericUtf8(path), written.error());

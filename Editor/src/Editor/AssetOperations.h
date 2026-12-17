@@ -24,7 +24,6 @@ namespace ByteForge
         [[nodiscard]] const char* GetTrashBlocker(const fs::path& path) const;
 
         [[nodiscard]] static bool CanMove(const fs::path& from, const fs::path& directory);
-        [[nodiscard]] static bool IsSameOrInside(const fs::path& path, const fs::path& directory);
         [[nodiscard]] static fs::path MakeUniquePath(const fs::path& directory, std::string_view stem,
                                                      std::string_view extension);
 

@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <format>
 #include <fstream>
 #include <string>
@@ -9,6 +10,16 @@
 
 namespace ByteForge
 {
+    namespace
+    {
+        constexpr std::string_view ForbiddenFileNameChars = "/\\:*?\"<>|";
+
+        bool IsForbiddenFileNameChar(const char c)
+        {
+            return static_cast<u8>(c) < 32 || c == 127 || ForbiddenFileNameChars.find(c) != std::string_view::npos;
+        }
+    }
+
     Result<std::vector<std::byte> > ReadBinaryFile(const fs::path& file)
     {
         std::ifstream stream(file, std::ios::binary | std::ios::ate);
@@ -106,5 +117,50 @@ namespace ByteForge
             return std::nullopt;
 
         return time;
+    }
+
+    std::string SanitizeFileName(const std::string_view name, const std::string_view fallback)
+    {
+        std::string result;
+        result.reserve(name.size());
+        for (const char c : name)
+            result.push_back(IsForbiddenFileNameChar(c) ? '_' : c);
+
+        const usize first = result.find_first_not_of(' ');
+        if (first == std::string::npos)
+            return std::string(fallback);
+        result.erase(0, first);
+
+        while (!result.empty() && (result.back() == ' ' || result.back() == '.'))
+            result.pop_back();
+
+        return result.empty() ? std::string(fallback) : result;
+    }
+
+    const char* ValidateFileName(const std::string_view name)
+    {
+        if (name.empty())
+            return "the name is empty";
+        if (name == "." || name == "..")
+            return "the name is reserved";
+        if (std::ranges::any_of(name, IsForbiddenFileNameChar))
+            return "the name must not contain / \\ : * ? \" < > | or control characters";
+        if (name.back() == '.' || name.back() == ' ')
+            return "the name must not end with a dot or a space";
+        return nullptr;
+    }
+
+    bool IsInsideDirectory(const fs::path& path, const fs::path& directory)
+    {
+        const auto [directoryIt, pathIt] = std::mismatch(directory.begin(), directory.end(),
+                                                         path.begin(), path.end());
+        return directoryIt == directory.end() && pathIt != path.end();
+    }
+
+    bool IsSameOrInsideDirectory(const fs::path& path, const fs::path& directory)
+    {
+        const auto [directoryIt, pathIt] = std::mismatch(directory.begin(), directory.end(),
+                                                         path.begin(), path.end());
+        return directoryIt == directory.end();
     }
 }

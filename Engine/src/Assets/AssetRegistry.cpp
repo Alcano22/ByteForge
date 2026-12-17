@@ -19,13 +19,6 @@ namespace ByteForge
     {
         bool IsTemporaryFile(const fs::path& path) { return path.extension() == TemporaryFileExtension; }
 
-        bool IsInside(const fs::path& path, const fs::path& directory)
-        {
-            const auto [directoryIt, pathIt] = std::mismatch(directory.begin(), directory.end(),
-                                                             path.begin(), path.end());
-            return directoryIt == directory.end() && pathIt != path.end();
-        }
-
         bool IsEngineData(const fs::path& path)
         {
             return !path.empty() && ToUtf8(*path.begin()).starts_with('.');
@@ -212,7 +205,7 @@ namespace ByteForge
             fs::path newPath;
             if (metadata.Path == fromNormal)
                 newPath = toNormal;
-            else if (isDirectory && IsInside(metadata.Path, fromNormal))
+            else if (isDirectory && IsInsideDirectory(metadata.Path, fromNormal))
                 newPath = toNormal / metadata.Path.lexically_relative(fromNormal);
             else
                 continue;
@@ -256,7 +249,7 @@ namespace ByteForge
         std::erase_if(Current().m_Assets, [&](const auto& pair)
         {
             const fs::path& path = pair.second.Path;
-            if (path != normal && !(isDirectory && IsInside(path, normal)))
+            if (path != normal && !(isDirectory && IsInsideDirectory(path, normal)))
                 return false;
 
             Current().m_PathToHandle.erase(ToGenericUtf8(path));

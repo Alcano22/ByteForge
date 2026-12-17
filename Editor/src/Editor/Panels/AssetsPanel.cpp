@@ -164,19 +164,6 @@ namespace ByteForge
                                className);
         }
 
-        std::string MakeFileStem(const std::string& name)
-        {
-            std::string stem = name;
-            for (char& c : stem)
-            {
-                if (std::string_view("/\\:*?\"<>|").find(c) != std::string_view::npos)
-                    c = '_';
-            }
-
-            const std::string trimmed(Trim(stem));
-            return trimmed.empty() || trimmed == "." || trimmed == ".." ? "New Prefab" : trimmed;
-        }
-
         struct AssetTemplate
         {
             const char* Label;
@@ -812,9 +799,9 @@ namespace ByteForge
             return;
         }
 
-        if (m_LocalSelection && AssetOperations::AssetOperations::IsSameOrInside(m_LocalSelection->Path, path))
+        if (m_LocalSelection && IsSameOrInsideDirectory(m_LocalSelection->Path, path))
             m_LocalSelection.reset();
-        if (m_RenamingPath && AssetOperations::AssetOperations::IsSameOrInside(*m_RenamingPath, path))
+        if (m_RenamingPath && IsSameOrInsideDirectory(*m_RenamingPath, path))
             m_RenamingPath.reset();
 
         m_RefreshRequested = true;
@@ -845,7 +832,7 @@ namespace ByteForge
             return;
         }
 
-        if (m_LocalSelection && AssetOperations::AssetOperations::IsSameOrInside(m_LocalSelection->Path, from))
+        if (m_LocalSelection && IsSameOrInsideDirectory(m_LocalSelection->Path, from))
             m_LocalSelection.reset();
 
         m_DraggedPath.reset();
@@ -972,7 +959,7 @@ namespace ByteForge
 
     void AssetsPanel::CreatePrefab(const Entity entity)
     {
-        CreateAsset(MakeFileStem(entity.GetTag()), PrefabExtension, [&](const fs::path& path)
+        CreateAsset(SanitizeFileName(entity.GetTag(), "New Prefab"), PrefabExtension, [&](const fs::path& path)
         {
             return GetContext().CreatePrefab(entity, path);
         });

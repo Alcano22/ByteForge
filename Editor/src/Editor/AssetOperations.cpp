@@ -33,19 +33,6 @@ namespace ByteForge
             return false;
         }
 
-        const char* ValidateFileName(const std::string_view name)
-        {
-            if (name.empty())
-                return "the name is empty";
-            if (name == "." || name == "..")
-                return "the name is reserved";
-            if (name.find_first_of("/\\:*?\"<>|") != std::string_view::npos)
-                return "the name must not contain / \\ : * ? \" < > |";
-            if (name.ends_with(".meta"))
-                return "'.meta' is reserved for asset metadata";
-            return nullptr;
-        }
-
         bool IsCSharpIdentifier(const std::string_view name)
         {
             if (name.empty() || (name.front() >= '0' && name.front() <= '9'))
@@ -126,6 +113,8 @@ namespace ByteForge
 
         if (const char* invalid = ValidateFileName(name))
             return Unexpected("{}", invalid);
+        if (name.ends_with(AssetRegistry::MetaExtension))
+            return Unexpected("'.meta' is reserved for asset metadata");
 
         const bool isScript = !isDirectory && IsCSharpScript(from);
         if (isScript && !IsCSharpIdentifier(name))
@@ -152,7 +141,7 @@ namespace ByteForge
         if (from.parent_path() == directory)
             return from;
 
-        if (IsSameOrInside(directory, from))
+        if (IsSameOrInsideDirectory(directory, from))
             return Unexpected("a folder cannot be moved into itself");
 
         const fs::path to = directory / from.filename();
@@ -190,12 +179,12 @@ namespace ByteForge
             return "stop play mode first";
 
         const SceneDocument& document = m_Context.Document;
-        if (const fs::path scene = document.GetScenePath(); !scene.empty() && IsSameOrInside(scene, path))
+        if (const fs::path scene = document.GetScenePath(); !scene.empty() && IsSameOrInsideDirectory(scene, path))
             return "the open scene would be deleted, open another scene first";
 
         if (document.IsEditingPrefab())
         {
-            if (const fs::path prefab = document.GetPath(); !prefab.empty() && IsSameOrInside(prefab, path))
+            if (const fs::path prefab = document.GetPath(); !prefab.empty() && IsSameOrInsideDirectory(prefab, path))
                 return "the prefab you are editing would be deleted, close it first";
         }
 
@@ -204,14 +193,7 @@ namespace ByteForge
 
     bool AssetOperations::CanMove(const fs::path& from, const fs::path& directory)
     {
-        return from.parent_path() != directory && !IsSameOrInside(directory, from);
-    }
-
-    bool AssetOperations::IsSameOrInside(const fs::path& path, const fs::path& directory)
-    {
-        const auto [directoryIt, pathIt] = std::mismatch(directory.begin(), directory.end(),
-                                                         path.begin(), path.end());
-        return directoryIt == directory.end();
+        return from.parent_path() != directory && !IsSameOrInsideDirectory(directory, from);
     }
 
     fs::path AssetOperations::MakeUniquePath(const fs::path& directory, const std::string_view stem,
