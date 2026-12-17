@@ -9,6 +9,8 @@
 #include "Renderer/Mesh/EnvironmentLighting.h"
 #include "Renderer/Mesh/MeshMaterialQueries.h"
 #include "Renderer/Mesh/ShadowPass.h"
+#include "Renderer/Mesh/DepthPrepass.h"
+#include "Renderer/Mesh/AmbientOcclusionPass.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Assets/AssetManager.h"
 
@@ -25,46 +27,9 @@
 
 namespace ByteForge
 {
-    using MeshMaterialQueries::FindAlphaCutout;
-    using MeshMaterialQueries::IsTransparentSurface;
-    using MeshMaterialQueries::UsesTransmission;
-
     namespace
     {
         ShadowSettings s_ShadowSettings;
-
-        struct PrepassDraw
-        {
-            std::array<glm::vec4, 3> ModelRows;
-            std::array<glm::vec4, 3> PreviousModelRows;
-        };
-
-        struct PrepassCutoutDraw
-        {
-            std::array<glm::vec4, 3> ModelRows;
-            std::array<glm::vec4, 3> PreviousModelRows;
-            glm::vec4 UVTransform;
-            glm::vec4 Cutout;
-        };
-        static_assert(sizeof(PrepassCutoutDraw) == 128, "PrepassCutoutDraw must fit the guaranteed push constant size");
-
-        constexpr ImageFormat AmbientOcclusionFormat = ImageFormat::RG16F;
-
-        struct AmbientOcclusionDraw
-        {
-            glm::mat4 InverseProjection;
-            std::array<glm::vec4, 3> ViewRows;
-            glm::vec4 Params;
-        };
-        static_assert(sizeof(AmbientOcclusionDraw) == 128, "AmbientOcclusionDraw must fit the guaranteed push constant size");
-
-        struct AmbientOcclusionTemporalDraw
-        {
-            glm::vec4 Params;
-        };
-
-        constexpr f32 AoTemporalBlend = 0.1f;
-        constexpr u64 AoNoiseFrames   = 64;
 
         std::array<glm::vec4, 3> ToRows(const glm::mat4& matrix)
         {
@@ -137,54 +102,9 @@ namespace ByteForge
         }));
 
         m_Environment = MakeScope<EnvironmentLighting>(spec, m_LinearizeColors, m_FullscreenTriangle, m_BlackTexture);
-
         m_ShadowPass = MakeScope<ShadowPass>(m_FullscreenTriangle);
-
-        const auto createPrepass = [](const Ref<Shader>& shader, const bool doubleSided)
-        {
-            return Pipeline::Create({
-                .Shader           = shader,
-                .VertexLayout     = MeshVertex::GetLayout(),
-                .Cull             = doubleSided ? CullMode::None : CullMode::Back,
-                .Front            = FrontFace::CounterClockwise,
-                .ColorAttachments = { { .Format = PrepassNormalFormat }, { .Format = PrepassVelocityFormat } },
-                .DepthFormat      = PrepassDepthFormat,
-                .DepthTest        = true,
-                .DepthWrite       = true
-            });
-        };
-
-        const Ref<Shader> prepass = Shader::Load(GetBuiltInShaderPath("DepthPrepass.hlsl"), {});
-        const Ref<Shader> prepassCutout = Shader::Load(GetBuiltInShaderPath("DepthPrepass.hlsl"), { "ALPHA_CUTOUT" });
-        for (usize side = 0; side < 2; ++side)
-        {
-            m_PrepassMaterials[side] = Material::Create(createPrepass(prepass, side == 1));
-            m_PrepassCutoutPipelines[side] = createPrepass(prepassCutout, side == 1);
-        }
-
-        const auto createAmbientOcclusion = [](const char* file)
-        {
-            return Pipeline::Create({
-                .Shader           = Shader::Load(GetBuiltInShaderPath(file), {}),
-                .VertexLayout     = MeshVertex::GetLayout(),
-                .Cull             = CullMode::None,
-                .ColorAttachments = { { .Format = AmbientOcclusionFormat } },
-                .DepthFormat      = ImageFormat::None,
-                .DepthTest        = false,
-                .DepthWrite       = false
-            });
-        };
-        m_AoMaterial = Material::Create(createAmbientOcclusion("AmbientOcclusion.hlsl"));
-        m_AoFilterMaterial = Material::Create(createAmbientOcclusion("AmbientOcclusionFilter.hlsl"));
-
-        const Ref<Pipeline> temporal = createAmbientOcclusion("AmbientOcclusionTemporal.hlsl");
-        const Ref<Pipeline> upsample = createAmbientOcclusion("AmbientOcclusionUpsample.hlsl");
-        for (usize i = 0; i < 2; ++i)
-        {
-            m_AoTemporalMaterials[i] = Material::Create(temporal);
-            m_AoUpsampleMaterials[i] = Material::Create(upsample);
-        }
-
+        m_Prepass = MakeScope<DepthPrepass>();
+        m_AoPass = MakeScope<AmbientOcclusionPass>(m_FullscreenTriangle);
         m_SceneColor = MakeScope<SceneColorPyramid>(m_FullscreenTriangle);
     }
 
@@ -233,18 +153,9 @@ namespace ByteForge
         }
 
         if (m_Pass == MeshPass::DepthPrepass)
-        {
-            glm::mat4 jitter(1.0f);
-            jitter[3][0] = m_Jitter.x;
-            jitter[3][1] = m_Jitter.y;
-            m_PrepassCamera = PrepassCamera{
-                .View        = camera.GetView(),
-                .Projection  = jitter * camera.GetProjection(),
-                .Perspective = camera.IsPerspective()
-            };
-        }
+            m_Prepass->SetCamera(camera, m_Jitter);
 
-        m_AoActive = m_Pass == MeshPass::Main && m_AoFrame == frame && m_AoResult;
+        m_AoActive = m_Pass == MeshPass::Main && m_AoPass->IsReady(frame);
 
         PreparedLights3D prepared = PrepareLights3D(lights, camera.GetPosition(), m_LinearizeColors);
         if ((prepared.Dropped > 0 || prepared.DroppedDirectional > 0) && !m_LightOverflowReported)
@@ -297,7 +208,7 @@ namespace ByteForge
             std::ranges::stable_sort(m_TransparentDraws, std::ranges::greater{}, &TransparentDraw::DistanceSquared);
 
             const bool refraction = m_SceneColor->HasSource() && std::ranges::any_of(m_TransparentDraws,
-                [](const TransparentDraw& draw) { return UsesTransmission(*draw.Material); });
+                [](const TransparentDraw& draw) { return MeshMaterialQueries::UsesTransmission(*draw.Material); });
             if (refraction)
                 m_SceneColor->Capture();
 
@@ -389,24 +300,10 @@ namespace ByteForge
         if (size.x == 0 || size.y == 0 || !m_AmbientOcclusion.Enabled)
             return false;
 
-        bool resized = false;
-        if (!m_Prepass || m_Prepass->GetWidth() != size.x || m_Prepass->GetHeight() != size.y)
-        {
-            m_Prepass = RenderTarget::Create({
-                .Width        = size.x,
-                .Height       = size.y,
-                .ColorFormats = { PrepassNormalFormat, PrepassVelocityFormat },
-                .DepthFormat  = PrepassDepthFormat,
-                .ClearColor   = glm::vec4(0.0f)
-            });
-            resized = true;
-        }
+        const bool resized = m_Prepass->EnsureTarget(size);
+        m_AoPass->EnsureTargets(*m_Prepass->GetTarget(), resized, m_AmbientOcclusion.HalfResolution);
 
-        EnsureAmbientOcclusionTargets(resized);
-        m_PrepassCamera.reset();
-        m_PrepassDraws = 0;
-
-        Renderer::BeginRenderTarget(m_Prepass);
+        m_Prepass->Begin();
         m_Pass = MeshPass::DepthPrepass;
         return true;
     }
@@ -418,154 +315,11 @@ namespace ByteForge
         if (m_InScene)
             throw LogicError("MeshRenderer::EndDepthPrepass: end the scene first");
 
-        Renderer::EndRenderTarget();
+        m_Prepass->End();
         m_Pass = MeshPass::Main;
 
-        if (m_PrepassCamera && m_PrepassDraws > 0)
-            RenderAmbientOcclusion(*m_PrepassCamera);
-    }
-
-    void MeshRenderer::EnsureAmbientOcclusionTargets(const bool prepassResized)
-    {
-        const bool half = m_AmbientOcclusion.HalfResolution;
-        if (!prepassResized && m_AoRaw && half == m_AoHalfResolution) return;
-        m_AoHalfResolution = half;
-
-        const glm::uvec2 full{ m_Prepass->GetWidth(), m_Prepass->GetHeight() };
-        const glm::uvec2 size = half ? glm::max((full + 1u) / 2u, glm::uvec2(1)) : full;
-
-        const auto create = [](const glm::uvec2 targetSize)
-        {
-            return RenderTarget::Create({
-                .Width        = targetSize.x,
-                .Height       = targetSize.y,
-                .ColorFormats = { AmbientOcclusionFormat },
-                .DepthFormat  = ImageFormat::None,
-                .ClearColor   = glm::vec4(1.0f)
-            });
-        };
-
-        m_AoRaw = create(size);
-        m_AoFiltered = create(size);
-        for (Ref<RenderTarget>& history : m_AoHistory)
-            history = create(size);
-        m_AoFull = create(full);
-        m_AoHistoryValid = false;
-
-        const Ref<Texture2D> depth = m_Prepass->GetDepthTexture();
-        m_AoMaterial->SetTexture("u_Depth", depth);
-        m_AoMaterial->SetTexture("u_Normals", m_Prepass->GetColorTexture(0));
-        m_AoFilterMaterial->SetTexture("u_Source", m_AoRaw->GetColorTexture(0));
-
-        const Ref<Texture2D> filtered = m_AoFiltered->GetColorTexture(0);
-        const Ref<Texture2D> velocity = m_Prepass->GetColorTexture(1);
-        for (usize i = 0; i < 2; ++i)
-        {
-            m_AoTemporalMaterials[i]->SetTexture("u_Current", filtered);
-            m_AoTemporalMaterials[i]->SetTexture("u_History", m_AoHistory[i]->GetColorTexture(0, TextureFilter::Linear));
-            m_AoTemporalMaterials[i]->SetTexture("u_Velocity", velocity);
-
-            m_AoUpsampleMaterials[i]->SetTexture("u_Source", m_AoHistory[i]->GetColorTexture(0));
-            m_AoUpsampleMaterials[i]->SetTexture("u_Depth", depth);
-        }
-
-        m_AoResult = m_AoFull->GetColorTexture(0, TextureFilter::Linear);
-    }
-
-    void MeshRenderer::RenderAmbientOcclusion(const PrepassCamera& camera)
-    {
-        const AmbientOcclusionSettings& settings = m_AmbientOcclusion;
-        constexpr AmbientOcclusionSettings defaults;
-
-        const f32 radius = std::isfinite(settings.Radius)
-                         ? std::clamp(settings.Radius, MinAmbientOcclusionRadius, MaxAmbientOcclusionRadius)
-                         : defaults.Radius;
-        const f32 intensity = std::isfinite(settings.Intensity)
-                            ? std::clamp(settings.Intensity, 0.0f, MaxAmbientOcclusionIntensity)
-                            : defaults.Intensity;
-
-        const u64 frame = Renderer::GetFrameNumber();
-        const f32 noiseFrame = static_cast<f32>(frame % AoNoiseFrames);
-
-        const AmbientOcclusionDraw draw{
-            .InverseProjection = glm::inverse(camera.Projection),
-            .ViewRows          = ToRows(camera.View),
-            .Params            = glm::vec4(radius, intensity, noiseFrame, camera.Perspective ? 1.0f : 0.0f)
-        };
-
-        Renderer::BeginRenderTarget(m_AoRaw);
-        Renderer::Submit(m_AoMaterial, m_FullscreenTriangle, draw);
-        Renderer::EndRenderTarget();
-
-        Renderer::BeginRenderTarget(m_AoFiltered);
-        Renderer::Submit(m_AoFilterMaterial, m_FullscreenTriangle);
-        Renderer::EndRenderTarget();
-
-        const u32 read = m_AoHistoryIndex;
-        const u32 write = 1 - read;
-        const bool historyValid = m_AoHistoryValid && m_AoFrame + 1 == frame;
-
-        Renderer::BeginRenderTarget(m_AoHistory[write]);
-        Renderer::Submit(m_AoTemporalMaterials[read], m_FullscreenTriangle, AmbientOcclusionTemporalDraw{
-            .Params = glm::vec4(historyValid ? 1.0f : 0.0f, AoTemporalBlend, 0.0f, 0.0f)
-        });
-        Renderer::EndRenderTarget();
-
-        m_AoHistoryIndex = write;
-        m_AoHistoryValid = true;
-
-        Renderer::BeginRenderTarget(m_AoFull);
-        Renderer::Submit(m_AoUpsampleMaterials[write], m_FullscreenTriangle, draw);
-        Renderer::EndRenderTarget();
-
-        m_AoFrame = frame;
-    }
-
-    void MeshRenderer::SubmitPrepass(const Ref<Mesh>& mesh, const Submesh& part, const MaterialAsset& material,
-                                     const std::array<glm::vec4, 3>& modelRows,
-                                     const std::array<glm::vec4, 3>& previousRows)
-    {
-        ++m_PrepassDraws;
-
-        const DrawRange range{ .Count = part.Count, .First = part.First };
-        const bool doubleSided = material.GetData().DoubleSided;
-
-        if (const std::optional<AlphaCutout> cutout = FindAlphaCutout(&material))
-        {
-            if (cutout->Texture)
-            {
-                Renderer::Submit(GetPrepassCutout(cutout->Texture, doubleSided), mesh, PrepassCutoutDraw{
-                    .ModelRows         = modelRows,
-                    .PreviousModelRows = previousRows,
-                    .UVTransform       = cutout->UVTransform,
-                    .Cutout            = glm::vec4(cutout->Cutoff, cutout->Alpha, 0.0f, 0.0f)
-                }, range);
-                return;
-            }
-
-            if (cutout->Alpha < cutout->Cutoff) return;
-        }
-
-        Renderer::Submit(m_PrepassMaterials[doubleSided ? 1 : 0], mesh, PrepassDraw{
-            .ModelRows         = modelRows,
-            .PreviousModelRows = previousRows
-        }, range);
-    }
-
-    Ref<Material> MeshRenderer::GetPrepassCutout(const Ref<Texture2D>& texture, const bool doubleSided)
-    {
-        PrepassCutoutEntry& entry = m_PrepassCutouts[texture.get()];
-        if (entry.Texture.lock() != texture)
-            entry = PrepassCutoutEntry{ .Texture = texture, .Instances = {} };
-
-        const usize side = doubleSided ? 1 : 0;
-        Ref<Material>& instance = entry.Instances[side];
-        if (!instance)
-        {
-            instance = Material::Create(m_PrepassCutoutPipelines[side]);
-            instance->SetTexture("u_BaseColorMap", texture);
-        }
-        return instance;
+        if (m_Prepass->HasDrawn())
+            m_AoPass->Render(m_Prepass->GetCamera(), m_AmbientOcclusion);
     }
 
     void MeshRenderer::DrawMesh(const Ref<Mesh>& mesh, const glm::mat4& transform, const Ref<MaterialAsset>& material,
@@ -596,7 +350,7 @@ namespace ByteForge
         }
 
         const Ref<MaterialAsset>& resolved = material ? material : AssetManager::GetDefaultMaterial(ShaderDomain::Mesh);
-        const bool transparent = IsTransparentSurface(*resolved);
+        const bool transparent = MeshMaterialQueries::IsTransparentSurface(*resolved);
 
         const std::array<glm::vec4, 3> modelRows = ToRows(transform);
         const std::array<glm::vec4, 3> previousRows = ToRows(previousTransform.value_or(transform));
@@ -604,7 +358,7 @@ namespace ByteForge
         if (m_Pass == MeshPass::DepthPrepass)
         {
             if (!transparent)
-                SubmitPrepass(mesh, submeshes[submesh], *resolved, modelRows, previousRows);
+                m_Prepass->Submit(mesh, submeshes[submesh], *resolved, modelRows, previousRows);
             return;
         }
 
@@ -688,7 +442,7 @@ namespace ByteForge
         if (std::ranges::contains(textures, "_LocalShadowAtlas"))
             material->SetTexture("_LocalShadowAtlas", m_ShadowPass->GetLocalAtlas());
         if (std::ranges::contains(textures, "_AmbientOcclusion"))
-            material->SetTexture("_AmbientOcclusion", m_AoActive ? m_AoResult : m_WhiteTexture);
+            material->SetTexture("_AmbientOcclusion", m_AoActive ? m_AoPass->GetResult() : m_WhiteTexture);
 
         constexpr std::array<const char*, SceneColorPyramid::LevelCount> sceneColorNames{
             "_SceneColor", "_SceneColorHalf", "_SceneColorQuarter"
@@ -711,7 +465,7 @@ namespace ByteForge
             return entry.second.Asset.expired() || entry.second.Program.expired();
         });
         m_ShadowPass->EvictUnused();
-        std::erase_if(m_PrepassCutouts, [](const auto& entry) { return entry.second.Texture.expired(); });
+        m_Prepass->EvictUnused();
         m_Shaders->Evict();
     }
 

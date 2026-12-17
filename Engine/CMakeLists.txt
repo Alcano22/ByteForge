@@ -225,6 +225,8 @@ add_library(Engine SHARED
         src/Renderer/Mesh/EnvironmentLighting.cpp
         src/Renderer/Mesh/MeshMaterialQueries.cpp
         src/Renderer/Mesh/ShadowPass.cpp
+        src/Renderer/Mesh/DepthPrepass.cpp
+        src/Renderer/Mesh/AmbientOcclusionPass.cpp
         src/Text/FontAtlas.cpp
         src/Text/FontAtlasFile.cpp
         src/Text/Font.cpp

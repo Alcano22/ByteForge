@@ -38,6 +38,8 @@ namespace ByteForge
     class SceneColorPyramid;
     class EnvironmentLighting;
     class ShadowPass;
+    class DepthPrepass;
+    class AmbientOcclusionPass;
 
     struct MeshRendererSpec
     {
@@ -55,10 +57,6 @@ namespace ByteForge
         glm::mat4 Transform{ 1.0f };
         AABB Bounds;
     };
-
-    static constexpr ImageFormat PrepassNormalFormat   = ImageFormat::RG16F;
-    static constexpr ImageFormat PrepassVelocityFormat = ImageFormat::RG16F;
-    static constexpr ImageFormat PrepassDepthFormat    = ImageFormat::Depth32F;
 
     enum class MeshShading : u8
     {
@@ -116,20 +114,6 @@ namespace ByteForge
         [[nodiscard]] Ref<Pipeline> CreatePipeline(const Ref<Shader>& program, BlendMode blend, bool doubleSided) const;
         [[nodiscard]] Ref<Material> GetMaterial(const Ref<MaterialAsset>& asset);
 
-        void SubmitPrepass(const Ref<Mesh>& mesh, const Submesh& part, const MaterialAsset& material,
-                           const std::array<glm::vec4, 3>& modelRows, const std::array<glm::vec4, 3>& previousRows);
-        [[nodiscard]] Ref<Material> GetPrepassCutout(const Ref<Texture2D>& texture, bool doubleSided);
-
-        struct PrepassCamera
-        {
-            glm::mat4 View{ 1.0f };
-            glm::mat4 Projection{ 1.0f };
-            bool Perspective = true;
-        };
-
-        void EnsureAmbientOcclusionTargets(bool prepassResized);
-        void RenderAmbientOcclusion(const PrepassCamera& camera);
-
         void EvictUnusedMaterials();
 
     private:
@@ -175,34 +159,11 @@ namespace ByteForge
             DepthPrepass
         };
 
-        struct PrepassCutoutEntry
-        {
-            std::weak_ptr<Texture2D> Texture;
-            std::array<Ref<Material>, 2> Instances;
-        };
-
         MeshPass m_Pass = MeshPass::Main;
-        Ref<RenderTarget> m_Prepass;
-        std::array<Ref<Material>, 2> m_PrepassMaterials;
-        std::array<Ref<Pipeline>, 2> m_PrepassCutoutPipelines;
-        std::unordered_map<const Texture2D*, PrepassCutoutEntry> m_PrepassCutouts;
+        Scope<DepthPrepass> m_Prepass;
+        Scope<AmbientOcclusionPass> m_AoPass;
 
         AmbientOcclusionSettings m_AmbientOcclusion;
-        std::optional<PrepassCamera> m_PrepassCamera;
-        u32 m_PrepassDraws = 0;
-        Ref<Material> m_AoMaterial;
-        Ref<Material> m_AoFilterMaterial;
-        std::array<Ref<Material>, 2> m_AoTemporalMaterials;
-        std::array<Ref<Material>, 2> m_AoUpsampleMaterials;
-        std::array<Ref<RenderTarget>, 2> m_AoHistory;
-        u32 m_AoHistoryIndex = 0;
-        bool m_AoHistoryValid = false;
-        Ref<RenderTarget> m_AoRaw;
-        Ref<RenderTarget> m_AoFiltered;
-        Ref<RenderTarget> m_AoFull;
-        Ref<Texture2D> m_AoResult;
-        u64 m_AoFrame = std::numeric_limits<u64>::max();
-        bool m_AoHalfResolution = false;
         bool m_AoActive = false;
         bool m_AmbientOcclusionDebug = false;
 
