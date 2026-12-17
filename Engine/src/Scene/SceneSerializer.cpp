@@ -51,7 +51,6 @@ namespace ByteForge
                 { "enabled",           occlusion.Enabled           },
                 { "radius",            occlusion.Radius            },
                 { "intensity",         occlusion.Intensity         },
-                { "halfResolution",    occlusion.HalfResolution    },
                 { "specularOcclusion", occlusion.SpecularOcclusion }
             };
         }
@@ -62,7 +61,6 @@ namespace ByteForge
             if (!json.is_object()) return occlusion;
 
             occlusion.Enabled = json.value("enabled", occlusion.Enabled);
-            occlusion.HalfResolution = json.value("halfResolution", occlusion.HalfResolution);
             occlusion.SpecularOcclusion = json.value("specularOcclusion", occlusion.SpecularOcclusion);
 
             const f32 radius = json.value("radius", occlusion.Radius);

@@ -103,4 +103,7 @@ namespace ByteForge
 
     [[nodiscard]] BYTEFORGE_API Result<RenderPipelineData> ParseRenderPipeline(const nlohmann::json& json);
     [[nodiscard]] BYTEFORGE_API nlohmann::json SerializeRenderPipeline(const RenderPipelineData& data);
+
+    [[nodiscard]] BYTEFORGE_API RenderPipelineData ResolveRenderPipeline(UUID pipeline,
+                                                                         const ShadowSettings& fallbackShadows);
 }

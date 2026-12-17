@@ -64,7 +64,10 @@ namespace ByteForge
         m_Context.CodeEditor.Init();
 
         if (const Result<ProjectSettings> settings = Project::GetActive().LoadSettings())
-            m_Context.ProjectShadows = settings->Shadows;
+        {
+            m_Context.ProjectRenderPipeline = settings->RenderPipeline;
+            m_Context.LegacyShadows = settings->Shadows;
+        }
 
         AssetRegistry::Init(Project::GetActive().GetAssetDirectory());
         m_HotReload = MakeScope<AssetHotReload>();

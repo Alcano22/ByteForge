@@ -22,12 +22,11 @@
 
 #include <Engine/Core/Core.h>
 #include <Engine/Core/Timestep.h>
+#include <Engine/Assets/RenderPipeline.h>
 #include <Engine/Input/InputActionSystem.h>
 #include <Engine/Project/Project.h>
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/UUID.h>
-#include <Engine/Renderer/Texture2D.h>
-#include <Engine/Renderer/ShadowSettings.h>
 
 #include <nlohmann/json.hpp>
 #include <glm/glm.hpp>
@@ -153,6 +152,11 @@ namespace ByteForge
         void ApplyPrefabOverrides(Entity entity, PrefabOverrideScope scope, std::string path = {});
         void RevertPrefabOverrides(Entity entity, PrefabOverrideScope scope, std::string path = {});
 
+        [[nodiscard]] RenderPipelineData GetRenderPipeline() const
+        {
+            return ResolveRenderPipeline(ProjectRenderPipeline, LegacyShadows);
+        }
+
         bool Undo();
         bool Redo();
 
@@ -208,7 +212,8 @@ namespace ByteForge
         ScriptProject Scripts{ Project::GetActive().GetRoot() };
 
         glm::vec2 GameViewSize{ 1280.0f, 720.0f };
-        ShadowSettings ProjectShadows;
+        UUID ProjectRenderPipeline{ 0 };
+        ShadowSettings LegacyShadows;
 
     private:
         std::vector<std::pair<std::type_index, Scope<EditorPanel>>> m_Panels;

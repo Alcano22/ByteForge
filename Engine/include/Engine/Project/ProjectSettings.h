@@ -19,6 +19,7 @@ namespace ByteForge
         UUID StartScene{ 0 };
 
         UUID InputActions{ 0 };
+        UUID RenderPipeline{ 0 };
 
         std::string WindowTitle = "ByteForge Game";
         u32 WindowWidth = 1280;

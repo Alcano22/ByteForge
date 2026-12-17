@@ -41,7 +41,6 @@ namespace ByteForge
         f32 Radius = 0.5f;
         f32 Intensity = 1.0f;
 
-        bool HalfResolution = true;
         bool SpecularOcclusion = true;
 
         bool operator==(const AmbientOcclusionSettings&) const = default;

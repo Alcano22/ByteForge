@@ -3,6 +3,7 @@
 #include "Engine/Core/Core.h"
 #include "Engine/Core/NonCopyable.h"
 #include "Engine/Assets/MaterialAsset.h"
+#include "Engine/Assets/RenderPipeline.h"
 #include "Engine/Renderer/Camera.h"
 #include "Engine/Renderer/Environment.h"
 #include "Engine/Renderer/Light3D.h"
@@ -50,8 +51,8 @@ namespace ByteForge
 
         void PrepareEnvironment(const EnvironmentSettings& environment);
 
-        [[nodiscard]] const ShadowSettings& GetShadowSettings() const { return m_ShadowSettings; }
-        void SetShadowSettings(const ShadowSettings& settings) { m_ShadowSettings = settings.Sanitized(); }
+        [[nodiscard]] const RenderPipelineData& GetPipeline() const { return m_Pipeline; }
+        void SetPipeline(const RenderPipelineData& pipeline);
 
         void RenderShadows(const Camera& camera, std::span<const Light3D> lights,
                            std::span<const ShadowCaster> casters);
@@ -140,7 +141,7 @@ namespace ByteForge
         Scope<AmbientOcclusionPass> m_AoPass;
         Scope<SceneColorPyramid> m_SceneColor;
 
-        ShadowSettings m_ShadowSettings;
+        RenderPipelineData m_Pipeline;
         AmbientOcclusionSettings m_AmbientOcclusion;
         bool m_ShadowCascadeDebug = false;
         bool m_AmbientOcclusionDebug = false;

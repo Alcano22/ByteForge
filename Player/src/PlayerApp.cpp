@@ -95,7 +95,8 @@ namespace ByteForge
                 .VelocityFormat = TonemapRenderer::SceneVelocityFormat,
                 .DepthFormat    = TonemapRenderer::SceneDepthFormat
             });
-            m_MeshRenderer->SetShadowSettings(m_Settings.Shadows);
+            m_Pipeline = ResolveRenderPipeline(m_Settings.RenderPipeline, m_Settings.Shadows);
+            m_MeshRenderer->SetPipeline(m_Pipeline);
             m_Tonemap = MakeScope<TonemapRenderer>(TonemapRendererSpec{
                 .ColorFormat = ImageFormat::Swapchain,
                 .DepthFormat = ImageFormat::Depth32F
@@ -159,8 +160,10 @@ namespace ByteForge
             const GameView view = ComputeGameView(settings, width, height);
             const SceneCamera camera = MakeSceneCamera(settings, transform, view.Aspect);
 
+            const TonemapSettings tonemap = m_Pipeline.Limit(settings.Tonemap);
+
             m_Tonemap->Resize({ view.Rect.Width, view.Rect.Height });
-            m_MeshRenderer->SetTemporalJitter(settings.Tonemap.AntiAliasing == AntiAliasingMode::TAA,
+            m_MeshRenderer->SetTemporalJitter(tonemap.AntiAliasing == AntiAliasingMode::TAA,
                                               { view.Rect.Width, view.Rect.Height });
             m_SceneRenderer.PrepareRendering(m_Scene, *m_MeshRenderer, camera);
 
@@ -176,11 +179,11 @@ namespace ByteForge
                                          settings.Background == CameraBackground::Skybox);
             Renderer::EndRenderTarget();
 
-            m_Tonemap->SetLensDirt(AssetManager::GetLoadedTexture2D(settings.Tonemap.Bloom.LensDirt));
-            m_Tonemap->Prepare(settings.Tonemap);
+            m_Tonemap->SetLensDirt(AssetManager::GetLoadedTexture2D(tonemap.Bloom.LensDirt));
+            m_Tonemap->Prepare(tonemap);
 
             Renderer::SetViewport(view.Rect);
-            m_Tonemap->Draw(settings.Tonemap);
+            m_Tonemap->Draw(tonemap);
             m_SceneRenderer.RenderSprites(m_Scene, *m_Renderer, camera);
 
             GameUI::Render(m_Scene, *m_UIRenderer,
@@ -324,6 +327,7 @@ namespace ByteForge
 
     private:
         ProjectSettings m_Settings;
+        RenderPipelineData m_Pipeline;
         InputActionSystem m_InputActions;
         Scene m_Scene;
         Scope<Renderer2D> m_Renderer;

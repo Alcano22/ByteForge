@@ -2,6 +2,9 @@
 #include "Editor/EditorContext.h"
 #include "Editor/EditorWidgets.h"
 
+#include <Engine/Assets/AssetManager.h>
+#include <Engine/Assets/AssetRegistry.h>
+#include <Engine/Assets/RenderPipeline.h>
 #include <Engine/Core/FileSystem.h>
 #include <Engine/Core/Log.h>
 #include <Engine/Project/Project.h>
@@ -13,6 +16,7 @@
 #include <format>
 #include <span>
 #include <string>
+#include <system_error>
 
 namespace ByteForge
 {
@@ -27,14 +31,60 @@ namespace ByteForge
             ImGui::Separator();
         }
 
-        constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
-        bool changed = false;
-
         ImGui::SeparatorText("Display");
 
-        changed |= ImGui::Checkbox("VSync", &m_VSync);
+        if (ImGui::Checkbox("VSync", &m_VSync))
+            m_Dirty = true;
         ImGui::SetItemTooltip("Wait for the monitor's refresh in the exported game. Off presents as fast as possible, "
                               "without tearing where the driver supports mailbox. The editor always uses vsync");
+
+        ImGui::SeparatorText("Render Pipeline");
+
+        if (EditorUI::AssetReferenceField("Render Pipeline", AssetType::RenderPipeline, m_RenderPipeline,
+                                          context.SelectionContext, "Built-in defaults"))
+            m_Dirty = true;
+        ImGui::SetItemTooltip("Decides which rendering features the game may use and what they may cost");
+
+        if (m_RenderPipeline.IsSet())
+        {
+            ImGui::TextDisabled("Shadows, ambient occlusion, reflections and post-processing come from this asset.");
+            if (ImGui::Button("Edit in Inspector"))
+                context.SelectionContext.SelectAsset(m_RenderPipeline);
+        } else
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            ImGui::TextWrapped("Without an asset every feature is on with the built-in defaults, and the shadows "
+                               "below apply.");
+            ImGui::PopStyleColor();
+
+            if (ImGui::Button("Create from current settings"))
+                CreatePipelineAsset(context);
+            ImGui::SetItemTooltip("Creates a render pipeline asset with these shadow settings and assigns it");
+
+            DrawLegacyShadows();
+        }
+
+        ImGui::Separator();
+
+        ImGui::BeginDisabled(!m_Dirty);
+        if (ImGui::Button("Apply"))
+            Apply(context);
+        ImGui::SameLine();
+        if (ImGui::Button("Revert"))
+            Reload(context);
+        ImGui::EndDisabled();
+
+        if (m_Dirty)
+        {
+            ImGui::SameLine();
+            ImGui::TextDisabled("Unsaved changes");
+        }
+    }
+
+    void ProjectGraphicsPage::DrawLegacyShadows()
+    {
+        constexpr ImGuiSliderFlags clamp = ImGuiSliderFlags_AlwaysClamp;
+        bool changed = false;
 
         ImGui::SeparatorText("Shadows");
 
@@ -75,28 +125,32 @@ namespace ByteForge
         ImGui::SetItemTooltip("Size of the atlas that spot and point light shadows share; the lights nearest to "
                               "the camera get the largest part of it");
 
-        const f64 sun = static_cast<f64>(m_Shadows.Resolution) * m_Shadows.Resolution * m_Shadows.CascadeCount;
-        const f64 atlas = static_cast<f64>(m_Shadows.LocalResolution) * m_Shadows.LocalResolution;
-        ImGui::TextDisabled("%.0f MB of shadow maps per view", (sun + atlas) * 4.0 / (1024.0 * 1024.0));
-
         if (changed)
             m_Dirty = true;
+    }
 
-        ImGui::Separator();
+    void ProjectGraphicsPage::CreatePipelineAsset(EditorContext& context)
+    {
+        fs::path path = fs::path("Render Pipeline") += RenderPipelineExtension;
+        std::error_code error;
+        for (u32 i = 2; fs::exists(AssetRegistry::GetAssetRoot() / path, error); ++i)
+            path = std::format("Render Pipeline {}{}", i, RenderPipelineExtension);
 
-        ImGui::BeginDisabled(!m_Dirty);
-        if (ImGui::Button("Apply"))
-            Apply(context);
-        ImGui::SameLine();
-        if (ImGui::Button("Revert"))
-            Reload(context);
-        ImGui::EndDisabled();
-
-        if (m_Dirty)
+        const Result<UUID> created = AssetManager::Create<RenderPipelineAsset>(path);
+        if (!created)
         {
-            ImGui::SameLine();
-            ImGui::TextDisabled("Unsaved changes");
+            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
+            return;
         }
+
+        RenderPipelineData data;
+        data.Shadows.Quality = m_Shadows.Sanitized();
+        AssetManager::Set<RenderPipelineAsset>(*created, data);
+        AssetManager::Save<RenderPipelineAsset>(*created);
+
+        m_RenderPipeline = *created;
+        Apply(context);
+        context.SelectionContext.SelectAsset(*created);
     }
 
     void ProjectGraphicsPage::Reload(EditorContext& context)
@@ -111,9 +165,12 @@ namespace ByteForge
         else
             m_Error = std::format("{} (applying will replace the file)", loaded.error());
 
-        m_Shadows = settings.Shadows.Sanitized();
         m_VSync = settings.VSync;
-        context.ProjectShadows = m_Shadows;
+        m_RenderPipeline = settings.RenderPipeline;
+        m_Shadows = settings.Shadows.Sanitized();
+
+        context.ProjectRenderPipeline = m_RenderPipeline;
+        context.LegacyShadows = m_Shadows;
 
         m_FileTime = ReadFileTime();
         m_Loaded = true;
@@ -124,8 +181,9 @@ namespace ByteForge
     {
         const Project& project = Project::GetActive();
         ProjectSettings settings = project.LoadSettings().value_or(project.MakeDefaultSettings());
-        settings.Shadows = m_Shadows.Sanitized();
         settings.VSync = m_VSync;
+        settings.RenderPipeline = m_RenderPipeline;
+        settings.Shadows = m_Shadows.Sanitized();
 
         if (const auto saved = settings.Save(GetFile()); !saved)
         {
@@ -133,7 +191,8 @@ namespace ByteForge
             return;
         }
 
-        context.ProjectShadows = settings.Shadows;
+        context.ProjectRenderPipeline = settings.RenderPipeline;
+        context.LegacyShadows = settings.Shadows;
         APP_INFO("Graphics settings saved");
 
         m_Error.clear();

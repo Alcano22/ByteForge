@@ -8,6 +8,7 @@
 #include <glm/gtc/constants.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <string>
 #include <utility>
@@ -23,11 +24,9 @@ namespace ByteForge
             glm::vec4 Map;
         };
 
-        constexpr u32 EnvironmentSpecularSize = 256;
-        constexpr u32 EnvironmentSpecularMips = 7;
-        constexpr u32 PrefilterSamples        = 128;
-        constexpr u32 BrdfLutSize             = 64;
-        constexpr u32 BrdfLutSamples          = 512;
+        constexpr u32 PrefilterSamples = 128;
+        constexpr u32 BrdfLutSize      = 64;
+        constexpr u32 BrdfLutSamples   = 512;
 
         struct PrefilterDraw
         {
@@ -48,6 +47,16 @@ namespace ByteForge
         {
             return environment.Mode == EnvironmentMode::Hdri && environment.Map.IsSet()
                  ? AssetManager::LoadEnvironmentMap(environment.Map) : nullptr;
+        }
+
+        Ref<TextureCube> CreateSpecularCube(const u32 size)
+        {
+            return TextureCube::Create({
+                .Size      = size,
+                .Format    = ImageFormat::RGBA16F,
+                .MipLevels = static_cast<u32>(std::bit_width(size)) - 2,
+                .Filter    = TextureFilter::Linear
+            });
         }
     }
 
@@ -79,12 +88,7 @@ namespace ByteForge
         m_Skybox->SetTexture("u_EnvironmentMap", m_BlackTexture);
         m_SkyboxTexture = m_BlackTexture;
 
-        m_Specular = TextureCube::Create({
-            .Size      = EnvironmentSpecularSize,
-            .Format    = ImageFormat::RGBA16F,
-            .MipLevels = EnvironmentSpecularMips,
-            .Filter    = TextureFilter::Linear
-        });
+        m_Specular = CreateSpecularCube(RenderPipelineReflections{}.Resolution);
 
         m_BrdfLut = StorageTexture::Create({
             .Width  = BrdfLutSize,
@@ -111,6 +115,8 @@ namespace ByteForge
     {
         EnsureBrdfLut();
 
+        if (!m_ReflectionsEnabled) return;
+
         const Ref<EnvironmentMapAsset> map = LoadMap(environment);
         if (map && map->GetState() != AssetLoadState::Loaded)
         {
@@ -132,6 +138,15 @@ namespace ByteForge
         m_FilteredEnvironment = key;
         m_FilteredMapRevision = revision;
         m_SpecularReady = true;
+    }
+
+    void EnvironmentLighting::SetReflections(const RenderPipelineReflections& reflections)
+    {
+        m_ReflectionsEnabled = reflections.Enabled;
+        if (reflections.Resolution == m_Specular->GetSize()) return;
+
+        m_Specular = CreateSpecularCube(reflections.Resolution);
+        m_SpecularReady = false;
     }
 
     SceneEnvironment EnvironmentLighting::Update(const EnvironmentSettings& environment,
@@ -186,7 +201,8 @@ namespace ByteForge
         sceneEnvironment.Specular = glm::vec4(useMap ? std::sin(rotation) : 0.0f,
                                               useMap ? std::cos(rotation) : 1.0f,
                                               static_cast<f32>(m_Specular->GetMipLevels() - 1),
-                                              m_SpecularReady ? 1.0f : 0.0f);
+                                              m_ReflectionsEnabled && m_SpecularReady ? 1.0f : 0.0f);
+
         return sceneEnvironment;
     }
 

@@ -203,8 +203,11 @@ namespace ByteForge
         {
             std::ranges::stable_sort(m_TransparentDraws, std::ranges::greater{}, &TransparentDraw::DistanceSquared);
 
-            const bool refraction = m_SceneColor->HasSource() && std::ranges::any_of(m_TransparentDraws,
-                [](const TransparentDraw& draw) { return MeshMaterialQueries::UsesTransmission(*draw.Material); });
+            const bool refraction = m_Pipeline.OpaqueTexture && m_SceneColor->HasSource() &&
+                std::ranges::any_of(m_TransparentDraws, [](const TransparentDraw& draw)
+                {
+                    return MeshMaterialQueries::UsesTransmission(*draw.Material);
+                });
             if (refraction)
                 m_SceneColor->Capture();
 
@@ -239,10 +242,19 @@ namespace ByteForge
             throw LogicError("MeshRenderer::PrepareEnvironment: call it before BeginScene, outside any render target");
 
         m_AmbientOcclusion = environment.AmbientOcclusion;
-        if (m_Shading != MeshShading::Full)
+        if (m_Shading != MeshShading::Full || !m_Pipeline.AmbientOcclusion.Enabled)
             m_AmbientOcclusion.Enabled = false;
 
         m_Environment->Prepare(environment);
+    }
+
+    void MeshRenderer::SetPipeline(const RenderPipelineData& pipeline)
+    {
+        if (m_InScene || m_Pass != MeshPass::Main)
+            throw LogicError("MeshRenderer::SetPipeline: call it outside any scene and prepass");
+
+        m_Pipeline = pipeline.Sanitized();
+        m_Environment->SetReflections(m_Pipeline.Reflections);
     }
 
     void MeshRenderer::RenderShadows(const Camera& camera, const std::span<const Light3D> lights,
@@ -258,7 +270,7 @@ namespace ByteForge
         }
 
         const PreparedLights3D prepared = PrepareLights3D(lights, camera.GetPosition(), m_LinearizeColors);
-        m_ShadowPass->Render(camera, prepared, casters, m_ShadowSettings);
+        m_ShadowPass->Render(camera, prepared, casters, m_Pipeline.Shadows);
     }
 
     void MeshRenderer::SetTemporalJitter(const bool enabled, const glm::uvec2 targetSize)
@@ -290,7 +302,7 @@ namespace ByteForge
             return false;
 
         const bool resized = m_Prepass->EnsureTarget(size);
-        m_AoPass->EnsureTargets(*m_Prepass->GetTarget(), resized, m_AmbientOcclusion.HalfResolution);
+        m_AoPass->EnsureTargets(*m_Prepass->GetTarget(), resized, m_Pipeline.AmbientOcclusion.HalfResolution);
 
         m_Prepass->Begin();
         m_Pass = MeshPass::DepthPrepass;

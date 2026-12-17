@@ -73,3 +73,17 @@ TEST_CASE("Older project files load with vsync on", "[project][renderer]")
     REQUIRE(loaded.has_value());
     CHECK(loaded->VSync);
 }
+
+TEST_CASE("Project settings keep the render pipeline asset", "[project][renderer]")
+{
+    const Tests::TemporaryDirectory directory;
+    const fs::path file = directory / ProjectSettings::FileName;
+
+    ProjectSettings settings;
+    settings.RenderPipeline = UUID(4321);
+    Tests::RequireSuccess(settings.Save(file));
+
+    const Result<ProjectSettings> loaded = ProjectSettings::Load(file);
+    REQUIRE(loaded.has_value());
+    CHECK(loaded->RenderPipeline == UUID(4321));
+}

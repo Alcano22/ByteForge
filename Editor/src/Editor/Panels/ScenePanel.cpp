@@ -262,11 +262,14 @@ namespace ByteForge
                                                                                   : m_AntiAliasing;
         tonemap.Bloom.Enabled = tonemap.Bloom.Enabled && m_ShowBloom && render;
 
+        const RenderPipelineData pipeline = GetContext().GetRenderPipeline();
+        tonemap = pipeline.Limit(tonemap);
+
         MeshRenderer& meshRenderer = m_Canvas.GetMeshRenderer();
         meshRenderer.SetShading(shading);
         meshRenderer.SetShadowCascadeDebug(view3D && m_ShowCascades);
         meshRenderer.SetAmbientOcclusionDebug(view3D && m_ShowOcclusion && render);
-        meshRenderer.SetShadowSettings(GetContext().ProjectShadows);
+        meshRenderer.SetPipeline(pipeline);
         m_Canvas.SetMotionVectorDebug(view3D && m_ShowMotion);
 
         m_Canvas.Render(tonemap,

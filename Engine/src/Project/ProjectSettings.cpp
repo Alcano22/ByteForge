@@ -31,6 +31,7 @@ namespace ByteForge
             settings.Name = json.value("name", defaults.Name);
             settings.StartScene = UUID(json.value("startScene", u64{ 0 }));
             settings.InputActions = UUID(json.value("inputActions", u64{ 0 }));
+            settings.RenderPipeline = UUID(json.value("renderPipeline", u64{ 0 }));
             settings.EngineVersion = json.value("engineVersion", std::string());
 
             if (const auto window = json.find("window"); window != json.end() && window->is_object())
@@ -65,25 +66,30 @@ namespace ByteForge
     {
         const std::string engineVersion = EngineVersion.empty() ? std::string(GetEngineVersion()) : EngineVersion;
 
-        const nlohmann::json json{
-            { "version",       FormatVersion                  },
-            { "engineVersion", engineVersion                  },
-            { "name",          Name                           },
-            { "startScene",    static_cast<u64>(StartScene)   },
-            { "inputActions",  static_cast<u64>(InputActions) },
+        nlohmann::json json{
+            { "version",        FormatVersion                    },
+            { "engineVersion",  engineVersion                    },
+            { "name",           Name                             },
+            { "startScene",     static_cast<u64>(StartScene)     },
+            { "inputActions",   static_cast<u64>(InputActions)   },
+            { "renderPipeline", static_cast<u64>(RenderPipeline) },
             { "window", {
-                { "title",  WindowTitle  },
-                { "width",  WindowWidth  },
-                { "height", WindowHeight },
-                { "vsync",  VSync        }
-            } },
-            { "shadows", {
+                    { "title",  WindowTitle  },
+                    { "width",  WindowWidth  },
+                    { "height", WindowHeight },
+                    { "vsync",  VSync        }
+            } }
+        };
+
+        if (!RenderPipeline.IsSet())
+        {
+            json["shadows"] = {
                 { "distance",        Shadows.Distance        },
                 { "cascades",        Shadows.CascadeCount    },
                 { "resolution",      Shadows.Resolution      },
                 { "localResolution", Shadows.LocalResolution }
-            } }
-        };
+            };
+        }
 
         return WriteJsonFile(file, json);
     }

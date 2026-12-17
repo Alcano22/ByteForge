@@ -1,4 +1,6 @@
 #include "Engine/Assets/RenderPipeline.h"
+#include "Engine/Assets/AssetManager.h"
+#include "Engine/Assets/AssetRegistry.h"
 
 #include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
@@ -86,5 +88,17 @@ namespace ByteForge
                 { "maxAntiAliasing", std::string(magic_enum::enum_name(data.PostProcessing.MaxAntiAliasing)) }
             } }
         };
+    }
+
+    RenderPipelineData ResolveRenderPipeline(const UUID pipeline, const ShadowSettings& fallbackShadows)
+    {
+        AssetMetadata metadata;
+        if (pipeline.IsSet() && AssetRegistry::TryGetMetadata(pipeline, metadata) &&
+            metadata.Type == AssetType::RenderPipeline)
+            return AssetManager::Load<RenderPipelineAsset>(pipeline)->GetData();
+
+        RenderPipelineData fallback;
+        fallback.Shadows.Quality = fallbackShadows.Sanitized();
+        return fallback;
     }
 }

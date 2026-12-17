@@ -148,17 +148,23 @@ namespace ByteForge
     }
 
     void ShadowPass::Render(const Camera& camera, const PreparedLights3D& lights,
-                            const std::span<const ShadowCaster> casters, const ShadowSettings& settings)
+                            const std::span<const ShadowCaster> casters, const RenderPipelineShadows& shadows)
     {
         Clear();
 
+        if (!shadows.Sun && !shadows.LocalLights) return;
+
         const std::vector<CasterInfo> infos = DescribeCasters(casters);
 
-        if (const auto sun = std::ranges::find_if(lights.Directional, &SceneDirectionalLight::CastsShadows);
-            sun != lights.Directional.end())
-            RenderSun(camera, *sun, casters, infos, settings);
+        if (shadows.Sun)
+        {
+            if (const auto sun = std::ranges::find_if(lights.Directional, &SceneDirectionalLight::CastsShadows);
+                sun != lights.Directional.end())
+                RenderSun(camera, *sun, casters, infos, shadows.Quality);
+        }
 
-        RenderLocal(camera, lights.Lights, casters, infos, settings);
+        if (shadows.LocalLights)
+            RenderLocal(camera, lights.Lights, casters, infos, shadows.Quality);
     }
 
     void ShadowPass::Clear()

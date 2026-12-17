@@ -54,9 +54,11 @@ namespace ByteForge
         const TransformComponent transform = cameraEntity.IsValid() ? cameraEntity.GetWorldTransform()
                                                                     : DefaultTransform;
 
+        const RenderPipelineData pipeline = GetContext().GetRenderPipeline();
+
         m_Canvas.SetClearColor(settings.ClearColor);
         m_Canvas.SetFixedAspect(settings.UseFixedAspect ? std::optional(settings.FixedAspect) : std::nullopt);
-        m_Canvas.GetMeshRenderer().SetShadowSettings(GetContext().ProjectShadows);
+        m_Canvas.GetMeshRenderer().SetPipeline(pipeline);
 
         const glm::vec2 size = m_Canvas.GetSize();
         const f32 aspect = settings.UseFixedAspect ? settings.FixedAspect : size.x / size.y;
@@ -64,7 +66,7 @@ namespace ByteForge
 
         GetContext().GameViewSize = size;
 
-        m_Canvas.Render(settings.Tonemap,
+        m_Canvas.Render(pipeline.Limit(settings.Tonemap),
             [&](MeshRenderer& meshes)
             {
                 m_SceneRenderer.PrepareRendering(*scene, meshes, camera);

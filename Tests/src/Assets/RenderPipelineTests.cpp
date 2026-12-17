@@ -68,3 +68,15 @@ TEST_CASE("A render pipeline limits what a camera asks for", "[assets][renderer]
     camera.AntiAliasing = AntiAliasingMode::None;
     CHECK(pipeline.Limit(camera).AntiAliasing == AntiAliasingMode::None);
 }
+
+TEST_CASE("Without a render pipeline asset the project's old shadow settings apply", "[assets][renderer]")
+{
+    ShadowSettings shadows;
+    shadows.CascadeCount = 2;
+    shadows.Resolution = 4096;
+
+    const RenderPipelineData resolved = ResolveRenderPipeline(UUID{ 0 }, shadows);
+
+    CHECK(resolved.Shadows.Quality == shadows);
+    CHECK(resolved.AmbientOcclusion == RenderPipelineAmbientOcclusion{});
+}

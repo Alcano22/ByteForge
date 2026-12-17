@@ -2,6 +2,7 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Core/NonCopyable.h"
+#include "Engine/Assets/RenderPipeline.h"
 #include "Engine/Renderer/Camera.h"
 #include "Engine/Renderer/Light3D.h"
 #include "Engine/Renderer/Material.h"
@@ -29,8 +30,8 @@ namespace ByteForge
     public:
         explicit ShadowPass(Ref<Mesh> fullscreenTriangle);
 
-        void Render(const Camera& camera, const PreparedLights3D& lights, std::span<const ShadowCaster> casters,
-                    const ShadowSettings& settings);
+        void Render(const Camera& camera, const PreparedLights3D& lights,
+                    std::span<const ShadowCaster> casters, const RenderPipelineShadows& shadows);
         void Clear();
 
         void AssignTiles(std::span<SceneLight3D> lights) const;

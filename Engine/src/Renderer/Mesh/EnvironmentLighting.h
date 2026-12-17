@@ -2,6 +2,7 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Core/NonCopyable.h"
+#include "Engine/Assets/RenderPipeline.h"
 #include "Engine/Renderer/ComputeKernel.h"
 #include "Engine/Renderer/Environment.h"
 #include "Engine/Renderer/Material.h"
@@ -25,6 +26,8 @@ namespace ByteForge
                             Ref<Mesh> fullscreenTriangle, Ref<Texture2D> blackTexture);
 
         void Prepare(const EnvironmentSettings& environment);
+
+        void SetReflections(const RenderPipelineReflections& reflections);
 
         [[nodiscard]] SceneEnvironment Update(const EnvironmentSettings& environment,
                                               std::span<const SceneDirectionalLight> directional);
@@ -60,6 +63,7 @@ namespace ByteForge
         EnvironmentSettings m_FilteredEnvironment;
         u64 m_FilteredMapRevision = 0;
         bool m_SpecularReady = false;
+        bool m_ReflectionsEnabled = true;
 
         Ref<StorageTexture> m_BrdfLut;
         Ref<ComputeKernel> m_BrdfKernel;

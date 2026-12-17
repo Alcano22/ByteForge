@@ -3,6 +3,7 @@
 #include "Editor/Settings/SettingsPage.h"
 
 #include <Engine/Core/Core.h>
+#include <Engine/Scene/UUID.h>
 #include <Engine/Renderer/ShadowSettings.h>
 
 #include <filesystem>
@@ -17,9 +18,12 @@ namespace ByteForge
         [[nodiscard]] SettingsGroup GetGroup() const override { return SettingsGroup::Project; }
         [[nodiscard]] bool HasUnsavedChanges() const override { return m_Dirty; }
 
-        void Draw(EditorContext&) override;
+        void Draw(EditorContext& context) override;
 
     private:
+        void DrawLegacyShadows();
+        void CreatePipelineAsset(EditorContext& context);
+
         void Reload(EditorContext& context);
         void Apply(EditorContext& context);
 
@@ -28,6 +32,7 @@ namespace ByteForge
 
     private:
         bool m_VSync = true;
+        UUID m_RenderPipeline{ 0 };
         ShadowSettings m_Shadows;
 
         std::string m_Error;
