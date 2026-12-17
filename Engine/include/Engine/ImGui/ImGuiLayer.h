@@ -19,6 +19,8 @@ namespace ByteForge
 
         void RenderPlatformWindows() const;
 
+        void ProcessEvent(const SDL_Event& event) const;
+
         [[nodiscard]] static bool HasDetachableWindows();
 
     private:

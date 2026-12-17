@@ -7,7 +7,7 @@
 
 namespace ByteForge
 {
-    Scope<GraphicsContext> GraphicsContext::Create(GLFWwindow* windowHandle)
+    Scope<GraphicsContext> GraphicsContext::Create(SDL_Window* windowHandle)
     {
         switch (RendererAPI::GetAPI())
         {

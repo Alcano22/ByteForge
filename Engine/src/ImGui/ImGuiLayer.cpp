@@ -40,6 +40,12 @@ namespace ByteForge
         ImGui::RenderPlatformWindowsDefault();
     }
 
+    void ImGuiLayer::ProcessEvent(const SDL_Event& event) const
+    {
+        if (m_Renderer)
+            m_Renderer->ProcessEvent(event);
+    }
+
     bool ImGuiLayer::HasDetachableWindows()
     {
         return ImGui::GetCurrentContext() != nullptr &&

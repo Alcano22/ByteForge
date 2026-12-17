@@ -6,7 +6,8 @@
 
 #include <imgui.h>
 
-struct GLFWwindow;
+struct SDL_Window;
+union SDL_Event;
 
 namespace ByteForge
 {
@@ -20,8 +21,10 @@ namespace ByteForge
     public:
         virtual ~ImGuiRenderer() = default;
 
-        virtual void Init(GLFWwindow* windowHandle, const ImGuiOptions& options) = 0;
+        virtual void Init(SDL_Window* windowHandle, const ImGuiOptions& options) = 0;
         virtual void Shutdown() = 0;
+
+        virtual void ProcessEvent(const SDL_Event& event) = 0;
 
         virtual void NewFrame() = 0;
         virtual void RenderDrawData() = 0;

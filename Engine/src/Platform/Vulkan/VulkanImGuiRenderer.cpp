@@ -10,16 +10,14 @@
 #include "Engine/Core/Log.h"
 
 #include <imgui.h>
-#include <imgui_impl_glfw.h>
+#include <imgui_impl_sdl3.h>
 #include <imgui_impl_vulkan.h>
-
-#include <GLFW/glfw3.h>
 
 #include <stdexcept>
 
 namespace ByteForge
 {
-    void VulkanImGuiRenderer::Init(GLFWwindow* windowHandle, const ImGuiOptions& options)
+    void VulkanImGuiRenderer::Init(SDL_Window* windowHandle, const ImGuiOptions& options)
     {
         const auto& context = VulkanContext::Get();
         const auto& device = context.GetDevice();
@@ -37,8 +35,8 @@ namespace ByteForge
 
         ImGui::StyleColorsDark();
 
-        ImGui_ImplGlfw_InitForVulkan(windowHandle, true);
-        ImGui_ImplGlfw_SetCallbacksChainForAllWindows(true);
+        if (!ImGui_ImplSDL3_InitForVulkan(windowHandle))
+            throw Error("Failed to initialize the ImGui SDL3 backend");
 
         m_ColorFormat = context.GetSwapchain().GetImGuiImageFormat();
 
@@ -95,8 +93,13 @@ namespace ByteForge
         m_Textures.clear();
 
         ImGui_ImplVulkan_Shutdown();
-        ImGui_ImplGlfw_Shutdown();
+        ImGui_ImplSDL3_Shutdown();
         ImGui::DestroyContext();
+    }
+
+    void VulkanImGuiRenderer::ProcessEvent(const SDL_Event& event)
+    {
+        ImGui_ImplSDL3_ProcessEvent(&event);
     }
 
     void VulkanImGuiRenderer::NewFrame()
@@ -104,7 +107,7 @@ namespace ByteForge
         ReleaseExpired();
 
         ImGui_ImplVulkan_NewFrame();
-        ImGui_ImplGlfw_NewFrame();
+        ImGui_ImplSDL3_NewFrame();
     }
 
     void VulkanImGuiRenderer::RenderDrawData()

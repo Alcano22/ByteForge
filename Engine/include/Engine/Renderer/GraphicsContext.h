@@ -4,7 +4,7 @@
 
 #include <memory>
 
-struct GLFWwindow;
+struct SDL_Window;
 
 namespace ByteForge
 {
@@ -15,6 +15,6 @@ namespace ByteForge
 
         virtual void Init() = 0;
 
-        static Scope<GraphicsContext> Create(GLFWwindow* windowHandle);
+        static Scope<GraphicsContext> Create(SDL_Window* windowHandle);
     };
 }

@@ -5,7 +5,7 @@
 #include "Engine/Core/Log.h"
 #include "Engine/Renderer/SwapchainSettings.h"
 
-#include <GLFW/glfw3.h>
+#include <SDL3/SDL.h>
 
 #include <algorithm>
 #include <limits>
@@ -39,7 +39,7 @@ namespace ByteForge
     }
 
     VulkanSwapchain::VulkanSwapchain(const VulkanDevice& device, const VulkanAllocator& allocator,
-                                     const VkSurfaceKHR surface, GLFWwindow* windowHandle,
+                                     const VkSurfaceKHR surface, SDL_Window* windowHandle,
                                      const VkSwapchainKHR oldSwapchain)
         : m_Device(device), m_Surface(surface)
     {
@@ -222,13 +222,13 @@ namespace ByteForge
         return VK_PRESENT_MODE_FIFO_KHR;
     }
 
-    VkExtent2D VulkanSwapchain::ChooseExtent(const VkSurfaceCapabilitiesKHR& capabilities, GLFWwindow* windowHandle)
+    VkExtent2D VulkanSwapchain::ChooseExtent(const VkSurfaceCapabilitiesKHR& capabilities, SDL_Window* windowHandle)
     {
         if (capabilities.currentExtent.width != std::numeric_limits<u32>::max())
             return capabilities.currentExtent;
 
-        i32 width, height;
-        glfwGetFramebufferSize(windowHandle, &width, &height);
+        i32 width = 0, height = 0;
+        SDL_GetWindowSizeInPixels(windowHandle, &width, &height);
 
         VkExtent2D actualExtent{ static_cast<u32>(width), static_cast<u32>(height) };
         actualExtent.width = std::clamp(actualExtent.width,

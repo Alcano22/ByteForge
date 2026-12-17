@@ -8,7 +8,7 @@
 
 #include "VulkanInstance.h"
 
-struct GLFWwindow;
+struct SDL_Window;
 
 namespace ByteForge
 {
@@ -28,7 +28,7 @@ namespace ByteForge
     class VulkanContext : public RenderBackend
     {
     public:
-        explicit VulkanContext(GLFWwindow* windowHandle);
+        explicit VulkanContext(SDL_Window* windowHandle);
         ~VulkanContext() override;
 
         void Init() override;
@@ -117,7 +117,7 @@ namespace ByteForge
         [[nodiscard]] bool SwapchainMatchesWindow() const;
 
     private:
-        GLFWwindow* m_WindowHandle;
+        SDL_Window* m_WindowHandle;
 
         Scope<VulkanInstance> m_Instance;
         VkSurfaceKHR m_Surface = nullptr;

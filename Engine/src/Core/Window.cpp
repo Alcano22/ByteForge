@@ -1,68 +1,117 @@
 #include "Engine/Core/Window.h"
 #include "Engine/Core/Log.h"
+#include "Engine/Core/Utf8.h"
 #include "Engine/Event/ApplicationEvent.h"
 #include "Engine/Event/KeyEvent.h"
 #include "Engine/Event/MouseEvent.h"
-#include "Engine/Event/GamepadEvent.h"
 #include "Engine/Renderer/GraphicsContext.h"
 #include "Engine/Renderer/ImageDecoder.h"
+#include "Platform/SDL/SdlSubsystem.h"
 
-#include <GLFW/glfw3.h>
+#include <SDL3/SDL.h>
 
 #include <algorithm>
-#include <bitset>
+#include <functional>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
-
 
 namespace ByteForge
 {
     namespace
     {
-        WeakRef<void> s_GlfwContext;
-
-        GLFWwindow* s_PrimaryWindow = nullptr;
-        void* s_PrimaryData = nullptr;
-
-        const char* GetPlatformName()
+        struct SurfaceDestroyer
         {
-            switch (glfwGetPlatform())
+            void operator()(SDL_Surface* surface) const { SDL_DestroySurface(surface); }
+        };
+
+        std::optional<KeyCode> ToKeyCode(const SDL_Scancode scancode)
+        {
+            const auto offset = [scancode](const SDL_Scancode first, const KeyCode base)
             {
-                case GLFW_PLATFORM_WIN32:   return "Win32";
-                case GLFW_PLATFORM_COCOA:   return "Cocoa";
-                case GLFW_PLATFORM_X11:     return "X11";
-                case GLFW_PLATFORM_WAYLAND: return "Wayland";
-                default:                    return "an unknown platform";
+                return static_cast<KeyCode>(static_cast<u16>(base) + static_cast<u16>(scancode - first));
+            };
+
+            if (scancode >= SDL_SCANCODE_A && scancode <= SDL_SCANCODE_Z)
+                return offset(SDL_SCANCODE_A, KeyCode::A);
+            if (scancode >= SDL_SCANCODE_1 && scancode <= SDL_SCANCODE_9)
+                return offset(SDL_SCANCODE_1, KeyCode::D1);
+            if (scancode >= SDL_SCANCODE_F1 && scancode <= SDL_SCANCODE_F12)
+                return offset(SDL_SCANCODE_F1, KeyCode::F1);
+            if (scancode >= SDL_SCANCODE_KP_1 && scancode <= SDL_SCANCODE_KP_9)
+                return offset(SDL_SCANCODE_KP_1, KeyCode::KP1);
+
+            switch (scancode)
+            {
+                case SDL_SCANCODE_0:            return KeyCode::D0;
+                case SDL_SCANCODE_SPACE:        return KeyCode::Space;
+                case SDL_SCANCODE_APOSTROPHE:   return KeyCode::Apostrophe;
+                case SDL_SCANCODE_COMMA:        return KeyCode::Comma;
+                case SDL_SCANCODE_MINUS:        return KeyCode::Minus;
+                case SDL_SCANCODE_PERIOD:       return KeyCode::Period;
+                case SDL_SCANCODE_SLASH:        return KeyCode::Slash;
+                case SDL_SCANCODE_SEMICOLON:    return KeyCode::Semicolon;
+                case SDL_SCANCODE_EQUALS:       return KeyCode::Equal;
+                case SDL_SCANCODE_LEFTBRACKET:  return KeyCode::LeftBracket;
+                case SDL_SCANCODE_BACKSLASH:    return KeyCode::Backslash;
+                case SDL_SCANCODE_RIGHTBRACKET: return KeyCode::RightBracket;
+                case SDL_SCANCODE_GRAVE:        return KeyCode::GraveAccent;
+
+                case SDL_SCANCODE_ESCAPE:       return KeyCode::Escape;
+                case SDL_SCANCODE_RETURN:       return KeyCode::Enter;
+                case SDL_SCANCODE_TAB:          return KeyCode::Tab;
+                case SDL_SCANCODE_BACKSPACE:    return KeyCode::Backspace;
+                case SDL_SCANCODE_INSERT:       return KeyCode::Insert;
+                case SDL_SCANCODE_DELETE:       return KeyCode::Delete;
+                case SDL_SCANCODE_RIGHT:        return KeyCode::Right;
+                case SDL_SCANCODE_LEFT:         return KeyCode::Left;
+                case SDL_SCANCODE_DOWN:         return KeyCode::Down;
+                case SDL_SCANCODE_UP:           return KeyCode::Up;
+                case SDL_SCANCODE_PAGEUP:       return KeyCode::PageUp;
+                case SDL_SCANCODE_PAGEDOWN:     return KeyCode::PageDown;
+                case SDL_SCANCODE_HOME:         return KeyCode::Home;
+                case SDL_SCANCODE_END:          return KeyCode::End;
+                case SDL_SCANCODE_CAPSLOCK:     return KeyCode::CapsLock;
+                case SDL_SCANCODE_SCROLLLOCK:   return KeyCode::ScrollLock;
+                case SDL_SCANCODE_NUMLOCKCLEAR: return KeyCode::NumLock;
+                case SDL_SCANCODE_PRINTSCREEN:  return KeyCode::PrintScreen;
+                case SDL_SCANCODE_PAUSE:        return KeyCode::Pause;
+
+                case SDL_SCANCODE_KP_0:         return KeyCode::KP0;
+                case SDL_SCANCODE_KP_PERIOD:    return KeyCode::KPDecimal;
+                case SDL_SCANCODE_KP_DIVIDE:    return KeyCode::KPDivide;
+                case SDL_SCANCODE_KP_MULTIPLY:  return KeyCode::KPMultiply;
+                case SDL_SCANCODE_KP_MINUS:     return KeyCode::KPSubtract;
+                case SDL_SCANCODE_KP_PLUS:      return KeyCode::KPAdd;
+                case SDL_SCANCODE_KP_ENTER:     return KeyCode::KPEnter;
+                case SDL_SCANCODE_KP_EQUALS:    return KeyCode::KPEqual;
+
+                case SDL_SCANCODE_LSHIFT:       return KeyCode::LeftShift;
+                case SDL_SCANCODE_LCTRL:        return KeyCode::LeftControl;
+                case SDL_SCANCODE_LALT:         return KeyCode::LeftAlt;
+                case SDL_SCANCODE_LGUI:         return KeyCode::LeftSuper;
+                case SDL_SCANCODE_RSHIFT:       return KeyCode::RightShift;
+                case SDL_SCANCODE_RCTRL:        return KeyCode::RightControl;
+                case SDL_SCANCODE_RALT:         return KeyCode::RightAlt;
+                case SDL_SCANCODE_RGUI:         return KeyCode::RightSuper;
+                case SDL_SCANCODE_APPLICATION:  return KeyCode::Menu;
+
+                default:                        return std::nullopt;
             }
         }
 
-        Ref<void> AcquireGlfwContext(const bool preferX11)
+        std::optional<MouseButton> ToMouseButton(const u8 button)
         {
-            Ref<void> context = s_GlfwContext.lock();
-            if (context)
-                return context;
-
-            glfwSetErrorCallback([](const i32 code, const char* description)
+            switch (button)
             {
-                CORE_ERROR("GLFW error {}: {}", code, description);
-            });
-
-#if defined(__linux__)
-            if (preferX11 && glfwPlatformSupported(GLFW_PLATFORM_X11))
-                glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
-#else
-            (void)preferX11;
-#endif
-
-            if (!glfwInit())
-                throw Error("Failed to initialize GLFW");
-
-            CORE_DEBUG("GLFW runs on {}", GetPlatformName());
-
-            static i32 s_GlfwSentinel = 0;
-            context = Ref<void>(&s_GlfwSentinel, [](void*) { glfwTerminate(); });
-            s_GlfwContext = context;
-            return context;
+                case SDL_BUTTON_LEFT:   return MouseButton::ButtonLeft;
+                case SDL_BUTTON_RIGHT:  return MouseButton::ButtonRight;
+                case SDL_BUTTON_MIDDLE: return MouseButton::ButtonMiddle;
+                case SDL_BUTTON_X1:     return MouseButton::Button3;
+                case SDL_BUTTON_X2:     return MouseButton::Button4;
+                default:                return std::nullopt;
+            }
         }
     }
 
@@ -72,37 +121,36 @@ namespace ByteForge
         m_Data.Width = props.Width;
         m_Data.Height = props.Height;
 
-        m_GlfwContext = AcquireGlfwContext(props.PreferX11);
+#if defined(__linux__)
+        if (props.PreferX11)
+            SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
+#endif
 
-        glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
-        glfwWindowHint(GLFW_VISIBLE, props.Visible ? GLFW_TRUE : GLFW_FALSE);
+        SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
 
-        GLFWwindow* rawWindow = glfwCreateWindow(
-            static_cast<i32>(m_Data.Width),
-            static_cast<i32>(m_Data.Height),
-            props.Title.c_str(),
-            nullptr,
-            nullptr
-        );
+        m_Video = MakeScope<SdlSubsystem>(SDL_INIT_VIDEO);
+        if (!m_Video->IsInitialized())
+            throw Error("Failed to initialize SDL video: {}", SDL_GetError());
 
+        CORE_DEBUG("SDL runs on {}", GetWindowSystemName());
+
+        SDL_WindowFlags flags = SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+        if (!props.Visible)
+            flags |= SDL_WINDOW_HIDDEN;
+
+        SDL_Window* rawWindow = SDL_CreateWindow(props.Title.c_str(), static_cast<i32>(m_Data.Width),
+                                                 static_cast<i32>(m_Data.Height), flags);
         if (!rawWindow)
-            throw Error("Failed to create GLFW window");
+            throw Error("Failed to create the window: {}", SDL_GetError());
 
-        m_Window = WrapScope(rawWindow, GlfwWindowDestroyer{});
+        m_Window = WrapScope(rawWindow, SdlWindowDestroyer{});
 
         SetIcon(props.Icons);
 
         i32 framebufferWidth = 0, framebufferHeight = 0;
-        glfwGetFramebufferSize(m_Window.get(), &framebufferWidth, &framebufferHeight);
+        SDL_GetWindowSizeInPixels(m_Window.get(), &framebufferWidth, &framebufferHeight);
         m_Data.FramebufferWidth = static_cast<u32>(framebufferWidth);
         m_Data.FramebufferHeight = static_cast<u32>(framebufferHeight);
-
-        glfwSetWindowUserPointer(m_Window.get(), &m_Data);
-
-        s_PrimaryWindow = m_Window.get();
-        s_PrimaryData = &m_Data;
-
-        SetupCallbacks();
 
         CORE_DEBUG("Created window '{}' ({}x{})", m_Data.Title, m_Data.Width, m_Data.Height);
 
@@ -110,32 +158,46 @@ namespace ByteForge
         m_Context->Init();
     }
 
-    Window::~Window()
-    {
-        if (s_PrimaryData != &m_Data) return;
+    Window::~Window() = default;
 
-        s_PrimaryWindow = nullptr;
-        s_PrimaryData = nullptr;
+    void Window::SdlWindowDestroyer::operator()(SDL_Window* window) const { SDL_DestroyWindow(window); }
+
+    void Window::PollEvents(const NativeEventFn& onNativeEvent)
+    {
+        SDL_Event nativeEvent;
+        while (SDL_PollEvent(&nativeEvent))
+        {
+            if (onNativeEvent)
+                onNativeEvent(nativeEvent);
+
+            HandleEvent(nativeEvent);
+        }
     }
 
-    void Window::PollEvents() { glfwPollEvents(); }
+    void Window::WaitEvents(const u32 timeoutMs) const
+    {
+        SDL_WaitEventTimeout(nullptr, static_cast<i32>(timeoutMs));
+    }
 
-    bool Window::ShouldClose() const { return glfwWindowShouldClose(m_Window.get()); }
+    bool Window::IsMinimized() const
+    {
+        if (m_Data.FramebufferWidth == 0 || m_Data.FramebufferHeight == 0)
+            return true;
+
+        return (SDL_GetWindowFlags(m_Window.get()) & SDL_WINDOW_MINIMIZED) != 0;
+    }
 
     void Window::SetTitle(const std::string& title)
     {
         if (title == m_Data.Title) return;
 
         m_Data.Title = title;
-        glfwSetWindowTitle(m_Window.get(), title.c_str());
+        SDL_SetWindowTitle(m_Window.get(), title.c_str());
     }
 
     void Window::SetIcon(const std::vector<fs::path>& files)
     {
         if (files.empty()) return;
-
-        const i32 platform = glfwGetPlatform();
-        if (platform == GLFW_PLATFORM_WAYLAND || platform == GLFW_PLATFORM_COCOA) return;
 
         std::vector<DecodedImage> decoded;
         decoded.reserve(files.size());
@@ -151,130 +213,147 @@ namespace ByteForge
             decoded.push_back(std::move(*image));
         }
 
-        std::vector<GLFWimage> images;
-        images.reserve(decoded.size());
+        if (decoded.empty()) return;
 
-        for (DecodedImage& image : decoded)
+        std::ranges::sort(decoded, std::ranges::greater{}, &DecodedImage::Width);
+
+        const auto toSurface = [](DecodedImage& image)
         {
-            images.push_back({
-                .width  = static_cast<i32>(image.Width),
-                .height = static_cast<i32>(image.Height),
-                .pixels = reinterpret_cast<unsigned char*>(image.Pixels.data())
-            });
+            return WrapScope(SDL_CreateSurfaceFrom(static_cast<i32>(image.Width),
+                                                   static_cast<i32>(image.Height),
+                                                   SDL_PIXELFORMAT_RGBA32,
+                                                   image.Pixels.data(),
+                                                   static_cast<i32>(image.Width * 4)),
+                             SurfaceDestroyer{});
+        };
+
+        const auto icon = toSurface(decoded.front());
+        if (!icon)
+        {
+            CORE_WARN("Cannot create the window icon: {}", SDL_GetError());
+            return;
         }
 
-        if (!images.empty())
-            glfwSetWindowIcon(m_Window.get(), static_cast<i32>(images.size()), images.data());
+        for (usize i = 1; i < decoded.size(); ++i)
+        {
+            const auto alternate = toSurface(decoded[i]);
+            if (alternate)
+                SDL_AddSurfaceAlternateImage(icon.get(), alternate.get());
+        }
+
+        if (!SDL_SetWindowIcon(m_Window.get(), icon.get()))
+            CORE_DEBUG("The window system does not take window icons: {}", SDL_GetError());
     }
 
-    void Window::SetupCallbacks() const
+    const char* Window::GetWindowSystemName()
     {
-        glfwSetWindowCloseCallback(m_Window.get(), [](GLFWwindow* window)
+        const char* driver = SDL_GetCurrentVideoDriver();
+        if (!driver) return "unknown";
+
+        const std::string_view name = driver;
+        if (name == "windows") return "Windows";
+        if (name == "cocoa")   return "macOS";
+        if (name == "x11")     return "X11";
+        if (name == "wayland") return "Wayland";
+        return driver;
+    }
+
+    void Window::HandleEvent(const SDL_Event& nativeEvent)
+    {
+        if (nativeEvent.type != SDL_EVENT_QUIT && SDL_GetWindowFromEvent(&nativeEvent) != m_Window.get()) return;
+
+        switch (nativeEvent.type)
         {
-            const auto& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
-            WindowCloseEvent event;
-            data.EventCallback(event);
-        });
-
-        glfwSetWindowSizeCallback(m_Window.get(), [](GLFWwindow* window, const i32 width, const i32 height)
-        {
-            auto& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
-            data.Width = static_cast<u32>(width);
-            data.Height = static_cast<u32>(height);
-
-            WindowResizedEvent event(data.Width, data.Height);
-            data.EventCallback(event);
-        });
-
-        glfwSetFramebufferSizeCallback(m_Window.get(), [](GLFWwindow* window, const i32 width, const i32 height)
-        {
-            auto& data = *static_cast<WindowData*>(glfwGetWindowUserPointer(window));
-            data.FramebufferWidth = static_cast<u32>(width);
-            data.FramebufferHeight = static_cast<u32>(height);
-
-            FramebufferResizedEvent event(data.FramebufferWidth, data.FramebufferHeight);
-            data.EventCallback(event);
-        });
-
-        glfwSetKeyCallback(m_Window.get(), [](GLFWwindow*, const i32 key, i32, const i32 action, i32)
-        {
-            if (s_PrimaryData == nullptr) return;
-
-            const auto& data = *static_cast<WindowData*>(s_PrimaryData);
-
-            switch (action)
+            case SDL_EVENT_QUIT:
+            case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
             {
-                case GLFW_PRESS:
-                {
-                    KeyPressedEvent event(static_cast<KeyCode>(key), false);
-                    data.EventCallback(event);
-                    break;
-                }
-                case GLFW_RELEASE:
-                {
-                    KeyReleasedEvent event(static_cast<KeyCode>(key));
-                    data.EventCallback(event);
-                    break;
-                }
-                case GLFW_REPEAT:
-                {
-                    KeyPressedEvent event(static_cast<KeyCode>(key), true);
-                    data.EventCallback(event);
-                    break;
-                }
-                default: break;
+                WindowCloseEvent event;
+                m_Data.EventCallback(event);
+                break;
             }
-        });
 
-        glfwSetCharCallback(m_Window.get(), [](GLFWwindow*, const u32 codepoint)
-        {
-            if (s_PrimaryData == nullptr) return;
-
-            const auto& data = *static_cast<WindowData*>(s_PrimaryData);
-            KeyTypedEvent event(codepoint);
-            data.EventCallback(event);
-        });
-
-        glfwSetMouseButtonCallback(m_Window.get(), [](GLFWwindow*, const i32 button, const i32 action, i32)
-        {
-            if (s_PrimaryData == nullptr) return;
-
-            const auto& data = *static_cast<WindowData*>(s_PrimaryData);
-
-            switch (action)
+            case SDL_EVENT_WINDOW_RESIZED:
             {
-                case GLFW_PRESS:
-                {
-                    MouseButtonPressedEvent event(static_cast<MouseButton>(button));
-                    data.EventCallback(event);
-                    break;
-                }
-                case GLFW_RELEASE:
-                {
-                    MouseButtonReleasedEvent event(static_cast<MouseButton>(button));
-                    data.EventCallback(event);
-                    break;
-                }
-                default: break;
+                m_Data.Width = static_cast<u32>(nativeEvent.window.data1);
+                m_Data.Height = static_cast<u32>(nativeEvent.window.data2);
+
+                WindowResizedEvent event(m_Data.Width, m_Data.Height);
+                m_Data.EventCallback(event);
+                break;
             }
-        });
 
-        glfwSetScrollCallback(m_Window.get(), [](GLFWwindow*, const f64 offsetX, const f64 offsetY)
-        {
-            if (s_PrimaryData == nullptr) return;
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+            {
+                m_Data.FramebufferWidth = static_cast<u32>(nativeEvent.window.data1);
+                m_Data.FramebufferHeight = static_cast<u32>(nativeEvent.window.data2);
 
-            const auto& data = *static_cast<WindowData*>(s_PrimaryData);
-            MouseScrolledEvent event(static_cast<f32>(offsetX), static_cast<f32>(offsetY));
-            data.EventCallback(event);
-        });
+                FramebufferResizedEvent event(m_Data.FramebufferWidth, m_Data.FramebufferHeight);
+                m_Data.EventCallback(event);
+                break;
+            }
 
-        glfwSetCursorPosCallback(m_Window.get(), [](GLFWwindow* window, const f64 posX, const f64 posY)
-        {
-            if (window != s_PrimaryWindow || s_PrimaryData == nullptr) return;
+            case SDL_EVENT_KEY_DOWN:
+            case SDL_EVENT_KEY_UP:
+            {
+                const std::optional<KeyCode> key = ToKeyCode(nativeEvent.key.scancode);
+                if (!key) break;
 
-            const auto& data = *static_cast<WindowData*>(s_PrimaryData);
-            MouseMovedEvent event(static_cast<f32>(posX), static_cast<f32>(posY));
-            data.EventCallback(event);
-        });
+                if (nativeEvent.key.down)
+                {
+                    KeyPressedEvent event(*key, nativeEvent.key.repeat);
+                    m_Data.EventCallback(event);
+                } else
+                {
+                    KeyReleasedEvent event(*key);
+                    m_Data.EventCallback(event);
+                }
+                break;
+            }
+
+            case SDL_EVENT_TEXT_INPUT:
+            {
+                for (const char32_t codepoint : DecodeUtf8(nativeEvent.text.text))
+                {
+                    KeyTypedEvent event(static_cast<u32>(codepoint));
+                    m_Data.EventCallback(event);
+                }
+                break;
+            }
+
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            case SDL_EVENT_MOUSE_BUTTON_UP:
+            {
+                const std::optional<MouseButton> button = ToMouseButton(nativeEvent.button.button);
+                if (!button) break;
+
+                if (nativeEvent.button.down)
+                {
+                    MouseButtonPressedEvent event(*button);
+                    m_Data.EventCallback(event);
+                } else
+                {
+                    MouseButtonReleasedEvent event(*button);
+                    m_Data.EventCallback(event);
+                }
+                break;
+            }
+
+            case SDL_EVENT_MOUSE_WHEEL:
+            {
+                MouseScrolledEvent event(-nativeEvent.wheel.x, nativeEvent.wheel.y);
+                m_Data.EventCallback(event);
+                break;
+            }
+
+            case SDL_EVENT_MOUSE_MOTION:
+            {
+                MouseMovedEvent event(nativeEvent.motion.x, nativeEvent.motion.y);
+                m_Data.EventCallback(event);
+                break;
+            }
+
+            default:
+                break;
+        }
     }
 }

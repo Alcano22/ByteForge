@@ -2,7 +2,7 @@
 #include "Platform/Vulkan/VulkanHelpers.h"
 #include "Engine/Core/Log.h"
 
-#include <GLFW/glfw3.h>
+#include <SDL3/SDL_vulkan.h>
 
 #include <cstring>
 #include <stdexcept>
@@ -177,14 +177,13 @@ namespace ByteForge
 
     std::vector<const char*> VulkanInstance::GetRequiredExtensions(const bool validationEnabled)
     {
-        u32 glfwExtensionCount = 0;
-        const char** glfwExtensions = glfwGetRequiredInstanceExtensions(&glfwExtensionCount);
+        u32 sdlExtensionCount = 0;
+        const char* const* sdlExtensions = SDL_Vulkan_GetInstanceExtensions(&sdlExtensionCount);
 
-        if (!glfwExtensions)
-            throw Error("GLFW reports no Vulkan surface support - "
-                        "check the Vulkan loader's WSI extensions");
+        if (!sdlExtensions)
+            throw Error("SDL reports no Vulkan surface support: {}", SDL_GetError());
 
-        std::vector<const char*> extensions(glfwExtensions, glfwExtensions + glfwExtensionCount);
+        std::vector<const char*> extensions(sdlExtensions, sdlExtensions + sdlExtensionCount);
 
         if (validationEnabled)
             extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);

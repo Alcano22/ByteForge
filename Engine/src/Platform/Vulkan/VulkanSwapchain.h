@@ -8,7 +8,7 @@
 
 #include <vector>
 
-struct GLFWwindow;
+struct SDL_Window;
 
 namespace ByteForge
 {
@@ -25,7 +25,7 @@ namespace ByteForge
     {
     public:
         VulkanSwapchain(const VulkanDevice& device, const VulkanAllocator& allocator, VkSurfaceKHR surface,
-                        GLFWwindow* windowHandle, VkSwapchainKHR oldSwapchain = nullptr);
+                        SDL_Window* windowHandle, VkSwapchainKHR oldSwapchain = nullptr);
         ~VulkanSwapchain();
 
         [[nodiscard]] VkSwapchainKHR GetHandle() const { return m_Swapchain; }
@@ -46,7 +46,7 @@ namespace ByteForge
 
         [[nodiscard]] static VkSurfaceFormatKHR ChooseSurfaceFormat(const std::vector<VkSurfaceFormatKHR>& available);
         [[nodiscard]] static VkPresentModeKHR ChoosePresentMode(const std::vector<VkPresentModeKHR>& available);
-        [[nodiscard]] static VkExtent2D ChooseExtent(const VkSurfaceCapabilitiesKHR& capabilities, GLFWwindow* windowHandle);
+        [[nodiscard]] static VkExtent2D ChooseExtent(const VkSurfaceCapabilitiesKHR& capabilities, SDL_Window* windowHandle);
 
     public:
         static constexpr VkFormat DepthFormat = VK_FORMAT_D32_SFLOAT;

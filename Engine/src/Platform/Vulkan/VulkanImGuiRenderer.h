@@ -12,8 +12,10 @@ namespace ByteForge
     class VulkanImGuiRenderer : public ImGuiRenderer
     {
     public:
-        void Init(GLFWwindow* windowHandle, const ImGuiOptions& options) override;
+        void Init(SDL_Window* windowHandle, const ImGuiOptions& options) override;
         void Shutdown() override;
+
+        void ProcessEvent(const SDL_Event& event) override;
 
         void NewFrame() override;
         void RenderDrawData() override;

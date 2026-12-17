@@ -217,17 +217,6 @@ namespace ByteForge
         FlushMotion(callback);
     }
 
-    void SdlGamepads::Poll(const EventCallbackFn& callback)
-    {
-        if (!m_Initialized) return;
-
-        SDL_Event event;
-        while (SDL_PollEvent(&event))
-            ProcessEvent(event, callback);
-
-        Flush(callback);
-    }
-
     GamepadType SdlGamepads::GetType(const u32 gamepad) const
     {
         SDL_Gamepad* handle = FindHandle(gamepad);

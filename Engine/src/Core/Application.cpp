@@ -9,17 +9,23 @@
 #include "Engine/Scripting/ScriptEngine.h"
 #include "Platform/SDL/SdlGamepads.h"
 
-#include <GLFW/glfw3.h>
-
 #include <imgui.h>
 
 #include <algorithm>
+#include <chrono>
 
 namespace ByteForge
 {
     namespace
     {
         constexpr f64 MaxTimestep = 0.1;
+
+        f64 GetTime()
+        {
+            return std::chrono::duration<f64>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        }
+
+        constexpr u32 MinimizedWaitMs = 100;
     }
 
     Application* Application::s_Instance = nullptr;
@@ -59,16 +65,31 @@ namespace ByteForge
 
     void Application::Run()
     {
-        m_LastFrameTime = glfwGetTime();
+        m_LastFrameTime = GetTime();
 
-        while (m_IsRunning && !m_Window->ShouldClose())
+        const SdlGamepads::EventCallbackFn onEvent = [this](Event& e) { OnApplicationEvent(e); };
+
+        while (m_IsRunning)
         {
-            m_Window->PollEvents();
-            m_Gamepads->Poll([this](Event& e) { OnApplicationEvent(e); });
+            m_Window->PollEvents([this, &onEvent](const SDL_Event& event)
+            {
+                if (m_ImGuiLayer)
+                    m_ImGuiLayer->ProcessEvent(event);
+
+                m_Gamepads->ProcessEvent(event, onEvent);
+            });
+            m_Gamepads->Flush(onEvent);
+
+            if (m_Window->IsMinimized())
+            {
+                m_Window->WaitEvents(MinimizedWaitMs);
+                m_LastFrameTime = GetTime();
+                continue;
+            }
 
             AssetManager::Update();
 
-            const f64 time = glfwGetTime();
+            const f64 time = GetTime();
             const Timestep ts = static_cast<f32>(std::min(time - m_LastFrameTime, MaxTimestep));
             m_LastFrameTime = time;
 
@@ -123,9 +144,7 @@ namespace ByteForge
             for (auto it = m_LayerStack.rbegin(); it != m_LayerStack.rend(); ++it)
                 (*it)->OnEvent(e);
 
-            if (e.Handled)
-                m_Window->CancelClose();
-            else
+            if (!e.Handled)
                 m_IsRunning = false;
 
             return true;

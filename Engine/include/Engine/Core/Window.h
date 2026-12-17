@@ -2,25 +2,25 @@
 
 #include "Engine/Core/Core.h"
 
-#include <GLFW/glfw3.h>
-
-#include <array>
-#include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
-#include <functional>
 #include <vector>
+
+struct SDL_Window;
+union SDL_Event;
 
 namespace ByteForge
 {
     class GraphicsContext;
     class Event;
+    class SdlSubsystem;
 
     struct WindowProps
     {
         std::string Title = "ByteForge Application";
-        u32 Width = 1280;
+        u32 Width = 1820;
         u32 Height = 720;
 
         std::vector<fs::path> Icons;
@@ -33,12 +33,15 @@ namespace ByteForge
     {
     public:
         using EventCallbackFn = std::function<void(Event&)>;
+        using NativeEventFn = std::function<void(const SDL_Event&)>;
 
         explicit Window(const WindowProps& props);
         ~Window();
 
-        void PollEvents();
-        bool ShouldClose() const;
+        void PollEvents(const NativeEventFn& onNativeEvent = {});
+        void WaitEvents(u32 timeoutMs) const;
+
+        [[nodiscard]] bool IsMinimized() const;
 
         void SetEventCallback(const EventCallbackFn& callback) { m_Data.EventCallback = callback; }
 
@@ -46,21 +49,21 @@ namespace ByteForge
 
         void SetIcon(const std::vector<fs::path>& files);
 
-        void CancelClose() const { glfwSetWindowShouldClose(m_Window.get(), GLFW_FALSE); }
-
         [[nodiscard]] u32 GetWidth() const { return m_Data.Width; }
         [[nodiscard]] u32 GetHeight() const { return m_Data.Height; }
         [[nodiscard]] u32 GetFramebufferWidth() const { return m_Data.FramebufferWidth; }
         [[nodiscard]] u32 GetFramebufferHeight() const { return m_Data.FramebufferHeight; }
-        [[nodiscard]] GLFWwindow* GetNativeWindow() const { return m_Window.get(); }
+        [[nodiscard]] SDL_Window* GetNativeWindow() const { return m_Window.get(); }
+
+        [[nodiscard]] static const char* GetWindowSystemName();
 
     private:
-        void SetupCallbacks() const;
+        void HandleEvent(const SDL_Event& nativeEvent);
 
     private:
-        struct GlfwWindowDestroyer
+        struct SdlWindowDestroyer
         {
-            void operator()(GLFWwindow* window) const { glfwDestroyWindow(window); }
+            void operator()(SDL_Window* window) const;
         };
 
         struct WindowData
@@ -73,8 +76,8 @@ namespace ByteForge
             EventCallbackFn EventCallback = [](Event&) {};
         };
 
-        Ref<void> m_GlfwContext;
-        Scope<GLFWwindow, GlfwWindowDestroyer> m_Window;
+        Scope<SdlSubsystem> m_Video;
+        Scope<SDL_Window, SdlWindowDestroyer> m_Window;
         Scope<GraphicsContext> m_Context;
         WindowData m_Data;
     };

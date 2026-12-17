@@ -13,8 +13,10 @@
 #include "Platform/Vulkan/VulkanSamplerCache.h"
 #include "Platform/Vulkan/VulkanHelpers.h"
 #include "Engine/Core/Log.h"
+#include "Engine/Core/Error.h"
 
-#include <GLFW/glfw3.h>
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
 
 #include <utility>
 
@@ -22,7 +24,7 @@ namespace ByteForge
 {
     VulkanContext* VulkanContext::s_Instance = nullptr;
 
-    VulkanContext::VulkanContext(GLFWwindow* windowHandle)
+    VulkanContext::VulkanContext(SDL_Window* windowHandle)
         : m_WindowHandle(windowHandle) {}
 
     VulkanContext::~VulkanContext()
@@ -125,7 +127,8 @@ namespace ByteForge
 
     void VulkanContext::CreateSurface()
     {
-        VK_CHECK(glfwCreateWindowSurface(m_Instance->GetHandle(), m_WindowHandle, nullptr, &m_Surface));
+        if (!SDL_Vulkan_CreateSurface(m_WindowHandle, m_Instance->GetHandle(), nullptr, &m_Surface))
+            throw Error("Failed to create the Vulkan surface: {}", SDL_GetError());
 
         CORE_DEBUG("Vulkan surface created");
     }
@@ -133,15 +136,12 @@ namespace ByteForge
     bool VulkanContext::RecreateSwapchain()
     {
         i32 width = 0, height = 0;
-        glfwGetFramebufferSize(m_WindowHandle, &width, &height);
+        SDL_GetWindowSizeInPixels(m_WindowHandle, &width, &height);
 
-        while (width == 0 || height == 0)
+        if (width == 0 || height == 0)
         {
-            if (glfwWindowShouldClose(m_WindowHandle))
-                return false;
-
-            glfwWaitEvents();
-            glfwGetFramebufferSize(m_WindowHandle, &width, &height);
+            m_FramebufferResized = true;
+            return false;
         }
 
         m_Device->WaitIdle();
@@ -161,7 +161,7 @@ namespace ByteForge
     bool VulkanContext::SwapchainMatchesWindow() const
     {
         i32 width = 0, height = 0;
-        glfwGetFramebufferSize(m_WindowHandle, &width, &height);
+        SDL_GetWindowSizeInPixels(m_WindowHandle, &width, &height);
 
         const VkExtent2D extent = m_Swapchain->GetExtent();
         return static_cast<u32>(width) == extent.width && static_cast<u32>(height) == extent.height;

@@ -31,8 +31,6 @@ namespace ByteForge
         void ProcessEvent(const SDL_Event& event, const EventCallbackFn& callback);
         void Flush(const EventCallbackFn& callback);
 
-        void Poll(const EventCallbackFn& callback);
-
         [[nodiscard]] GamepadType GetType(u32 gamepad) const override;
         [[nodiscard]] GamepadFeatures GetFeatures(u32 gamepad) const override;
 

@@ -3,28 +3,13 @@
 #include "Editor/Theme/EditorColors.h"
 
 #include <Engine/Core/Log.h>
+#include <Engine/Core/Window.h>
 #include <Engine/ImGui/ImGuiLayer.h>
 
-#include <GLFW/glfw3.h>
 #include <imgui.h>
 
 namespace ByteForge
 {
-    namespace
-    {
-        const char* GetWindowSystemName()
-        {
-            switch (glfwGetPlatform())
-            {
-                case GLFW_PLATFORM_WIN32:   return "Windows";
-                case GLFW_PLATFORM_COCOA:   return "macOS";
-                case GLFW_PLATFORM_X11:     return "X11";
-                case GLFW_PLATFORM_WAYLAND: return "Wayland";
-                default:                    return "unknown";
-            }
-        }
-    }
-
     WindowSettingsPage::WindowSettingsPage()
         : m_Settings(WindowSettings::Load()),
           m_Started(m_Settings) {}
@@ -58,7 +43,7 @@ namespace ByteForge
         ImGui::Spacing();
         ImGui::SeparatorText("Now");
 
-        ImGui::Text("Window system: %s", GetWindowSystemName());
+        ImGui::Text("Window system: %s", Window::GetWindowSystemName());
         ImGui::Text("Detachable windows: %s", ImGuiLayer::HasDetachableWindows() ? "yes" : "no");
     }
 }
