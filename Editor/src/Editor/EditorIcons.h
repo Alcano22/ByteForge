@@ -35,6 +35,7 @@ namespace ByteForge
         FilePrefab,
         FileModel,
         FileParticleSystem,
+        FileRenderPipeline,
         PlayerPlay,
         PlayerPause,
         PlayerStep,

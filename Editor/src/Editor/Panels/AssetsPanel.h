@@ -91,6 +91,7 @@ namespace ByteForge
         void CreateScript();
         void CreateScene();
         void CreateMaterial();
+        void CreateRenderPipeline();
         void CreateShader(ShaderDomain domain);
         void CreateTileset();
         void CreateParticleSystem();

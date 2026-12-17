@@ -668,6 +668,126 @@ namespace ByteForge::EditorUI
                 SaveUnsavedMaterial();
         }
 
+        void DrawRenderPipelineInspector(const AssetMetadata& metadata)
+        {
+            RenderPipelineData pipeline = AssetManager::Load<RenderPipelineAsset>(metadata.Handle)->GetData();
+            ShadowSettings& shadows = pipeline.Shadows.Quality;
+
+            bool changed = false;
+            bool committed = false;
+
+            const auto toggle = [&](const char* label, bool& value, const char* tooltip)
+            {
+                if (ImGui::Checkbox(label, &value))
+                    changed = committed = true;
+                ImGui::SetItemTooltip("%s", tooltip);
+            };
+
+            const auto resolutionCombo = [&](const char* label, u32& value, const std::span<const u32> options,
+                                             const char* tooltip)
+            {
+                const std::string preview = std::to_string(value);
+                if (ImGui::BeginCombo(label, preview.c_str()))
+                {
+                    for (const u32 option : options)
+                    {
+                        if (ImGui::Selectable(std::to_string(option).c_str(), option == value) && option != value)
+                        {
+                            value = option;
+                            changed = committed = true;
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::SetItemTooltip("%s", tooltip);
+            };
+
+            ImGui::SeparatorText("Shadows");
+
+            toggle("Sun Shadows", pipeline.Shadows.Sun, "Directional lights may cast shadows");
+            ImGui::BeginDisabled(!pipeline.Shadows.Sun);
+            {
+                changed |= ImGui::DragFloat("Distance", &shadows.Distance, 0.5f, ShadowSettings::MinDistance,
+                                            ShadowSettings::MaxDistance, "%.1f m", ImGuiSliderFlags_AlwaysClamp);
+                committed |= ImGui::IsItemDeactivatedAfterEdit();
+                ImGui::SetItemTooltip("How far from the camera sun shadows are drawn; shorter is sharper");
+
+                auto cascades = static_cast<i32>(shadows.CascadeCount);
+                if (ImGui::SliderInt("Cascades", &cascades, 1, static_cast<i32>(ShadowSettings::MaxCascades), "%d",
+                                     ImGuiSliderFlags_AlwaysClamp))
+                {
+                    shadows.CascadeCount = static_cast<u32>(cascades);
+                    changed = true;
+                }
+                committed |= ImGui::IsItemDeactivatedAfterEdit();
+                ImGui::SetItemTooltip("More cascades keep shadows sharp near and far, each costs a pass");
+
+                constexpr std::array<u32, 5> sunResolutions{ 512, 1024, 2048, 4096, 8192 };
+                resolutionCombo("Resolution", shadows.Resolution, sunResolutions, "Size of each sun shadow cascade");
+            }
+            ImGui::EndDisabled();
+
+            toggle("Light Shadows", pipeline.Shadows.LocalLights, "Spot and point lights may cast shadows");
+            ImGui::BeginDisabled(!pipeline.Shadows.LocalLights);
+            {
+                constexpr std::array<u32, 4> atlasResolutions{ 1024, 2048, 4096, 8192 };
+                resolutionCombo("Light Atlas", shadows.LocalResolution, atlasResolutions,
+                                "Size of the atlas that spot and point light shadows share");
+            }
+            ImGui::EndDisabled();
+
+            ImGui::SeparatorText("Ambient Occlusion");
+
+            toggle("Ambient Occlusion", pipeline.AmbientOcclusion.Enabled,
+                   "Scenes may use ambient occlusion; off skips the depth prepass and AO entirely");
+            ImGui::BeginDisabled(!pipeline.AmbientOcclusion.Enabled);
+            toggle("Half Resolution", pipeline.AmbientOcclusion.HalfResolution,
+                   "Computes AO at half size and upsamples it; about a quarter of the cost");
+            ImGui::EndDisabled();
+
+            ImGui::SeparatorText("Reflections");
+
+            toggle("Specular Reflections", pipeline.Reflections.Enabled,
+                   "Surfaces reflect the environment; off leaves only the ambient light");
+            ImGui::BeginDisabled(!pipeline.Reflections.Enabled);
+            {
+                constexpr std::array<u32, 3> reflectionResolutions{ 128, 256, 512 };
+                resolutionCombo("Reflection Resolution", pipeline.Reflections.Resolution, reflectionResolutions,
+                                "Size of each face of the prefiltered environment cube");
+            }
+            ImGui::EndDisabled();
+
+            ImGui::SeparatorText("Transparency");
+
+            toggle("Opaque Texture", pipeline.OpaqueTexture,
+                   "Copies the opaque scene so transmissive materials can refract it; off makes them plain transparent");
+
+            ImGui::SeparatorText("Post-Processing");
+
+            toggle("Bloom", pipeline.PostProcessing.Bloom, "Cameras may use bloom");
+            if (EditorUI::EnumCombo<AntiAliasingMode>("Max Anti-Aliasing", pipeline.PostProcessing.MaxAntiAliasing,
+                                                      magic_enum::enum_values<AntiAliasingMode>()))
+                changed = committed = true;
+            ImGui::SetItemTooltip("Cameras asking for more are lowered to this");
+
+            ImGui::Separator();
+
+            const f64 sun = pipeline.Shadows.Sun
+                          ? static_cast<f64>(shadows.Resolution) * shadows.Resolution * shadows.CascadeCount * 4.0 : 0.0;
+            const f64 atlas = pipeline.Shadows.LocalLights
+                            ? static_cast<f64>(shadows.LocalResolution) * shadows.LocalResolution * 4.0 : 0.0;
+            const f64 reflections = pipeline.Reflections.Enabled
+                                  ? static_cast<f64>(pipeline.Reflections.Resolution) * pipeline.Reflections.Resolution
+                                    * 6.0 * 8.0 * 4.0 / 3.0 : 0.0;
+            ImGui::TextDisabled("%.0f MB of shadow maps and reflections per view",
+                                (sun + atlas + reflections) / (1024.0 * 1024.0));
+
+            if (changed)
+                AssetManager::Set<RenderPipelineAsset>(metadata.Handle, pipeline.Sanitized());
+            if (committed)
+                AssetManager::Save<RenderPipelineAsset>(metadata.Handle);
+        }
+
         std::string MakeUniqueStateName(const AnimatorControllerData& data, const std::string& base,
                                         const std::optional<usize> ignore = std::nullopt)
         {
@@ -1218,6 +1338,7 @@ namespace ByteForge::EditorUI
                 break;
             case AssetType::Shader:         DrawShaderInspector(metadata);                  break;
             case AssetType::EnvironmentMap: DrawEnvironmentMapInspector(metadata, context); break;
+            case AssetType::RenderPipeline: DrawRenderPipelineInspector(metadata);          break;
             case AssetType::None:                                                           break;
         }
     }

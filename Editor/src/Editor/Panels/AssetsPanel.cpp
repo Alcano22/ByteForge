@@ -1024,6 +1024,8 @@ namespace ByteForge
 
             if (ImGui::MenuItem("Material"))
                 CreateMaterial();
+            if (ImGui::MenuItem("Render Pipeline"))
+                CreateRenderPipeline();
 
             if (ImGui::BeginMenu("Shader"))
             {
@@ -1227,6 +1229,19 @@ namespace ByteForge
         const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Material", MaterialExtension);
 
         if (const auto created = AssetManager::Create<MaterialAsset>(path); !created)
+        {
+            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
+            return;
+        }
+
+        RenameAfterRefresh(path);
+    }
+
+    void AssetsPanel::CreateRenderPipeline()
+    {
+        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Render Pipeline", RenderPipelineExtension);
+
+        if (const auto created = AssetManager::Create<RenderPipelineAsset>(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;

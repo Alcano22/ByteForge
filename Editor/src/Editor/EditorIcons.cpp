@@ -9,6 +9,7 @@
 #include <Engine/Assets/PhysicsMaterial2D.h>
 #include <Engine/Assets/PhysicsMaterial3D.h>
 #include <Engine/Assets/ParticleSystem.h>
+#include <Engine/Assets/RenderPipeline.h>
 
 #include <lunasvg.h>
 
@@ -43,7 +44,7 @@ namespace ByteForge
             "file_scene.svg", "file_physics_material.svg", "file_script_graph.svg", "file_animation_clip.svg",
             "file_animator_controller.svg", "file_input_actions.svg", "file_material.svg", "file_tileset.svg",
             "file_texture.svg", "file_shader.svg", "file_environment_map.svg", "file_prefab.svg", "file_model.svg",
-            "file_particle_system.svg",
+            "file_particle_system.svg", "file_render_pipeline.svg",
             "player_play.svg", "player_pause.svg", "player_step.svg", "player_stop.svg",
             "tool_move.svg", "tool_rotate.svg", "tool_scale.svg",
             "component_transform.svg", "component_sprite.svg", "component_rigidbody_2d.svg",
@@ -215,7 +216,9 @@ namespace ByteForge
 
             { ".hdr",                     EditorIcon::FileEnvironmentMap     },
 
-            { ParticleSystemExtension,    EditorIcon::FileParticleSystem     }
+            { ParticleSystemExtension,    EditorIcon::FileParticleSystem     },
+
+            { RenderPipelineExtension,    EditorIcon::FileRenderPipeline     }
         };
 
         const std::string extension = ToLower(ToUtf8(path.extension()));
