@@ -8,6 +8,7 @@
 #include "Editor/Theme/EditorColors.h"
 
 #include <Engine/Core/Log.h>
+#include <Engine/Math/MathUtils.h>
 #include <Engine/Renderer/LineRenderer.h>
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
@@ -149,11 +150,6 @@ namespace ByteForge
 
         constexpr i32 MaxGhostCells = 1024;
 
-        f32 SafeDivide(const f32 value, const f32 divisor)
-        {
-            return std::abs(divisor) < 1e-6f ? 0.0f : value / divisor;
-        }
-
         glm::vec2 LocalToWorld(const TransformComponent& world, const glm::vec2 local)
         {
             const glm::vec2 scaled = local * world.GetScale2D();
@@ -172,7 +168,7 @@ namespace ByteForge
             const f32 cosine = std::cos(angle);
             const f32 sine = std::sin(angle);
             const glm::vec2 unrotated{ cosine * offset.x + sine * offset.y, -sine * offset.x + cosine * offset.y };
-            return { SafeDivide(unrotated.x, scale.x), SafeDivide(unrotated.y, scale.y) };
+            return { SafeDivide(unrotated.x, scale.x, 0.0f), SafeDivide(unrotated.y, scale.y, 0.0f) };
         }
 
         template<typename F>

@@ -1,5 +1,6 @@
 #include "Engine/Scene/Components/TilemapComponent.h"
 #include "Engine/Core/Log.h"
+#include "Engine/Math/MathUtils.h"
 #include "Engine/Assets/AssetManager.h"
 #include "Scripting/ScriptValueJson.h"
 
@@ -22,11 +23,6 @@ namespace ByteForge
             glm::ivec2 Chunk{ 0 };
             usize Index = 0;
         };
-
-        f32 SafeDivide(const f32 value, const f32 divisor)
-        {
-            return std::abs(divisor) < 1e-6f ? 0.0f : value / divisor;
-        }
 
         i32 FloorDiv(const i32 value, const i32 divisor)
         {
@@ -153,7 +149,7 @@ namespace ByteForge
         const f32 sine = std::sin(angle);
 
         const glm::vec2 unrotated{ cosine * offset.x + sine * offset.y, -sine * offset.x + cosine * offset.y };
-        return LocalToCell({ SafeDivide(unrotated.x, scale.x), SafeDivide(unrotated.y, scale.y) });
+        return LocalToCell({ SafeDivide(unrotated.x, scale.x, 0.0f), SafeDivide(unrotated.y, scale.y, 0.0f) });
     }
 
     glm::vec2 TilemapComponent::CellToWorld(const TransformComponent& world, const glm::ivec2 cell) const

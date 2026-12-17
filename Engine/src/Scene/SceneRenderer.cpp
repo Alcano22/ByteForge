@@ -4,6 +4,7 @@
 #include "Engine/Scene/SceneCamera.h"
 #include "Engine/Scene/SceneParticles.h"
 #include "Engine/Scene/Components/ParticleEmitterComponent.h"
+#include "Engine/Math/MathUtils.h"
 #include "Engine/Assets/AssetManager.h"
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Tileset.h"
@@ -40,17 +41,11 @@ namespace ByteForge
             bool IsParticles = false;
         };
 
-        constexpr f32 MinScaleMagnitude = 1e-6f;
         constexpr f32 FlatThreshold     = 0.9999f;
 
         constexpr std::array<Light3D, 1> DefaultLights3D{{
             { .Type = Light3DType::Directional, .Direction = { -0.4f, -1.0f, -0.3f } }
         }};
-
-        f32 SafeDivide(const f32 value, const f32 divisor)
-        {
-            return std::abs(divisor) < MinScaleMagnitude ? value : value / divisor;
-        }
 
         struct WorldRect
         {
@@ -120,7 +115,8 @@ namespace ByteForge
                 {
                     const glm::vec2 offset = point - origin;
                     const glm::vec2 unrotated{ cosine * offset.x + sine * offset.y, -sine * offset.x + cosine * offset.y };
-                    return glm::vec2(SafeDivide(unrotated.x, scale.x), SafeDivide(unrotated.y, scale.y));
+                    return glm::vec2(SafeDivide(unrotated.x, scale.x, unrotated.x),
+                                     SafeDivide(unrotated.y, scale.y, unrotated.y));
                 };
 
                 localMin = glm::vec2(std::numeric_limits<f32>::max());

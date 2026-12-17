@@ -1,5 +1,6 @@
 #include "Engine/Renderer/Environment.h"
 #include "Renderer/ColorSpace.h"
+#include "Engine/Math/MathUtils.h"
 
 #include <glm/gtc/constants.hpp>
 
@@ -15,17 +16,6 @@ namespace ByteForge
 
         constexpr u32 Rings = 32;
         constexpr u32 Segments = 64;
-
-        glm::vec3 ToTargetColorSpace(const glm::vec3& color, const bool linearColors)
-        {
-            glm::vec3 clean;
-            for (glm::length_t i = 0; i < 3; ++i)
-                clean[i] = std::isfinite(color[i]) ? std::max(color[i], 0.0f) : 0.0f;
-
-            if (!linearColors)
-                return clean;
-            return { SrgbToLinear(clean.r), SrgbToLinear(clean.g), SrgbToLinear(clean.b) };
-        }
 
         f32 SafeIntensity(const f32 intensity)
         {

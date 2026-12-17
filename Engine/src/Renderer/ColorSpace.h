@@ -1,9 +1,12 @@
+
+
 #pragma once
 
 #include "Engine/Core/Core.h"
 
 #include <glm/glm.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 namespace ByteForge
@@ -26,5 +29,17 @@ namespace ByteForge
     [[nodiscard]] inline glm::vec4 LinearToSrgb(const glm::vec4& color)
     {
         return { LinearToSrgb(color.r), LinearToSrgb(color.g), LinearToSrgb(color.b), color.a };
+    }
+
+    [[nodiscard]] inline glm::vec3 ToTargetColorSpace(const glm::vec3& color, const bool linearColors)
+    {
+        glm::vec3 clean;
+        for (glm::length_t i = 0; i < 3; ++i)
+            clean[i] = std::isfinite(color[i]) ? std::max(color[i], 0.0f) : 0.0f;
+
+        if (!linearColors)
+            return clean;
+
+        return { SrgbToLinear(clean.r), SrgbToLinear(clean.g), SrgbToLinear(clean.b) };
     }
 }

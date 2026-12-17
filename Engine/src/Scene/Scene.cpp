@@ -8,6 +8,7 @@
 #include "Engine/Scene/SceneRuntime.h"
 #include "Engine/Scene/SceneParticles.h"
 #include "Engine/Core/Log.h"
+#include "Engine/Math/MathUtils.h"
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Prefab.h"
 #include "Engine/Scripting/ScriptField.h"
@@ -45,13 +46,6 @@ namespace ByteForge
                 RemapSubtreeReferences(scene, child, remap);
         }
 
-        constexpr f32 MinScaleMagnitude = 1e-6f;
-
-        f32 SafeDivide(const f32 value, const f32 divisor)
-        {
-            return std::abs(divisor) < MinScaleMagnitude ? value : value / divisor;
-        }
-
         void InsertAtIndex(std::vector<UUID>& list, const UUID id, const i32 index)
         {
             const usize position = index < 0 ? list.size() : std::min(static_cast<usize>(index), list.size());
@@ -74,15 +68,15 @@ namespace ByteForge
 
             TransformComponent local;
             local.Position = {
-                SafeDivide(unrotated.x, parentWorld.Scale.x),
-                SafeDivide(unrotated.y, parentWorld.Scale.y),
-                SafeDivide(unrotated.z, parentWorld.Scale.z)
+                SafeDivide(unrotated.x, parentWorld.Scale.x, unrotated.x),
+                SafeDivide(unrotated.y, parentWorld.Scale.y, unrotated.y),
+                SafeDivide(unrotated.z, parentWorld.Scale.z, unrotated.z)
             };
             local.Rotation = glm::normalize(inverse * world.Rotation);
             local.Scale = {
-                SafeDivide(world.Scale.x, parentWorld.Scale.x),
-                SafeDivide(world.Scale.y, parentWorld.Scale.y),
-                SafeDivide(world.Scale.z, parentWorld.Scale.z)
+                SafeDivide(world.Scale.x, parentWorld.Scale.x, world.Scale.x),
+                SafeDivide(world.Scale.y, parentWorld.Scale.y, world.Scale.y),
+                SafeDivide(world.Scale.z, parentWorld.Scale.z, world.Scale.z)
             };
             return local;
         }

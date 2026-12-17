@@ -1,5 +1,6 @@
 #include "Engine/Renderer/Light2D.h"
 #include "Renderer/ColorSpace.h"
+#include "Engine/Math/MathUtils.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,20 +11,6 @@ namespace ByteForge
     {
         constexpr f32 MinRadiusFade = 1e-4f;
         constexpr f32 MinConeFade = 1e-4f;
-
-        bool IsFinite(const glm::vec2& v) { return std::isfinite(v.x) && std::isfinite(v.y); }
-        bool IsFinite(const glm::vec3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
-
-        f32 FiniteOr(const f32 value, const f32 fallback) { return std::isfinite(value) ? value : fallback; }
-
-        glm::vec3 ToTargetColorSpace(const glm::vec3& color, const bool linearColors)
-        {
-            const glm::vec3 positive = glm::max(color, glm::vec3(0.0f));
-            if (!linearColors)
-                return positive;
-
-            return { SrgbToLinear(positive.r), SrgbToLinear(positive.g), SrgbToLinear(positive.b) };
-        }
 
         void SetCone(SceneLight2D& prepared, const Light2D& light)
         {
