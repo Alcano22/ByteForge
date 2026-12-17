@@ -221,6 +221,7 @@ add_library(Engine SHARED
         src/Renderer/StorageTexture.cpp
         src/Renderer/ParticleSimulation.cpp
         src/Renderer/ParticleRenderer.cpp
+        src/Renderer/Mesh/SceneColorPyramid.cpp
         src/Text/FontAtlas.cpp
         src/Text/FontAtlasFile.cpp
         src/Text/Font.cpp

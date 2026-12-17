@@ -35,6 +35,7 @@
 namespace ByteForge
 {
     class MaterialShaderCache;
+    class SceneColorPyramid;
 
     struct MeshRendererSpec
     {
@@ -144,7 +145,6 @@ namespace ByteForge
         [[nodiscard]] static bool IsTransparentSurface(const MaterialAsset& material);
         [[nodiscard]] Ref<Material> GetCutoutCaster(const Ref<Texture2D>& texture);
         [[nodiscard]] static bool UsesTransmission(const MaterialAsset& material);
-        void CopySceneColor();
 
         void SubmitPrepass(const Ref<Mesh>& mesh, const Submesh& part, const MaterialAsset& material,
                            const std::array<glm::vec4, 3>& modelRows, const std::array<glm::vec4, 3>& previousRows);
@@ -294,11 +294,7 @@ namespace ByteForge
         };
 
         std::vector<TransparentDraw> m_TransparentDraws;
-        Ref<RenderTarget> m_SceneTarget;
-        std::array<Ref<RenderTarget>, 3> m_SceneColor;
-        std::array<Ref<Texture2D>, 3> m_SceneColorTextures;
-        Ref<Material> m_SceneCopyMaterial;
-        std::array<Ref<Material>, 2> m_SceneDownsampleMaterials;
+        Scope<SceneColorPyramid> m_SceneColor;
         glm::vec3 m_CameraPosition{ 0.0f };
     };
 }

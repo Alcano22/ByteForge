@@ -7,6 +7,7 @@
 #include "Renderer/BuiltInShaders.h"
 #include "Renderer/ColorSpace.h"
 #include "Renderer/MaterialShaderCache.h"
+#include "Renderer/Mesh/SceneColorPyramid.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Math/Frustum.h"
 #include "Engine/Assets/AssetManager.h"
@@ -382,21 +383,7 @@ namespace ByteForge
             m_AoUpsampleMaterials[i] = Material::Create(upsample);
         }
 
-        const auto createCopy = [](const char* file, std::vector<std::string> defines)
-        {
-            return Material::Create(Pipeline::Create({
-                .Shader           = Shader::Load(GetBuiltInShaderPath(file), std::move(defines)),
-                .VertexLayout     = MeshVertex::GetLayout(),
-                .Cull             = CullMode::None,
-                .ColorAttachments = { { .Format = SceneCopyFormat } },
-                .DepthFormat      = ImageFormat::None,
-                .DepthTest        = false,
-                .DepthWrite       = false
-            }));
-        };
-        m_SceneCopyMaterial = createCopy("Copy.hlsl", {});
-        for (Ref<Material>& material : m_SceneDownsampleMaterials)
-            material = createCopy("BloomDownsample.hlsl", {});
+        m_SceneColor = MakeScope<SceneColorPyramid>(m_FullscreenTriangle);
     }
 
     MeshRenderer::~MeshRenderer() = default;
@@ -565,10 +552,10 @@ namespace ByteForge
         {
             std::ranges::stable_sort(m_TransparentDraws, std::ranges::greater{}, &TransparentDraw::DistanceSquared);
 
-            const bool refraction = m_SceneTarget && std::ranges::any_of(m_TransparentDraws,
+            const bool refraction = m_SceneColor->HasSource() && std::ranges::any_of(m_TransparentDraws,
                 [](const TransparentDraw& draw) { return UsesTransmission(*draw.Material); });
             if (refraction)
-                CopySceneColor();
+                m_SceneColor->Capture();
 
             for (const TransparentDraw& draw : m_TransparentDraws)
             {
@@ -929,33 +916,7 @@ namespace ByteForge
         if (m_InScene || m_Pass != MeshPass::Main)
             throw LogicError("MeshRenderer::SetSceneTarget: call it outside any scene and prepass");
 
-        if (target == m_SceneTarget) return;
-        m_SceneTarget = target;
-
-        if (!target)
-        {
-            m_SceneColor = {};
-            m_SceneColorTextures = {};
-            return;
-        }
-
-        const glm::uvec2 size{ target->GetWidth(), target->GetHeight() };
-        for (u32 i = 0; i < m_SceneColor.size(); ++i)
-        {
-            const glm::uvec2 levelSize = glm::max(size >> i, glm::uvec2(1));
-            m_SceneColor[i] = RenderTarget::Create({
-                .Width        = levelSize.x,
-                .Height       = levelSize.y,
-                .ColorFormats = { SceneCopyFormat },
-                .DepthFormat  = ImageFormat::None,
-                .ClearColor   = glm::vec4(0.0f)
-            });
-            m_SceneColorTextures[i] = m_SceneColor[i]->GetColorTexture(0, TextureFilter::Linear);
-        }
-
-        m_SceneCopyMaterial->SetTexture("u_Source", target->GetColorTexture(0));
-        m_SceneDownsampleMaterials[0]->SetTexture("u_Source", m_SceneColorTextures[0]);
-        m_SceneDownsampleMaterials[1]->SetTexture("u_Source", m_SceneColorTextures[1]);
+        m_SceneColor->SetSource(target);
     }
 
     bool MeshRenderer::BeginDepthPrepass(const glm::uvec2 size)
@@ -1178,24 +1139,6 @@ namespace ByteForge
         return false;
     }
 
-    void MeshRenderer::CopySceneColor()
-    {
-        Renderer::EndRenderTarget();
-
-        Renderer::BeginRenderTarget(m_SceneColor[0]);
-        Renderer::Submit(m_SceneCopyMaterial, m_FullscreenTriangle);
-        Renderer::EndRenderTarget();
-
-        for (usize i = 1; i < m_SceneColor.size(); ++i)
-        {
-            Renderer::BeginRenderTarget(m_SceneColor[i]);
-            Renderer::Submit(m_SceneDownsampleMaterials[i - 1], m_FullscreenTriangle);
-            Renderer::EndRenderTarget();
-        }
-
-        Renderer::BeginRenderTarget(m_SceneTarget, RenderTargetLoad::Keep);
-    }
-
     void MeshRenderer::SubmitPrepass(const Ref<Mesh>& mesh, const Submesh& part, const MaterialAsset& material,
                                      const std::array<glm::vec4, 3>& modelRows,
                                      const std::array<glm::vec4, 3>& previousRows)
@@ -1365,11 +1308,15 @@ namespace ByteForge
         if (std::ranges::contains(textures, "_AmbientOcclusion"))
             material->SetTexture("_AmbientOcclusion", m_AoActive ? m_AoResult : m_WhiteTexture);
 
-        constexpr std::array<const char*, 3> sceneColorNames{ "_SceneColor", "_SceneColorHalf", "_SceneColorQuarter" };
+        constexpr std::array<const char*, SceneColorPyramid::LevelCount> sceneColorNames{
+            "_SceneColor", "_SceneColorHalf", "_SceneColorQuarter"
+        };
         for (usize i = 0; i < sceneColorNames.size(); ++i)
         {
-            if (std::ranges::contains(textures, sceneColorNames[i]))
-                material->SetTexture(sceneColorNames[i], m_SceneColorTextures[i] ? m_SceneColorTextures[i] : m_BlackTexture);
+            if (!std::ranges::contains(textures, sceneColorNames[i])) continue;
+
+            const Ref<Texture2D>& level = m_SceneColor->GetLevel(i);
+            material->SetTexture(sceneColorNames[i], level ? level : m_BlackTexture);
         }
 
         return material;
