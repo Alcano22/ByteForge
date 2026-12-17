@@ -42,14 +42,6 @@ namespace ByteForge
 
         enum class QueryShapeKind : i32 { Sphere, Box, Capsule };
 
-        Scene& RequireScene(const ScriptCallContext& context)
-        {
-            if (context.ActiveScene == nullptr)
-                throw ScriptError("No scene is running");
-
-            return *context.ActiveScene;
-        }
-
         EntityRef ToRef(const Entity entity)
         {
             return entity.IsValid() ? EntityRef{ entity.GetUUID() } : EntityRef{};
@@ -96,7 +88,7 @@ namespace ByteForge
                                   const glm::vec2& direction, const f32 maxDistance, const i32 layerMask)
         {
             s_Hits.clear();
-            const RaycastHit2D hit = RequireScene(context).GetPhysics().Raycast2D(origin, direction, maxDistance,
+            const RaycastHit2D hit = context.RequireScene().GetPhysics().Raycast2D(origin, direction, maxDistance,
                                                                                   static_cast<u32>(layerMask));
             if (hit.Hit && hit.HitEntity.IsValid())
             {
@@ -111,7 +103,7 @@ namespace ByteForge
                                   const EntityRef ignore, const bool hitTriggers)
         {
             s_Hits.clear();
-            if (const RaycastHit3D hit = RequireScene(context).GetPhysics().Raycast3D(origin, direction, maxDistance,
+            if (const RaycastHit3D hit = context.RequireScene().GetPhysics().Raycast3D(origin, direction, maxDistance,
                                                                             MakeFilter(layerMask, ignore, hitTriggers)))
                 Store(hit);
             return HitCount();
@@ -122,7 +114,7 @@ namespace ByteForge
                                      const EntityRef ignore, const bool hitTriggers)
         {
             s_Hits.clear();
-            for (const RaycastHit3D& hit : RequireScene(context).GetPhysics().RaycastAll3D(
+            for (const RaycastHit3D& hit : context.RequireScene().GetPhysics().RaycastAll3D(
                      origin, direction, maxDistance, MakeFilter(layerMask, ignore, hitTriggers)))
                 Store(hit);
             return HitCount();
@@ -134,7 +126,7 @@ namespace ByteForge
                                     const bool hitTriggers)
         {
             s_Hits.clear();
-            if (const RaycastHit3D hit = RequireScene(context).GetPhysics().ShapeCast3D(
+            if (const RaycastHit3D hit = context.RequireScene().GetPhysics().ShapeCast3D(
                     MakeShape(kind, size), origin, FromScriptQuaternion(rotation), direction, maxDistance,
                     MakeFilter(layerMask, ignore, hitTriggers)))
                 Store(hit);
@@ -146,7 +138,7 @@ namespace ByteForge
                                   const EntityRef ignore, const bool hitTriggers)
         {
             s_Hits.clear();
-            for (const Entity entity : RequireScene(context).GetPhysics().Overlap3D(
+            for (const Entity entity : context.RequireScene().GetPhysics().Overlap3D(
                      MakeShape(kind, size), position, FromScriptQuaternion(rotation),
                      MakeFilter(layerMask, ignore, hitTriggers)))
                 s_Hits.push_back({ ToRef(entity), ToRef(FindRigidbody3DOwner(entity)) });
@@ -156,7 +148,7 @@ namespace ByteForge
         RaycastHit3D CastRay3D(const ScriptCallContext& context, const glm::vec3& origin, const glm::vec3& direction,
                                const f32 maxDistance, const i32 layerMask)
         {
-            return RequireScene(context).GetPhysics().Raycast3D(origin, direction, maxDistance,
+            return context.RequireScene().GetPhysics().Raycast3D(origin, direction, maxDistance,
                                                                 { .LayerMask = static_cast<u32>(layerMask) });
         }
 
@@ -199,7 +191,7 @@ namespace ByteForge
         {
             auto& rigidbody = context.Require<Rigidbody3DComponent>(entity);
             const Entity target = context.Resolve(entity);
-            RequireScene(context).GetPhysics().EnsureRuntimeBody(target);
+            context.RequireScene().GetPhysics().EnsureRuntimeBody(target);
 
             if (!rigidbody.HasRuntimeBody())
             {
@@ -226,7 +218,7 @@ namespace ByteForge
         {
             const Entity target = context.Resolve(entity);
             if (target.GetComponent<Rigidbody3DComponent>().HasRuntimeBody())
-                RequireScene(context).GetPhysics().RebuildRuntimeBody(target);
+                context.RequireScene().GetPhysics().RebuildRuntimeBody(target);
         }
 
         glm::vec3 Rigidbody3DGetLinearVelocity(const ScriptCallContext& context, const EntityRef entity)
@@ -365,7 +357,7 @@ namespace ByteForge
         {
             const auto& controller = context.Require<CharacterController3DComponent>(entity);
             const Entity target = context.Resolve(entity);
-            RequireScene(context).GetPhysics().MoveCharacter3D(target, displacement);
+            context.RequireScene().GetPhysics().MoveCharacter3D(target, displacement);
 
             if (!controller.HasRuntimeCharacter())
             {

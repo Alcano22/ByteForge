@@ -11,13 +11,7 @@ namespace ByteForge
 {
     namespace
     {
-        const SceneTime& RequireTime(const ScriptCallContext& context)
-        {
-            if (context.ActiveScene == nullptr)
-                throw ScriptError("No scene is running");
-
-            return context.ActiveScene->GetTime();
-        }
+        const SceneTime& RequireTime(const ScriptCallContext& context) { return context.RequireScene().GetTime(); }
 
         f32 TimeDeltaTime(const ScriptCallContext& context) { return RequireTime(context).GetDeltaTime(); }
 

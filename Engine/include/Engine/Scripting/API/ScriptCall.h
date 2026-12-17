@@ -43,6 +43,8 @@ namespace ByteForge
     {
         Scene* ActiveScene = nullptr;
 
+        [[nodiscard]] Scene& RequireScene() const;
+
         [[nodiscard]] Entity Resolve(EntityRef entity) const;
 
         template<typename T>

@@ -29,17 +29,9 @@ namespace ByteForge
 
         void DebugLog(const ScriptCallContext&, const std::string& message) { SCRIPT_INFO("{}", message); }
 
-        Scene& RequireScene(const ScriptCallContext& context)
-        {
-            if (context.ActiveScene == nullptr)
-                throw ScriptError("No scene is running");
-
-            return *context.ActiveScene;
-        }
-
         SceneRuntime& RequireRuntime(const ScriptCallContext& context)
         {
-            SceneRuntime* runtime = RequireScene(context).GetRuntime();
+            SceneRuntime* runtime = context.RequireScene().GetRuntime();
             if (runtime == nullptr)
                 throw ScriptError("The scene is not running");
 
@@ -69,14 +61,14 @@ namespace ByteForge
 
         EntityRef EntityCreate(const ScriptCallContext& context, const std::string& name)
         {
-            const Entity entity = RequireScene(context).CreateEntity(name);
+            const Entity entity = context.RequireScene().CreateEntity(name);
             return EntityRef{ entity.GetUUID() };
         }
 
         EntityRef EntityInstantiate(const ScriptCallContext& context, const EntityRef source)
         {
             const Entity original = context.Resolve(source);
-            const Entity copy = RequireScene(context).DuplicateEntity(original);
+            const Entity copy = context.RequireScene().DuplicateEntity(original);
             return EntityRef{ copy.GetUUID() };
         }
 
@@ -84,7 +76,7 @@ namespace ByteForge
         {
             EntityRef result;
 
-            RequireScene(context).Each<TagComponent>([&](const Entity entity, const TagComponent& tag)
+            context.RequireScene().Each<TagComponent>([&](const Entity entity, const TagComponent& tag)
             {
                 if (!result.IsSet() && tag.Tag == name)
                     result = EntityRef{ entity.GetUUID() };
@@ -140,7 +132,7 @@ namespace ByteForge
             if (!prefab.IsSet())
                 throw ScriptError("Prefab.Instantiate needs a prefab");
 
-            const auto instance = Prefab::Instantiate(RequireScene(context), prefab.Handle, parent, position);
+            const auto instance = Prefab::Instantiate(context.RequireScene(), prefab.Handle, parent, position);
             if (!instance)
                 throw ScriptError(instance.error());
 
@@ -187,7 +179,7 @@ namespace ByteForge
 
         void TeleportBodyToTransform(const ScriptCallContext& context, const EntityRef entity)
         {
-            RequireScene(context).GetPhysics().SyncRuntimeBodies(context.Resolve(entity));
+            context.RequireScene().GetPhysics().SyncRuntimeBodies(context.Resolve(entity));
         }
 
         glm::vec3 TransformGetPosition(const ScriptCallContext& context, const EntityRef entity)
@@ -386,7 +378,7 @@ namespace ByteForge
 
         Rigidbody2DComponent& RequireBody(const ScriptCallContext& context, const EntityRef entity)
         {
-            RequireScene(context).GetPhysics().EnsureRuntimeBody(context.Resolve(entity));
+            context.RequireScene().GetPhysics().EnsureRuntimeBody(context.Resolve(entity));
             return context.Require<Rigidbody2DComponent>(entity);
         }
 
@@ -415,7 +407,7 @@ namespace ByteForge
         RaycastHit2D CastRay(const ScriptCallContext& context, const glm::vec2& origin, const glm::vec2& direction,
                              const f32 maxDistance, const i32 layerMask)
         {
-            return RequireScene(context).GetPhysics().Raycast2D(origin, direction, maxDistance,
+            return context.RequireScene().GetPhysics().Raycast2D(origin, direction, maxDistance,
                                                                 static_cast<u32>(layerMask));
         }
 
@@ -522,7 +514,7 @@ namespace ByteForge
 
         glm::vec2 InputGetMouseWorldPosition(const ScriptCallContext& context)
         {
-            const Entity cameraEntity = RequireScene(context).GetPrimaryCamera();
+            const Entity cameraEntity = context.RequireScene().GetPrimaryCamera();
             const bool hasCamera = cameraEntity.IsValid();
 
             const CameraComponent& settings = hasCamera ? cameraEntity.GetComponent<CameraComponent>()

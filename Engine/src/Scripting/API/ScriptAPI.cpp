@@ -15,14 +15,21 @@
 
 namespace ByteForge
 {
-    Entity ScriptCallContext::Resolve(const EntityRef entity) const
+    Scene& ScriptCallContext::RequireScene() const
     {
         if (ActiveScene == nullptr)
             throw ScriptError("No scene is running");
+
+        return *ActiveScene;
+    }
+
+    Entity ScriptCallContext::Resolve(const EntityRef entity) const
+    {
+        Scene& scene = RequireScene();
         if (!entity.IsSet())
             throw ScriptError("Entity reference is not set");
 
-        const Entity resolved = ActiveScene->FindEntityByUUID(entity.Id);
+        const Entity resolved = scene.FindEntityByUUID(entity.Id);
         if (!resolved.IsValid())
             throw ScriptError("Entity {} no longer exists", static_cast<u64>(entity.Id));
 

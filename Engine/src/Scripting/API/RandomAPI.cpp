@@ -13,13 +13,7 @@ namespace ByteForge
 {
     namespace
     {
-        Random& RequireRandom(const ScriptCallContext& context)
-        {
-            if (context.ActiveScene == nullptr)
-                throw ScriptError("No scene is running");
-
-            return context.ActiveScene->GetRandom();
-        }
+        Random& RequireRandom(const ScriptCallContext& context) { return context.RequireScene().GetRandom(); }
 
         f32 RandomFloat(const ScriptCallContext& context) { return RequireRandom(context).NextFloat(); }
 
