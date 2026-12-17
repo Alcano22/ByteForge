@@ -51,6 +51,7 @@ It is a solo project and still before 1.0, so expect APIs to move.
 - Animation clips and animator controllers
 - Audio on miniaudio, with spatial sound in 3D
 - Game UI: canvases, rect transforms, images, buttons and text
+- Particle systems as assets, with emitters on entities and a live preview in the editor
 
 **Input**
 - Keyboard, mouse and gamepads through SDL3
@@ -152,7 +153,7 @@ On Fedora, `sudo dnf install steam-devices` provides the udev rules.
 
 ## Status
 
-ByteForge is in active development. The next steps on the way to 1.0 are particles, physics joints,
+ByteForge is in active development. The next steps on the way to 1.0 are physics joints,
 more UI controls, and stable script APIs.
 
 ## License
