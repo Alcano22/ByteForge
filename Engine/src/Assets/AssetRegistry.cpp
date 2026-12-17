@@ -1,6 +1,7 @@
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Pak.h"
 #include "Engine/Assets/Model.h"
+#include "Assets/SubAssets.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/FileSystem.h"
 #include "Engine/Core/Platform.h"
@@ -619,42 +620,18 @@ namespace ByteForge
 
     void AssetRegistry::RegisterSubAssets(const AssetMetadata& owner)
     {
-        if (owner.Type == AssetType::Model)
+        for (AssetMetadata& child : CollectSubAssets(owner, GetSource()))
         {
-            RegisterModelSubAssets(owner);
-            return;
-        }
-
-        const auto* texture = owner.GetSettings<TextureAssetSettings>();
-        if (texture == nullptr) return;
-
-        std::vector<UUID>& children = Current().m_SubAssets[owner.Handle];
-
-        const auto add = [&](const UUID id, std::string name)
-        {
+            const UUID id = child.Handle;
             if (!id.IsSet() || Current().m_Assets.contains(id))
             {
-                CORE_ERROR("AssetRegistry: sprite {} of '{}' clashes with another asset and is skipped",
-                           static_cast<u64>(id), ToGenericUtf8(owner.Path));
-                return;
+                CORE_ERROR("AssetRegistry: {} {} of '{}' clashes with another asset and is skipped",
+                           magic_enum::enum_name(child.Type), static_cast<u64>(id), ToGenericUtf8(owner.Path));
+                continue;
             }
 
-            Current().m_Assets[id] = AssetMetadata{
-                .Handle = id,
-                .Type   = AssetType::Sprite,
-                .Path   = owner.Path,
-                .Parent = owner.Handle,
-                .Name   = std::move(name)
-            };
-            children.push_back(id);
-        };
-
-        if (texture->Mode == SpriteMode::Single)
-            add(GetSingleSpriteId(owner.Handle), {});
-        else
-        {
-            for (const SpriteRegion& region : texture->Sprites)
-                add(region.Id, region.Name);
+            Current().m_Assets[id] = std::move(child);
+            Current().m_SubAssets[owner.Handle].push_back(id);
         }
     }
 
@@ -667,68 +644,5 @@ namespace ByteForge
             Current().m_Assets.erase(child);
 
         Current().m_SubAssets.erase(it);
-    }
-
-    void AssetRegistry::RegisterModelSubAssets(const AssetMetadata& owner)
-    {
-        const Result<std::vector<std::byte>> file = ReadFile(owner.Path);
-        if (!file)
-        {
-            CORE_WARN("AssetRegistry: cannot read '{}': {}", ToGenericUtf8(owner.Path), file.error());
-            return;
-        }
-
-        const Result<ModelInfo> info = ReadModelInfo(*file);
-        if (!info)
-        {
-            CORE_WARN("AssetRegistry: '{}' is not a valid glTF file: {}", ToGenericUtf8(owner.Path), info.error());
-            return;
-        }
-
-        std::vector<UUID>& children = Current().m_SubAssets[owner.Handle];
-
-        const auto add = [&](const UUID id, const AssetType type, const usize index, std::string name,
-                             AssetSettings settings)
-        {
-            if (Current().m_Assets.contains(id))
-            {
-                CORE_ERROR("AssetRegistry: {} {} of '{}' clashes with another asset and is skipped",
-                           magic_enum::enum_name(type), static_cast<u64>(id), ToGenericUtf8(owner.Path));
-                return;
-            }
-
-            Current().m_Assets[id] = AssetMetadata{
-                .Handle   = id,
-                .Type     = type,
-                .Path     = owner.Path,
-                .Settings = std::move(settings),
-                .Parent   = owner.Handle,
-                .Name     = std::move(name),
-                .SubIndex = index
-            };
-            children.push_back(id);
-        };
-
-        for (usize i = 0; i < info->MeshNames.size(); ++i)
-            add(GetModelMeshId(owner.Handle, i), AssetType::Mesh, i, info->MeshNames[i], std::monostate{});
-
-        for (usize i = 0; i < info->Materials.size(); ++i)
-            add(GetModelMaterialId(owner.Handle, i), AssetType::Material, i, info->Materials[i].Name, std::monostate{});
-
-        for (usize i = 0; i < info->Images.size(); ++i)
-        {
-            const ModelImageData& image = info->Images[i];
-            if (!image.Uri.empty()) continue;
-
-            if (image.Extension.empty())
-            {
-                CORE_WARN("AssetRegistry: image '{}' in '{}' is neither PNG nor JPEG and is skipped",
-                          image.Name, ToGenericUtf8(owner.Path));
-                continue;
-            }
-
-            add(GetModelTextureId(owner.Handle, i), AssetType::Texture2D, i, image.Name,
-                GetModelTextureSettings(image.Usage));
-        }
     }
 }

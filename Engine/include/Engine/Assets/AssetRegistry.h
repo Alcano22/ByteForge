@@ -114,8 +114,6 @@ namespace ByteForge
         static void RegisterSubAssets(const AssetMetadata& owner);
         static void UnregisterSubAssets(UUID owner);
 
-        static void RegisterModelSubAssets(const AssetMetadata& owner);
-
     private:
         fs::path m_AssetRoot;
         std::unordered_map<UUID, AssetMetadata> m_Assets;

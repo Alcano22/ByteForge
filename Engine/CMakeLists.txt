@@ -172,6 +172,7 @@ add_library(Engine SHARED
         src/Assets/ModelExtraction.cpp
         src/Assets/ParticleSystem.cpp
         src/Assets/RenderPipeline.cpp
+        src/Assets/SubAssets.cpp
         src/Audio/AudioEngine.cpp
         src/Audio/AudioSystem.cpp
         src/Audio/AudioSpatial.cpp
