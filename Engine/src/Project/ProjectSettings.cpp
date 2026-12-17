@@ -46,6 +46,7 @@ namespace ByteForge
                 settings.Shadows.Distance = shadows->value("distance", defaults.Shadows.Distance);
                 settings.Shadows.CascadeCount = shadows->value("cascades", defaults.Shadows.CascadeCount);
                 settings.Shadows.Resolution = shadows->value("resolution", defaults.Shadows.Resolution);
+                settings.Shadows.LocalResolution = shadows->value("localResolution", defaults.Shadows.LocalResolution);
             }
         } catch (const nlohmann::json::exception& e)
         {
