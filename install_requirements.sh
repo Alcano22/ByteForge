@@ -16,6 +16,7 @@ packages=(
     qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtwayland
     dotnet-sdk-10.0 libicu
     patchelf librsvg2-tools
+    libdecor-devel libXfixes-devel
 )
 
 sudo=()

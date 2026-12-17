@@ -49,7 +49,6 @@ if ("libusb" IN_LIST FEATURES)
     endif()
 endif()
 
-# option for not need to show windows
 list(APPEND FEATURE_OPTIONS -DSDL_UNIX_CONSOLE_BUILD=ON)
 if (VCPKG_TARGET_IS_LINUX AND NOT "x11" IN_LIST FEATURES AND NOT "wayland" IN_LIST FEATURES)
     message(WARNING "The selected features don't allow sdl3 to create windows, which is usually unintentional. You can get windowing support by installing the x11 and/or wayland features.")
@@ -63,7 +62,6 @@ vcpkg_cmake_configure(
         -DSDL_SHARED=${SDL_SHARED}
         -DSDL_FORCE_STATIC_VCRT=${FORCE_STATIC_VCRT}
         -DSDL_LIBC=ON
-        # Prevent host-installed Unix libraries from silently changing SDL's capabilities.
         -DSDL_FRIBIDI=OFF
         -DSDL_JACK=OFF
         -DSDL_KMSDRM=OFF
@@ -75,20 +73,19 @@ vcpkg_cmake_configure(
         -DSDL_ROCKCHIP=OFF
         -DSDL_RPI=OFF
         -DSDL_SNDIO=OFF
-        -DSDL_WAYLAND_LIBDECOR=OFF
+        -DSDL_WAYLAND_LIBDECOR=ON
         -DSDL_TEST_LIBRARY=OFF
         -DSDL_TESTS=OFF
-        -DSDL_X11_XCURSOR=OFF
+        -DSDL_X11_XCURSOR=ON
         -DSDL_X11_XDBE=OFF
-        -DSDL_X11_XFIXES=OFF
-        -DSDL_X11_XINPUT=OFF
-        -DSDL_X11_XRANDR=OFF
+        -DSDL_X11_XFIXES=ON
+        -DSDL_X11_XINPUT=ON
+        -DSDL_X11_XRANDR=ON
         -DSDL_X11_XSHAPE=OFF
         -DSDL_X11_XSCRNSAVER=OFF
         -DSDL_X11_XSYNC=OFF
         -DSDL_X11_XTEST=OFF
         -DSDL_INSTALL_CMAKEDIR_ROOT=share/${PORT}
-        # Specifying the revision skips the need to use git to determine a version
         -DSDL_REVISION=vcpkg
     MAYBE_UNUSED_VARIABLES
         SDL_FORCE_STATIC_VCRT
