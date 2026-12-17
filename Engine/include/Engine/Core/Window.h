@@ -20,7 +20,7 @@ namespace ByteForge
     struct WindowProps
     {
         std::string Title = "ByteForge Application";
-        u32 Width = 1820;
+        u32 Width = 1280;
         u32 Height = 720;
         bool VSync = true;
 
