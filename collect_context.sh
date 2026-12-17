@@ -2,12 +2,32 @@
 
 set -euo pipefail
 
+SCOPE=""
+if [ -n "${1:-}" ]; then
+    SCOPE="$(realpath -m "$1")"
+fi
+
 cd "$(git rev-parse --show-toplevel)"
 
-OUT="${1:-context.txt}"
+if [ -n "$SCOPE" ]; then
+    [ -d "$SCOPE" ] || { echo "Not a folder: $1" >&2; exit 1; }
+
+    SCOPE="$(realpath --relative-to=. "$SCOPE")"
+    if [ "$SCOPE" = "." ]; then
+        SCOPE=""
+    fi
+fi
+
+if [ -n "$SCOPE" ]; then
+    SLUG="$(echo "$SCOPE" | tr '[:upper:]' '[:lower:]' | tr '/' '_')"
+    OUT="${2:-context_$SLUG.txt}"
+else
+    OUT="${2:-context.txt}"
+fi
+
 MAX_BYTES=$((256 * 1024))
 
-mapfile -t files < <(git ls-files --cached --others --exclude-standard | sort -u)
+mapfile -t files < <(git ls-files --cached --others --exclude-standard -- ${SCOPE:+"$SCOPE"} | grep -v -E '^context(_[^/]*)?\.txt$' | sort -u)
 {
     echo "=== PROJECT STRUCTURE ==="
     for file in "${files[@]}"; do
