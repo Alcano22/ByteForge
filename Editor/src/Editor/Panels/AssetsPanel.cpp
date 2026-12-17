@@ -29,7 +29,6 @@
 #include <exception>
 #include <expected>
 #include <format>
-#include <regex>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -51,44 +50,6 @@ namespace ByteForge
                     return false;
             }
             return true;
-        }
-
-        bool IsSameOrInside(const fs::path& path, const fs::path& directory)
-        {
-            const auto [directoryIt, pathIt] = std::mismatch(directory.begin(), directory.end(),
-                                                             path.begin(), path.end());
-            return directoryIt == directory.end();
-        }
-
-        bool ContainsScripts(const fs::path& absolutePath)
-        {
-            std::error_code error;
-            if (!fs::is_directory(absolutePath, error))
-                return absolutePath.extension() == ".cs";
-
-            for (auto it = fs::recursive_directory_iterator(absolutePath, error);
-                 !error && it != fs::recursive_directory_iterator(); it.increment(error))
-            {
-                if (it->path().extension() == ".cs")
-                    return true;
-            }
-            return false;
-        }
-
-        fs::path MakeUniquePath(const fs::path& directory, const std::string_view stem,
-                                const std::string_view extension)
-        {
-            const fs::path& root = AssetRegistry::GetAssetRoot();
-            std::error_code error;
-
-            for (i32 index = 0;; ++index)
-            {
-                const std::string name = index == 0 ? std::format("{}{}", stem, extension)
-                                                    : std::format("{} {}{}", stem, index, extension);
-                fs::path candidate = directory / PathFromUtf8(name);
-                if (!fs::exists(root / candidate, error))
-                    return candidate;
-            }
         }
 
         ImVec2 FitToSquare(const Texture2D& texture, const f32 size)
@@ -185,35 +146,6 @@ namespace ByteForge
             return isDirectory ? ToUtf8(path.filename()) : ToUtf8(path.stem());
         }
 
-        const char* ValidateFileName(const std::string_view name)
-        {
-            if (name.empty())
-                return "the name is empty";
-            if (name == "." || name == "..")
-                return "the name is reserved";
-            if (name.find_first_of("/\\:*?\"<>|") != std::string_view::npos)
-                return "the name must not contain / \\ : * ? \" < > |";
-            if (name.ends_with(".meta"))
-                return "'.meta' is reserved for asset metadata";
-            return nullptr;
-        }
-
-        bool IsCSharpIdentifier(const std::string_view name)
-        {
-            if (name.empty() || (name.front() >= '0' && name.front() <= '9'))
-                return false;
-
-            return std::ranges::all_of(name, [](const char c)
-            {
-                return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
-            });
-        }
-
-        bool IsCSharpScript(const fs::path& path)
-        {
-            return AssetTypeFromExtension(ToUtf8(path.extension())) == AssetType::Script;
-        }
-
         std::string MakeScriptSource(const std::string_view className)
         {
             return std::format("using ByteForge;\n"
@@ -229,44 +161,6 @@ namespace ByteForge
                                "    }}\n"
                                "}}\n",
                                className);
-        }
-
-        void RenameScriptClass(const fs::path& relativePath,
-                               const std::string_view oldName, const std::string_view newName)
-        {
-            if (!IsCSharpIdentifier(oldName)) return;
-
-            const fs::path file = AssetRegistry::GetAssetRoot() / relativePath;
-            const Result<std::vector<std::byte>> bytes = ReadBinaryFile(file);
-            if (!bytes)
-            {
-                APP_WARN("Renamed '{}', but cannot read it to rename the class: {}", ToGenericUtf8(relativePath), bytes.error());
-                return;
-            }
-
-            std::string source(reinterpret_cast<const char*>(bytes->data()), bytes->size());
-            const std::regex declaration(std::format(R"(\bclass\s+{}\b)", oldName));
-
-            std::smatch match;
-            if (!std::regex_search(source, match, declaration))
-            {
-                APP_WARN("Renamed '{}', but it declares no class '{}', rename the class to '{}' yourself",
-                         ToGenericUtf8(relativePath), oldName, newName);
-                return;
-            }
-
-            const usize position = static_cast<usize>(match.position(0));
-            const usize length = static_cast<usize>(match.length(0));
-            if (std::regex_search(source.cbegin() + static_cast<std::ptrdiff_t>(position + length), source.cend(), declaration))
-            {
-                APP_WARN("Renamed '{}', but it declares more than one class '{}', rename the right one to '{}' yourself",
-                         ToGenericUtf8(relativePath), oldName, newName);
-                return;
-            }
-
-            source.replace(position, length, std::format("class {}", newName));
-            if (const Result<> written = WriteFileAtomic(file, source); !written)
-                APP_WARN("Renamed '{}', but cannot rename the class: {}", ToGenericUtf8(relativePath), written.error());
         }
 
         std::string_view Trim(std::string_view text)
@@ -795,51 +689,22 @@ namespace ByteForge
         if (!from) return;
 
         const bool isNewScript = std::exchange(m_NewScript, std::nullopt) == from;
-        if (RenameEntry(*from) || isNewScript)
+
+        const Result<fs::path> renamed = GetContext().Assets.Rename(*from, Trim(m_RenameText));
+        if (!renamed)
+            APP_ERROR("Cannot rename '{}': {}", ToUtf8(from->filename()), renamed.error());
+
+        const bool changed = renamed && *renamed != *from;
+        if (changed)
+        {
+            if (m_LocalSelection && m_LocalSelection->Path == *from)
+                m_LocalSelection->Path = *renamed;
+
+            m_RefreshRequested = true;
+        }
+
+        if (isNewScript && !changed)
             GetContext().Scripts.RequestReload();
-    }
-
-    bool AssetsPanel::RenameEntry(const fs::path& from)
-    {
-        const std::string_view name = Trim(m_RenameText);
-
-        std::error_code error;
-        const bool isDirectory = fs::is_directory(AssetRegistry::GetAssetRoot() / from, error);
-        fs::path newFileName = PathFromUtf8(name);
-        if (!isDirectory)
-            newFileName += from.extension();
-        if (newFileName == from.filename()) return false;
-
-        if (const char* invalid = ValidateFileName(name))
-        {
-            APP_ERROR("Cannot rename '{}': {}", ToUtf8(from.filename()), invalid);
-            return false;
-        }
-
-        const bool isScript = !isDirectory && IsCSharpScript(from);
-        if (isScript && !IsCSharpIdentifier(name))
-        {
-            APP_ERROR("Cannot rename '{}': a script name is its class name, so only letters, digits and _ "
-                      "are allowed and it must not start with a digit", ToUtf8(from.filename()));
-            return false;
-        }
-
-        const fs::path to = from.parent_path() / newFileName;
-        if (const Result<> moved = AssetRegistry::Move(from, to); !moved)
-        {
-            APP_ERROR("Cannot rename '{}': {}", ToUtf8(from.filename()), moved.error());
-            return false;
-        }
-
-        if (m_LocalSelection && m_LocalSelection->Path == from)
-            m_LocalSelection->Path = to;
-
-        m_RefreshRequested = true;
-
-        if (!isScript) return false;
-
-        RenameScriptClass(to, ToUtf8(from.stem()), name);
-        return true;
     }
 
     void AssetsPanel::CancelRename()
@@ -878,7 +743,7 @@ namespace ByteForge
 
     void AssetsPanel::RequestDelete(const Entry& entry)
     {
-        if (const char* blocker = GetDeleteBlocker(entry.Path))
+        if (const char* blocker = GetContext().Assets.GetTrashBlocker(entry.Path))
         {
             APP_WARN("Cannot delete '{}': {}", entry.Name, blocker);
             return;
@@ -909,39 +774,16 @@ namespace ByteForge
 
     void AssetsPanel::Delete(const fs::path& path)
     {
-        EditorContext& context = GetContext();
-
-        if (const char* blocker = GetDeleteBlocker(path))
-        {
-            APP_WARN("Cannot delete '{}': {}", ToUtf8(path.filename()), blocker);
-            return;
-        }
-
-        const bool hadScripts = ContainsScripts(AssetRegistry::GetAssetRoot() / path);
-
-        if (const Result<> trashed = AssetRegistry::MoveToTrash(path); !trashed)
+        if (const Result<> trashed = GetContext().Assets.Trash(path); !trashed)
         {
             APP_ERROR("Cannot delete '{}': {}", ToUtf8(path.filename()), trashed.error());
             return;
         }
 
-        APP_INFO("Moved '{}' to the trash", ToGenericUtf8(path));
-
-        Selection& selection = context.SelectionContext;
-        if (const std::optional<UUID> asset = selection.GetAsset())
-        {
-            AssetMetadata metadata;
-            if (!AssetRegistry::TryGetMetadata(*asset, metadata))
-                selection.Clear();
-        }
-
-        if (m_LocalSelection && IsSameOrInside(m_LocalSelection->Path, path))
+        if (m_LocalSelection && AssetOperations::AssetOperations::IsSameOrInside(m_LocalSelection->Path, path))
             m_LocalSelection.reset();
-        if (m_RenamingPath && IsSameOrInside(*m_RenamingPath, path))
+        if (m_RenamingPath && AssetOperations::AssetOperations::IsSameOrInside(*m_RenamingPath, path))
             m_RenamingPath.reset();
-
-        if (hadScripts)
-            context.Scripts.RequestReload();
 
         m_RefreshRequested = true;
     }
@@ -955,7 +797,7 @@ namespace ByteForge
                                 && (payload->IsDataType(AssetPayloadType) || payload->IsDataType(EntryPayloadType));
 
         const fs::path& source = *m_DraggedPath;
-        const bool valid = source.parent_path() != directory && !IsSameOrInside(directory, source);
+        const bool valid = AssetOperations::CanMove(source, directory);
 
         if (fromThisPanel && valid && ImGui::AcceptDragDropPayload(payload->DataType))
             MoveEntry(source, directory);
@@ -965,37 +807,17 @@ namespace ByteForge
 
     void AssetsPanel::MoveEntry(const fs::path& from, const fs::path& directory)
     {
-        const fs::path to = directory / from.filename();
-        if (const Result<> moved = AssetRegistry::Move(from, to); !moved)
+        if (const Result<fs::path> moved = GetContext().Assets.Move(from, directory); !moved)
         {
             APP_ERROR("Cannot move '{}' to 'Assets/{}': {}", ToUtf8(from.filename()), ToGenericUtf8(directory), moved.error());
             return;
         }
 
-        if (m_LocalSelection && IsSameOrInside(m_LocalSelection->Path, from))
+        if (m_LocalSelection && AssetOperations::AssetOperations::IsSameOrInside(m_LocalSelection->Path, from))
             m_LocalSelection.reset();
 
         m_DraggedPath.reset();
         m_RefreshRequested = true;
-    }
-
-    const char* AssetsPanel::GetDeleteBlocker(const fs::path& path) const
-    {
-        const EditorContext& context = GetContext();
-        if (!context.IsEditing())
-            return "stop play mode first";
-
-        const SceneDocument& document = context.Document;
-        if (const fs::path scene = document.GetScenePath(); !scene.empty() && IsSameOrInside(scene, path))
-            return "the open scene would be deleted, open another scene first";
-
-        if (document.IsEditingPrefab())
-        {
-            if (const fs::path prefab = document.GetPath(); !prefab.empty() && IsSameOrInside(prefab, path))
-                return "the prefab you are editing would be deleted, close it first";
-        }
-
-        return nullptr;
     }
 
     void AssetsPanel::DrawContextMenu()
@@ -1082,21 +904,19 @@ namespace ByteForge
 
     void AssetsPanel::CreateFolder()
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Folder", "");
-
-        std::error_code error;
-        if (!fs::create_directory(AssetRegistry::GetAssetRoot() / path, error))
+        const Result<fs::path> path = GetContext().Assets.CreateFolder(m_CurrentDirectory);
+        if (!path)
         {
-            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), error.message());
+            APP_ERROR("Cannot create a folder in 'Assets/{}': {}", ToGenericUtf8(m_CurrentDirectory), path.error());
             return;
         }
 
-        RenameAfterRefresh(path);
+        RenameAfterRefresh(*path);
     }
 
     void AssetsPanel::CreatePhysicsMaterial2D()
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Physics Material 2D", PhysicsMaterial2DExtension);
+        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Physics Material 2D", PhysicsMaterial2DExtension);
 
         if (const auto created = AssetManager::Create<PhysicsMaterial2DAsset>(path); !created)
         {
@@ -1109,7 +929,7 @@ namespace ByteForge
 
     void AssetsPanel::CreatePhysicsMaterial3D()
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Physics Material 3D", PhysicsMaterial3DExtension);
+        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Physics Material 3D", PhysicsMaterial3DExtension);
 
         if (const auto created = AssetManager::Create<PhysicsMaterial3DAsset>(path); !created)
         {
@@ -1122,7 +942,7 @@ namespace ByteForge
 
     void AssetsPanel::CreateParticleSystem()
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Particle System", ParticleSystemExtension);
+        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Particle System", ParticleSystemExtension);
 
         if (const auto created = AssetManager::Create<ParticleSystemAsset>(path); !created)
         {
@@ -1135,7 +955,7 @@ namespace ByteForge
 
     void AssetsPanel::CreateAnimationClip()
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Animation", AnimationClipExtension);
+        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Animation", AnimationClipExtension);
 
         if (const auto created = AssetManager::Create<AnimationClipAsset>(path); !created)
         {
@@ -1148,7 +968,7 @@ namespace ByteForge
 
     void AssetsPanel::CreateAnimatorController()
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Animator", AnimatorControllerExtension);
+        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Animator", AnimatorControllerExtension);
 
         if (const auto created = AssetManager::Create<AnimatorControllerAsset>(path); !created)
         {
@@ -1161,7 +981,7 @@ namespace ByteForge
 
     void AssetsPanel::CreateScriptGraph()
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Script Graph", ScriptGraphExtension);
+        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Script Graph", ScriptGraphExtension);
 
         if (const auto created = AssetManager::CreateScriptGraph(path); !created)
         {
@@ -1174,7 +994,7 @@ namespace ByteForge
 
     void AssetsPanel::CreateInputActions()
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Input Actions", InputActionsExtension);
+        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Input Actions", InputActionsExtension);
 
         if (const auto created = AssetManager::Create<InputActionsAsset>(path); !created)
         {
@@ -1213,7 +1033,7 @@ namespace ByteForge
 
     void AssetsPanel::CreateScene()
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Scene", SceneExtension);
+        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Scene", SceneExtension);
 
         if (const auto created = AssetManager::CreateScene(path); !created)
         {
@@ -1226,7 +1046,7 @@ namespace ByteForge
 
     void AssetsPanel::CreateMaterial()
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Material", MaterialExtension);
+        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Material", MaterialExtension);
 
         if (const auto created = AssetManager::Create<MaterialAsset>(path); !created)
         {
@@ -1239,7 +1059,7 @@ namespace ByteForge
 
     void AssetsPanel::CreateRenderPipeline()
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Render Pipeline", RenderPipelineExtension);
+        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Render Pipeline", RenderPipelineExtension);
 
         if (const auto created = AssetManager::Create<RenderPipelineAsset>(path); !created)
         {
@@ -1252,7 +1072,7 @@ namespace ByteForge
 
     void AssetsPanel::CreateShader(const ShaderDomain domain)
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory,
+        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory,
                                              domain == ShaderDomain::None ? "New Shader Include" : "New Shader",
                                              ShaderExtension);
 
@@ -1267,7 +1087,7 @@ namespace ByteForge
 
     void AssetsPanel::CreateTileset()
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory, "New Tileset", TilesetExtension);
+        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Tileset", TilesetExtension);
 
         if (const auto created = AssetManager::Create<TilesetAsset>(path); !created)
         {
@@ -1280,7 +1100,7 @@ namespace ByteForge
 
     void AssetsPanel::CreatePrefab(const Entity entity)
     {
-        const fs::path path = MakeUniquePath(m_CurrentDirectory, MakeFileStem(entity.GetTag()), PrefabExtension);
+        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, MakeFileStem(entity.GetTag()), PrefabExtension);
 
         if (const auto created = GetContext().CreatePrefab(entity, path); !created)
         {

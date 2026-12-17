@@ -70,12 +70,10 @@ namespace ByteForge
         void BeginRename(const Entry& entry);
         void CommitRename();
         void DrawRenameField(const ImVec2& position, f32 width, f32 bottom);
-        [[nodiscard]] bool RenameEntry(const fs::path& from);
         void CancelRename();
 
         void RequestDelete(const Entry& entry);
         void Delete(const fs::path& path);
-        [[nodiscard]] const char* GetDeleteBlocker(const fs::path& path) const;
 
         void DrawMoveTarget(const fs::path& directory);
         void MoveEntry(const fs::path& from, const fs::path& directory);
