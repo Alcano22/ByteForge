@@ -206,13 +206,18 @@ namespace ByteForge
         record(m_CommandBuffer);
         VK_CHECK(vkEndCommandBuffer(m_CommandBuffer));
 
-        const VkSubmitInfo submitInfo{
-            .sType              = VK_STRUCTURE_TYPE_SUBMIT_INFO,
-            .commandBufferCount = 1,
-            .pCommandBuffers    = &m_CommandBuffer
+        const VkCommandBufferSubmitInfo commandBufferInfo{
+            .sType         = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
+            .commandBuffer = m_CommandBuffer
         };
 
-        VK_CHECK(vkQueueSubmit(m_Device.GetGraphicsQueue(), 1, &submitInfo, m_Fence));
+        const VkSubmitInfo2 submitInfo{
+            .sType                  = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
+            .commandBufferInfoCount = 1,
+            .pCommandBufferInfos    = &commandBufferInfo
+        };
+
+        VK_CHECK(vkQueueSubmit2(m_Device.GetGraphicsQueue(), 1, &submitInfo, m_Fence));
         VK_CHECK(vkWaitForFences(m_Device.GetHandle(), 1, &m_Fence, VK_TRUE, UINT64_MAX));
         VK_CHECK(vkResetFences(m_Device.GetHandle(), 1, &m_Fence));
     }
