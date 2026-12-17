@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Engine/Core/Core.h"
-#include "Engine/Core/Error.h"
 #include "Engine/Core/NonCopyable.h"
 #include "Engine/Assets/AssetMetadata.h"
 #include "Engine/Assets/DirectoryWatcher.h"
@@ -79,6 +78,8 @@ namespace ByteForge
         static AssetSyncResult Synchronize(const FileChanges& changes);
 
         [[nodiscard]] static bool IsWatchedFile(const fs::path& relativePath);
+
+        [[nodiscard]] static bool Contains(UUID handle);
 
         [[nodiscard]] static bool TryGetMetadata(UUID handle, AssetMetadata& outMetadata);
         [[nodiscard]] static UUID GetHandle(const fs::path& relativePath);

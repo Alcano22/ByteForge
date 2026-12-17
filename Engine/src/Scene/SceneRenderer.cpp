@@ -90,11 +90,7 @@ namespace ByteForge
                 return std::nullopt;
 
             const TileData* tile = AssetManager::Load<TilesetAsset>(ref.Tileset)->FindTile(ref.Tile);
-            if (tile == nullptr)
-                return std::nullopt;
-
-            AssetMetadata metadata;
-            if (!AssetRegistry::TryGetMetadata(tile->Sprite, metadata))
+            if (tile == nullptr || !AssetRegistry::Contains(tile->Sprite))
                 return std::nullopt;
 
             const Ref<Sprite> sprite = AssetManager::LoadSprite(tile->Sprite);

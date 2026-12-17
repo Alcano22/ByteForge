@@ -417,6 +417,8 @@ namespace ByteForge
         return !IsMetaFile(relativePath) && !IsTemporaryFile(relativePath);
     }
 
+    bool AssetRegistry::Contains(const UUID handle) { return Current().m_Assets.contains(handle); }
+
     bool AssetRegistry::TryGetMetadata(const UUID handle, AssetMetadata& outMetadata)
     {
         const auto it = Current().m_Assets.find(handle);
