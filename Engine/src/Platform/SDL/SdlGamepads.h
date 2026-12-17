@@ -13,10 +13,12 @@
 #include <optional>
 
 struct SDL_Gamepad;
+union SDL_Event;
 
 namespace ByteForge
 {
     class Event;
+    class SdlSubsystem;
 
     class SdlGamepads final : public GamepadBackend, NonCopyable
     {
@@ -25,6 +27,9 @@ namespace ByteForge
 
         SdlGamepads();
         ~SdlGamepads() override;
+
+        void ProcessEvent(const SDL_Event& event, const EventCallbackFn& callback);
+        void Flush(const EventCallbackFn& callback);
 
         void Poll(const EventCallbackFn& callback);
 
@@ -85,6 +90,7 @@ namespace ByteForge
         void ResetTriggerEffects(u32 gamepad);
 
     private:
+        Scope<SdlSubsystem> m_Subsystem;
         std::array<Slot, MaxGamepads> m_Slots;
         bool m_Initialized = false;
     };

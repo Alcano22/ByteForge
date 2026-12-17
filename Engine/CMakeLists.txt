@@ -301,6 +301,7 @@ add_library(Engine SHARED
         src/Platform/Vulkan/VulkanStorageBuffer.cpp
         src/Platform/Vulkan/VulkanStorageTexture.cpp
         src/Platform/SDL/SdlGamepads.cpp
+        src/Platform/SDL/SdlSubsystem.cpp
 )
 
 target_compile_definitions(Engine PRIVATE

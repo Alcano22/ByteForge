@@ -1,4 +1,5 @@
 #include "Platform/SDL/SdlGamepads.h"
+#include "Platform/SDL/SdlSubsystem.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/RuntimePaths.h"
 #include "Engine/Core/Utf8.h"
@@ -128,13 +129,14 @@ namespace ByteForge
 
     SdlGamepads::SdlGamepads()
     {
-        SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
         SDL_SetHint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, "1");
 
-        if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD))
+        m_Subsystem = MakeScope<SdlSubsystem>(SDL_INIT_GAMEPAD);
+        if (!m_Subsystem->IsInitialized())
         {
             CORE_ERROR("Cannot initialize SDL gamepads, controllers are disabled: {}", SDL_GetError());
+            m_Subsystem.reset();
             return;
         }
 
@@ -153,8 +155,66 @@ namespace ByteForge
             ResetTriggerEffects(IndexOf(slot));
             SDL_CloseGamepad(slot.Handle);
         }
+    }
 
-        SDL_Quit();
+    void SdlGamepads::ProcessEvent(const SDL_Event& event, const EventCallbackFn& callback)
+    {
+        if (!m_Initialized) return;
+
+        switch (event.type)
+        {
+            case SDL_EVENT_GAMEPAD_ADDED:
+                Open(event.gdevice.which, callback);
+                break;
+
+            case SDL_EVENT_GAMEPAD_REMOVED:
+                Close(event.gdevice.which, callback);
+                break;
+
+            case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+            case SDL_EVENT_GAMEPAD_BUTTON_UP:
+                OnButton(event.gbutton.which, event.gbutton.button, event.gbutton.down, callback);
+                break;
+
+            case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+                OnAxis(event.gaxis.which, event.gaxis.axis, event.gaxis.value);
+                break;
+
+            case SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN:
+            case SDL_EVENT_GAMEPAD_TOUCHPAD_UP:
+            {
+                const bool down = static_cast<SDL_EventType>(event.type) == SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN;
+                OnTouch(event.gtouchpad.which, event.gtouchpad.touchpad, event.gtouchpad.finger, down,
+                        { event.gtouchpad.x, event.gtouchpad.y }, event.gtouchpad.pressure, callback);
+                break;
+            }
+
+            case SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION:
+                OnTouch(event.gtouchpad.which, event.gtouchpad.touchpad, event.gtouchpad.finger, std::nullopt,
+                        { event.gtouchpad.x, event.gtouchpad.y }, event.gtouchpad.pressure, callback);
+                break;
+
+            case SDL_EVENT_GAMEPAD_SENSOR_UPDATE:
+            {
+                const u64 timestamp = event.gsensor.sensor_timestamp != 0 ? event.gsensor.sensor_timestamp
+                                                                          : event.gsensor.timestamp;
+                OnSensor(event.gsensor.which, event.gsensor.sensor,
+                         { event.gsensor.data[0], event.gsensor.data[1], event.gsensor.data[2] }, timestamp);
+                break;
+            }
+
+            default:
+                break;
+        }
+    }
+
+    void SdlGamepads::Flush(const EventCallbackFn& callback)
+    {
+        if (!m_Initialized) return;
+
+        FlushAxes(callback);
+        FlushTouches(callback);
+        FlushMotion(callback);
     }
 
     void SdlGamepads::Poll(const EventCallbackFn& callback)
@@ -163,57 +223,9 @@ namespace ByteForge
 
         SDL_Event event;
         while (SDL_PollEvent(&event))
-        {
-            switch (event.type)
-            {
-                case SDL_EVENT_GAMEPAD_ADDED:
-                    Open(event.gdevice.which, callback);
-                    break;
+            ProcessEvent(event, callback);
 
-                case SDL_EVENT_GAMEPAD_REMOVED:
-                    Close(event.gdevice.which, callback);
-                    break;
-
-                case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-                case SDL_EVENT_GAMEPAD_BUTTON_UP:
-                    OnButton(event.gbutton.which, event.gbutton.button, event.gbutton.down, callback);
-                    break;
-
-                case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-                    OnAxis(event.gaxis.which, event.gaxis.axis, event.gaxis.value);
-                    break;
-
-                case SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN:
-                case SDL_EVENT_GAMEPAD_TOUCHPAD_UP:
-                {
-                    const bool down = static_cast<SDL_EventType>(event.type) == SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN;
-                    OnTouch(event.gtouchpad.which, event.gtouchpad.touchpad, event.gtouchpad.finger, down,
-                            { event.gtouchpad.x, event.gtouchpad.y }, event.gtouchpad.pressure, callback);
-                    break;
-                }
-
-                case SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION:
-                    OnTouch(event.gtouchpad.which, event.gtouchpad.touchpad, event.gtouchpad.finger, std::nullopt,
-                            { event.gtouchpad.x, event.gtouchpad.y }, event.gtouchpad.pressure, callback);
-                    break;
-
-                case SDL_EVENT_GAMEPAD_SENSOR_UPDATE:
-                {
-                    const u64 timestamp = event.gsensor.sensor_timestamp != 0 ? event.gsensor.sensor_timestamp
-                                                                              : event.gsensor.timestamp;
-                    OnSensor(event.gsensor.which, event.gsensor.sensor,
-                             { event.gsensor.data[0], event.gsensor.data[1], event.gsensor.data[2] }, timestamp);
-                    break;
-                }
-
-                default:
-                    break;
-            }
-        }
-
-        FlushAxes(callback);
-        FlushTouches(callback);
-        FlushMotion(callback);
+        Flush(callback);
     }
 
     GamepadType SdlGamepads::GetType(const u32 gamepad) const
