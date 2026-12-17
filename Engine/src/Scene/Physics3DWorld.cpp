@@ -1041,7 +1041,7 @@ namespace ByteForge
         CreateCharacter(entity);
     }
 
-    void Physics3DWorld::OnCharacterDestroyed(entt::registry& registry, const entt::entity handle)
+    void Physics3DWorld::OnCharacterDestroyed(entt::registry&, const entt::entity handle)
     {
         m_Impl->Characters.erase(handle);
     }

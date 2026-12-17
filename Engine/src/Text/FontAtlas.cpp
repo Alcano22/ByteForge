@@ -176,7 +176,8 @@ namespace ByteForge
                 for (int column = 0; column < width; ++column)
                 {
                     const float* source = glyph.Field(column, row);
-                    std::byte* target = &atlas.Pixels[(atlasRow * atlas.Width + glyph.X + column) * 4];
+                    const usize atlasColumn = glyph.X + static_cast<usize>(column);
+                    std::byte* target = &atlas.Pixels[(atlasRow * atlas.Width + atlasColumn) * 4];
 
                     target[0] = ToByte(source[0]);
                     target[1] = ToByte(source[1]);

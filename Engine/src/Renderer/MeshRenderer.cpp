@@ -38,12 +38,6 @@ namespace ByteForge
             glm::vec4 Map;
         };
 
-        constexpr u32 EnvironmentSpecularSize = 256;
-        constexpr u32 EnvironmentSpecularMips = 7;
-        constexpr u32 PrefilterSamples        = 128;
-        constexpr u32 BrdfLutSize             = 64;
-        constexpr u32 BrdfLutSamples          = 512;
-
         struct PrefilterDraw
         {
             glm::vec4 Params;
@@ -125,8 +119,6 @@ namespace ByteForge
             ambient[0] = glm::vec3(level / 0.282095f);
             return ambient;
         }
-
-        constexpr ImageFormat SceneCopyFormat = ImageFormat::RGBA16F;
 
         constexpr u32 MinShadowTile = 128;
         constexpr u32 CubeBorderTexels = 2;
