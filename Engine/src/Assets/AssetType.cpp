@@ -9,6 +9,7 @@
 #include "Engine/Assets/Tileset.h"
 #include "Engine/Assets/ShaderAsset.h"
 #include "Engine/Assets/ParticleSystem.h"
+#include "Engine/Assets/RenderPipeline.h"
 #include "Engine/Scene/SceneSerializer.h"
 #include "Engine/Scripting/Visual/ScriptGraph.h"
 #include "Engine/Core/StringUtils.h"
@@ -67,6 +68,8 @@ namespace ByteForge
             return AssetType::PhysicsMaterial3D;
         if (ext == ParticleSystemExtension)
             return AssetType::ParticleSystem;
+        if (ext == RenderPipelineExtension)
+            return AssetType::RenderPipeline;
 
         return AssetType::None;
     }

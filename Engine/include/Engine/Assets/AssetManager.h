@@ -15,6 +15,7 @@
 #include "Engine/Assets/Model.h"
 #include "Engine/Assets/ShaderAsset.h"
 #include "Engine/Assets/EnvironmentMapAsset.h"
+#include "Engine/Assets/RenderPipeline.h"
 #include "Engine/Scene/UUID.h"
 #include "Engine/Renderer/Mesh.h"
 
@@ -32,7 +33,8 @@
     X(InputActionsAsset)             \
     X(MaterialAsset)                 \
     X(TilesetAsset)                  \
-    X(ParticleSystemAsset)
+    X(ParticleSystemAsset)           \
+    X(RenderPipelineAsset)
 
 namespace ByteForge
 {

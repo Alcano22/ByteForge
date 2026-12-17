@@ -155,6 +155,7 @@ namespace ByteForge
             case AssetType::EnvironmentMap:     return EnvironmentMapSettings{};
             case AssetType::PhysicsMaterial3D:  return std::monostate{};
             case AssetType::ParticleSystem:     return std::monostate{};
+            case AssetType::RenderPipeline:     return std::monostate{};
             case AssetType::None:               break;
         }
         return std::monostate{};
@@ -295,6 +296,7 @@ namespace ByteForge
             }
             case AssetType::PhysicsMaterial3D:  return std::monostate{};
             case AssetType::ParticleSystem:     return std::monostate{};
+            case AssetType::RenderPipeline:     return std::monostate{};
             case AssetType::None:               break;
         }
 

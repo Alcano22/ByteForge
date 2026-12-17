@@ -7,6 +7,7 @@
 #include "Engine/Assets/PhysicsMaterial2D.h"
 #include "Engine/Assets/PhysicsMaterial3D.h"
 #include "Engine/Assets/ParticleSystem.h"
+#include "Engine/Assets/RenderPipeline.h"
 #include "Engine/Assets/Tileset.h"
 #include "Engine/Assets/AssetMetadata.h"
 #include "Engine/Assets/AssetType.h"
@@ -116,5 +117,15 @@ namespace ByteForge
 
         [[nodiscard]] static Result<ParticleSystemData> Parse(const nlohmann::json& json) { return ParseParticleSystem(json); }
         [[nodiscard]] static nlohmann::json Serialize(const ParticleSystemData& data) { return SerializeParticleSystem(data); }
+    };
+
+    template<>
+    struct DocumentAssetTraits<RenderPipelineAsset>
+    {
+        static constexpr AssetType Type = AssetType::RenderPipeline;
+        static constexpr std::string_view Name = "render pipeline";
+
+        [[nodiscard]] static Result<RenderPipelineData> Parse(const nlohmann::json& json) { return ParseRenderPipeline(json); }
+        [[nodiscard]] static nlohmann::json Serialize(const RenderPipelineData& data) { return SerializeRenderPipeline(data); }
     };
 }

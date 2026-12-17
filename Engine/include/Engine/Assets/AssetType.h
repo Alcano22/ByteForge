@@ -29,7 +29,8 @@ namespace ByteForge
         Shader,
         EnvironmentMap,
         PhysicsMaterial3D,
-        ParticleSystem
+        ParticleSystem,
+        RenderPipeline
     };
 
     BYTEFORGE_API const char* AssetTypeToString(AssetType type);

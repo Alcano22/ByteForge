@@ -90,6 +90,7 @@ add_executable(ByteForgeTests
         src/Assets/AsyncStoreTests.cpp
         src/Assets/ModelCacheTests.cpp
         src/Assets/ParticleSystemTests.cpp
+        src/Assets/RenderPipelineTests.cpp
         src/Project/ProjectTests.cpp
         src/Project/ProjectSettingsTests.cpp
         src/Project/RecentProjectsTests.cpp
