@@ -105,7 +105,6 @@ namespace ByteForge
         [[nodiscard]] static AssetRegistry& Current();
 
         static void WriteMeta(const fs::path& absolutePath, const AssetMetadata& metadata);
-        [[nodiscard]] static bool ReadMeta(const fs::path& metaPath, AssetMetadata& outMetadata);
 
         static void Register(const AssetMetadata& metadata);
         static void Forget(UUID handle);

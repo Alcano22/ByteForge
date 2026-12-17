@@ -2,6 +2,7 @@
 #include "Engine/Assets/Pak.h"
 #include "Engine/Assets/Model.h"
 #include "Assets/SubAssets.h"
+#include "Assets/MetaFile.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/FileSystem.h"
 #include "Engine/Core/Platform.h"
@@ -25,38 +26,6 @@ namespace ByteForge
             const auto [directoryIt, pathIt] = std::mismatch(directory.begin(), directory.end(),
                                                              path.begin(), path.end());
             return directoryIt == directory.end() && pathIt != path.end();
-        }
-
-        fs::path GetMetaPath(const fs::path& absolutePath)
-        {
-            fs::path metaPath = absolutePath;
-            metaPath += AssetRegistry::MetaExtension;
-            return metaPath;
-        }
-
-        bool ParseMeta(const nlohmann::json& data, AssetMetadata& outMetadata)
-        {
-            if (!data.is_object() || !data.contains("uuid") || !data.contains("type"))
-                return false;
-
-            try
-            {
-                outMetadata.Handle = UUID(data.at("uuid").get<u64>());
-                outMetadata.Type = AssetTypeFromString(data.at("type").get<std::string>());
-                outMetadata.Settings = DeserializeAssetSettings(outMetadata.Type,
-                                                                data.value("settings", nlohmann::json::object()));
-                return true;
-            } catch (const nlohmann::json::exception&)
-            {
-                return false;
-            }
-        }
-
-        bool ParseMetaBytes(const std::span<const std::byte> bytes, const std::string_view source,
-                            AssetMetadata& outMetadata)
-        {
-            const Result<nlohmann::json> json = ParseJson(bytes, source);
-            return json && ParseMeta(*json, outMetadata);
         }
 
         bool IsEngineData(const fs::path& path)
@@ -138,7 +107,7 @@ namespace ByteForge
             const Result<std::vector<std::byte>> meta = Current().m_Archive->Read(entry.Path + MetaExtension);
 
             AssetMetadata metadata;
-            if (!meta || !ParseMetaBytes(*meta, entry.Path, metadata))
+            if (!meta || !MetaFile::Parse(*meta, entry.Path, metadata))
             {
                 CORE_WARN("AssetRegistry: '{}' has no valid metadata in the archive and is skipped", entry.Path);
                 ++skipped;
@@ -172,10 +141,10 @@ namespace ByteForge
         }
 
         const fs::path absolutePath = Current().m_AssetRoot / relativePath;
-        const fs::path metaPath = GetMetaPath(absolutePath);
+        const fs::path metaPath = MetaFile::GetPath(absolutePath);
 
         AssetMetadata metadata;
-        if (!ReadMeta(metaPath, metadata))
+        if (!MetaFile::Read(metaPath, metadata))
         {
             metadata.Handle = UUID();
             metadata.Type = AssetTypeFromExtension(ToUtf8(absolutePath.extension()));
@@ -229,9 +198,9 @@ namespace ByteForge
         if (error)
             return Unexpected(error.message());
 
-        if (!isDirectory && fs::exists(GetMetaPath(source), error))
+        if (!isDirectory && fs::exists(MetaFile::GetPath(source), error))
         {
-            fs::rename(GetMetaPath(source), GetMetaPath(target), error);
+            fs::rename(MetaFile::GetPath(source), MetaFile::GetPath(target), error);
             if (error)
             {
                 std::error_code rollbackError;
@@ -279,7 +248,7 @@ namespace ByteForge
         if (Result<> trashed = Platform::MoveToTrash(absolute); !trashed)
             return trashed;
 
-        if (const fs::path metaPath = GetMetaPath(absolute); !isDirectory && fs::exists(metaPath, error))
+        if (const fs::path metaPath = MetaFile::GetPath(absolute); !isDirectory && fs::exists(metaPath, error))
         {
             if (const Result<> trashedMeta = Platform::MoveToTrash(metaPath); !trashedMeta)
                 CORE_WARN("AssetRegistry: '{}' stays next to the deleted asset: {}",
@@ -337,7 +306,7 @@ namespace ByteForge
             const fs::path absolute = Current().m_AssetRoot / change.Path;
 
             AssetMetadata metadata;
-            if (ReadMeta(GetMetaPath(absolute), metadata))
+            if (MetaFile::Read(MetaFile::GetPath(absolute), metadata))
             {
                 const auto moved = std::ranges::find(vanished, metadata.Handle, &std::pair<UUID, FileChange>::first);
                 if (moved != vanished.end())
@@ -370,7 +339,7 @@ namespace ByteForge
                     const auto moved = std::ranges::find_if(vanished, matches);
 
                     std::error_code error;
-                    fs::rename(GetMetaPath(Current().m_AssetRoot / moved->second.Path), GetMetaPath(absolute), error);
+                    fs::rename(MetaFile::GetPath(Current().m_AssetRoot / moved->second.Path), MetaFile::GetPath(absolute), error);
                     if (!error)
                     {
                         CORE_INFO("AssetRegistry: '{}' was renamed to '{}', its .meta moved along",
@@ -554,31 +523,8 @@ namespace ByteForge
 
     void AssetRegistry::WriteMeta(const fs::path& absolutePath, const AssetMetadata& metadata)
     {
-        if (IsPacked()) return;
-
-        nlohmann::json data;
-        data["uuid"] = static_cast<u64>(metadata.Handle);
-        data["type"] = AssetTypeToString(metadata.Type);
-        data["settings"] = SerializeAssetSettings(metadata.Settings);
-
-        if (const auto written = WriteJsonFile(GetMetaPath(absolutePath), data); !written)
-            CORE_ERROR("AssetRegistry: {}", written.error());
-    }
-
-    bool AssetRegistry::ReadMeta(const fs::path& metaPath, AssetMetadata& outMetadata)
-    {
-        std::error_code error;
-        if (!fs::exists(metaPath, error))
-            return false;
-
-        const Result<nlohmann::json> data = ReadJsonFile(metaPath);
-        if (!data)
-        {
-            CORE_ERROR("AssetRegistry: {}", data.error());
-            return false;
-        }
-
-        return ParseMeta(*data, outMetadata);
+        if (!IsPacked())
+            MetaFile::Write(absolutePath, metadata);
     }
 
     void AssetRegistry::Register(const AssetMetadata& metadata)
