@@ -1,0 +1,18 @@
+add_library(ByteScript STATIC
+        src/Diagnostics.cpp
+)
+
+target_include_directories(ByteScript PUBLIC include)
+
+target_link_libraries(ByteScript
+    PRIVATE
+        ByteForgeWarnings
+)
+
+add_executable(bsc tools/bsc/Main.cpp)
+
+target_link_libraries(bsc
+    PRIVATE
+        ByteScript
+        ByteForgeWarnings
+)
