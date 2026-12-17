@@ -2,6 +2,7 @@ find_package(Catch2 3 CONFIG REQUIRED)
 
 add_executable(ByteScriptTests
         DiagnosticsTests.cpp
+        LexerTests.cpp
 )
 
 target_link_libraries(ByteScriptTests

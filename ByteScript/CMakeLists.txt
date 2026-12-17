@@ -1,5 +1,7 @@
 add_library(ByteScript STATIC
         src/Diagnostics.cpp
+        src/Token.cpp
+        src/Lexer.cpp
 )
 
 target_include_directories(ByteScript PUBLIC include)
