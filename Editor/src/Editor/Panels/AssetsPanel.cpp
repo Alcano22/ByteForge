@@ -10,6 +10,7 @@
 
 #include <Engine/Core/Log.h>
 #include <Engine/Core/FileSystem.h>
+#include <Engine/Core/StringUtils.h>
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Assets/AssetType.h>
@@ -161,13 +162,6 @@ namespace ByteForge
                                "    }}\n"
                                "}}\n",
                                className);
-        }
-
-        std::string_view Trim(std::string_view text)
-        {
-            while (!text.empty() && text.front() == ' ') text.remove_prefix(1);
-            while (!text.empty() && text.back()  == ' ') text.remove_suffix(1);
-            return text;
         }
 
         std::string MakeFileStem(const std::string& name)

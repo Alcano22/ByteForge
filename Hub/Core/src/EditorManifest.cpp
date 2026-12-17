@@ -1,5 +1,7 @@
 #include "HubCore/EditorManifest.h"
 
+#include <Engine/Core/StringUtils.h>
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -18,15 +20,6 @@ namespace ByteForge::Hub
             {
                 return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
             });
-        }
-
-        std::string ToLower(std::string text)
-        {
-            std::ranges::transform(text, text.begin(), [](const unsigned char c)
-            {
-                return static_cast<char>(std::tolower(c));
-            });
-            return text;
         }
 
         Result<EditorPackage> ReadPackage(const nlohmann::json& data)

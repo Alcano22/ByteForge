@@ -2,6 +2,7 @@
 #include "HubCore/Archive.h"
 
 #include <Engine/Core/Utf8.h>
+#include <Engine/Core/StringUtils.h>
 
 #include <nlohmann/json.hpp>
 
@@ -22,15 +23,6 @@ namespace ByteForge::Hub
         fs::path GetWorkPath(const fs::path& directory, const std::string_view suffix)
         {
             return directory.parent_path() / PathFromUtf8(std::format(".{}{}", ToUtf8(directory.filename()), suffix));
-        }
-
-        std::string ToLower(std::string text)
-        {
-            std::ranges::transform(text, text.begin(), [](const unsigned char c)
-            {
-                return static_cast<char>(std::tolower(c));
-            });
-            return text;
         }
 
         bool IsSha512(const std::string_view text)
