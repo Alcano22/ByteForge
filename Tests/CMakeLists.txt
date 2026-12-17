@@ -59,7 +59,6 @@ add_executable(ByteForgeTests
         src/Scripting/ScriptGraphWildcardTests.cpp
         src/Scripting/ScriptGraphEventTests.cpp
         src/Scripting/ScriptGraphFunctionTests.cpp
-        src/Scripting/ScriptGraphFunctionTests.cpp
         src/Scripting/ScriptGraphWatchTests.cpp
         src/Scripting/ScriptEnumTests.cpp
         src/Scripting/ScriptFieldOverrideTests.cpp
