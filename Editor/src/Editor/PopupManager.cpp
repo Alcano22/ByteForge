@@ -1,7 +1,5 @@
 #include "Editor/PopupManager.h"
 
-#include <GLFW/glfw3.h>
-
 #include <chrono>
 #include <format>
 #include <utility>
@@ -12,16 +10,19 @@ namespace ByteForge
     {
         constexpr f32 ProgressBarWidth = 360.0f;
 
-        void KeepInFront(const ImGuiViewport* modal)
+        void KeepInFront(ImGuiViewport* modal)
         {
             if (modal == nullptr || modal == ImGui::GetMainViewport() || modal->PlatformHandle == nullptr) return;
 
-            for (const ImGuiViewport* viewport : ImGui::GetPlatformIO().Viewports)
+            const ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
+            if (!platform.Platform_GetWindowFocus || !platform.Platform_SetWindowFocus) return;
+
+            for (ImGuiViewport* viewport : platform.Viewports)
             {
                 if (viewport == modal || viewport->PlatformHandle == nullptr) continue;
-                if (glfwGetWindowAttrib(static_cast<GLFWwindow*>(viewport->PlatformHandle), GLFW_FOCUSED)) continue;
+                if (!platform.Platform_GetWindowFocus(viewport)) continue;
 
-                glfwFocusWindow(static_cast<GLFWwindow*>(modal->PlatformHandle));
+                platform.Platform_SetWindowFocus(modal);
                 return;
             }
         }
