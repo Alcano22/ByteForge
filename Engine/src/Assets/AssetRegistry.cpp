@@ -1,6 +1,5 @@
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Pak.h"
-#include "Engine/Assets/Model.h"
 #include "Assets/SubAssets.h"
 #include "Assets/MetaFile.h"
 #include "Engine/Core/Log.h"
@@ -12,7 +11,6 @@
 
 #include <algorithm>
 #include <format>
-#include <span>
 #include <system_error>
 
 namespace ByteForge
