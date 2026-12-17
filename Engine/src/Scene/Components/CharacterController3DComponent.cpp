@@ -1,5 +1,6 @@
 #include "Engine/Scene/Components/CharacterController3DComponent.h"
 #include "Scripting/ScriptValueJson.h"
+#include "Core/JsonUtils.h"
 
 #include <nlohmann/json.hpp>
 
@@ -9,15 +10,6 @@
 namespace ByteForge
 {
     using namespace JsonValue;
-
-    namespace
-    {
-        f32 ReadFinite(const nlohmann::json& json, const char* key, const f32 fallback, const f32 min)
-        {
-            const f32 value = json.value(key, fallback);
-            return std::isfinite(value) ? std::max(value, min) : fallback;
-        }
-    }
 
     void CharacterController3DComponent::Write(const CharacterController3DComponent& component, nlohmann::json& json)
     {

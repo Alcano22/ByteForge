@@ -1,5 +1,6 @@
 #include "Engine/Assets/AssetSettings.h"
 #include "Engine/Core/Log.h"
+#include "Core/JsonUtils.h"
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -37,18 +38,6 @@ namespace ByteForge
             if (!data.contains(key) || !data.at(key).is_number())
                 return fallback;
             return data.at(key).get<f32>();
-        }
-
-        glm::vec2 Vec2Or(const nlohmann::json& data, const char* key, const glm::vec2 fallback)
-        {
-            if (!data.contains(key))
-                return fallback;
-
-            const nlohmann::json& value = data.at(key);
-            if (!value.is_array() || value.size() != 2 || !value[0].is_number() || !value[1].is_number())
-                return fallback;
-
-            return { value[0].get<f32>(), value[1].get<f32>() };
         }
 
         nlohmann::json WriteIndexMap(const std::map<u32, UUID>& map, const char* indexKey)

@@ -1,5 +1,6 @@
 #include "Engine/Scene/Components/Light2DComponent.h"
 #include "Engine/Core/Log.h"
+#include "Core/JsonUtils.h"
 #include "Scripting/ScriptValueJson.h"
 
 #include <magic_enum/magic_enum.hpp>
@@ -16,12 +17,6 @@ namespace ByteForge
 
     namespace
     {
-        f32 ReadNonNegative(const nlohmann::json& json, const char* key, const f32 fallback)
-        {
-            const f32 value = json.value(key, fallback);
-            return std::isfinite(value) ? std::max(value, 0.0f) : fallback;
-        }
-
         f32 ReadAngle(const nlohmann::json& json, const char* key, const f32 fallback)
         {
             return std::min(ReadNonNegative(json, key, fallback), Light2DComponent::MaxAngle);

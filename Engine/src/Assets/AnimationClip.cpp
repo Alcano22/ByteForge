@@ -1,5 +1,6 @@
 #include "Engine/Assets/AnimationClip.h"
 #include "Engine/Assets/AssetManager.h"
+#include "Core/JsonUtils.h"
 
 #include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
@@ -19,15 +20,6 @@ namespace ByteForge
         nlohmann::json ToJson(const glm::vec2& value)
         {
             return nlohmann::json::array({ value.x, value.y });
-        }
-
-        glm::vec2 Vec2Or(const nlohmann::json& data, const char* key, const glm::vec2& fallback)
-        {
-            const auto it = data.find(key);
-            if (it == data.end() || !it->is_array() || it->size() != 2)
-                return fallback;
-
-            return { (*it)[0].get<f32>(), (*it)[1].get<f32>() };
         }
     }
 

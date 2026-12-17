@@ -1,6 +1,7 @@
 #include "Engine/Scene/Components/Rigidbody3DComponent.h"
 #include "Engine/Scene/Physics3DWorld.h"
 #include "Scene/Components/ComponentJson.h"
+#include "Core/JsonUtils.h"
 
 #include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
@@ -31,12 +32,6 @@ namespace ByteForge
                 axes[i] = value.is_boolean() && value.get<bool>();
             }
             return axes;
-        }
-
-        f32 ReadFinite(const nlohmann::json& json, const char* key, const f32 fallback, const f32 min)
-        {
-            const f32 value = json.value(key, fallback);
-            return std::isfinite(value) ? std::max(value, min) : fallback;
         }
     }
 
