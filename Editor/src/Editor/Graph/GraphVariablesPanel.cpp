@@ -3,6 +3,7 @@
 #include "Editor/Graph/GraphTheme.h"
 #include "Editor/Overloaded.h"
 
+#include <Engine/Core/StringUtils.h>
 #include <Engine/Scripting/Visual/GraphSchema.h>
 
 #include <glm/gtc/type_ptr.hpp>
@@ -30,12 +31,12 @@ namespace ByteForge
             }));
         }
 
-        std::string MakeUniqueName(const ScriptGraph& graph)
+        std::string FreeVariableName(const ScriptGraph& graph)
         {
-            std::string name = NewVariableName;
-            for (i32 suffix = 2; graph.FindVariable(name) != nullptr; ++suffix)
-                name = std::format("{}{}", NewVariableName, suffix);
-            return name;
+            return MakeUniqueName(NewVariableName, [&graph](const std::string& name)
+            {
+                return graph.FindVariable(name) != nullptr;
+            }, "");
         }
 
         void DrawTypeDot(const PinType& type)
@@ -312,7 +313,7 @@ namespace ByteForge
 
     void GraphVariablesPanel::AddVariable(GraphDocument& document)
     {
-        const std::string name = MakeUniqueName(document.GetGraph());
+        const std::string name = FreeVariableName(document.GetGraph());
 
         std::optional<UUID> added;
         document.Edit("Add Variable", [&](ScriptGraph& graph)

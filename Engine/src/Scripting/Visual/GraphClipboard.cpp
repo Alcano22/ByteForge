@@ -2,6 +2,8 @@
 #include "Engine/Scripting/Visual/GraphSchema.h"
 #include "Engine/Scripting/Visual/ScriptGraphSerializer.h"
 
+#include <Engine/Core/StringUtils.h>
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -112,15 +114,10 @@ namespace ByteForge
 
         std::string FreeEventName(const ScriptGraph& graph, const std::string& name)
         {
-            if (graph.FindEvent(std::string_view(name)) == nullptr)
-                return name;
-
-            for (u32 suffix = 2;; ++suffix)
+            return MakeUniqueName(name, [&graph](const std::string& candidate)
             {
-                std::string candidate = std::format("{} {}", name, suffix);
-                if (graph.FindEvent(std::string_view(candidate)) == nullptr)
-                    return candidate;
-            }
+                return graph.FindEvent(std::string_view(candidate)) != nullptr;
+            }, "");
         }
 
         Result<UUID> MatchEvent(ScriptGraph& target, const GraphCustomEvent& source)
@@ -165,15 +162,10 @@ namespace ByteForge
 
         std::string FreeFunctionName(const ScriptGraph& graph, const std::string& name)
         {
-            if (graph.FindFunction(std::string_view(name)) == nullptr)
-                return name;
-
-            for (u32 suffix = 2;; ++suffix)
+            return MakeUniqueName(name, [&graph](const std::string& candidate)
             {
-                std::string candidate = std::format("{} {}", name, suffix);
-                if (graph.FindFunction(std::string_view(candidate)) == nullptr)
-                    return candidate;
-            }
+                return graph.FindFunction(std::string_view(candidate)) != nullptr;
+            }, "");
         }
 
         Result<UUID> MatchFunction(ScriptGraph& target, const GraphFunction& source)

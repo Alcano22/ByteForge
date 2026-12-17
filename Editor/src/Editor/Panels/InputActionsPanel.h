@@ -3,6 +3,7 @@
 #include "Editor/EditorPanel.h"
 
 #include <Engine/Core/Core.h>
+#include <Engine/Core/StringUtils.h>
 #include <Engine/Assets/InputActions.h>
 #include <Engine/Scene/UUID.h>
 

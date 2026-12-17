@@ -934,18 +934,16 @@ namespace ByteForge
     void AssetsPanel::CreateScript()
     {
         const fs::path& root = AssetRegistry::GetAssetRoot();
-        std::error_code error;
 
-        fs::path path;
-        for (i32 index = 0;; ++index)
+        const std::string className = MakeUniqueName("NewScript", [&](const std::string& candidate)
         {
-            const std::string name = index == 0 ? "NewScript.cs" : std::format("NewScript{}.cs", index);
-            path = m_CurrentDirectory / PathFromUtf8(name);
-            if (!fs::exists(root / path, error))
-                break;
-        }
+            std::error_code error;
+            return fs::exists(root / m_CurrentDirectory / PathFromUtf8(candidate + ".cs"), error);
+        }, "");
 
-        if (const Result<> written = WriteFileAtomic(root / path, MakeScriptSource(ToUtf8(path.stem()))); !written)
+        const fs::path path = m_CurrentDirectory / PathFromUtf8(className + ".cs");
+
+        if (const Result<> written = WriteFileAtomic(root / path, MakeScriptSource(className)); !written)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), written.error());
             return;

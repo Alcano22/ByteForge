@@ -1,6 +1,8 @@
 #include "Editor/Graph/GraphEventsPanel.h"
 #include "Editor/EditorWidgets.h"
 
+#include <Engine/Core/StringUtils.h>
+
 #include <imgui_stdlib.h>
 
 #include <algorithm>
@@ -17,10 +19,10 @@ namespace ByteForge
 
         std::string FreeEventName(const ScriptGraph& graph)
         {
-            std::string name = NewEventName;
-            for (i32 suffix = 2; graph.FindEvent(std::string_view(name)) != nullptr; ++suffix)
-                name = std::format("{}{}", NewEventName, suffix);
-            return name;
+            return MakeUniqueName(NewEventName, [&graph](const std::string& name)
+            {
+                return graph.FindEvent(std::string_view(name)) != nullptr;
+            }, "");
         }
 
         usize CountUses(const ScriptGraph& graph, const UUID event)

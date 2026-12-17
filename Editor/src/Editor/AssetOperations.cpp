@@ -1,8 +1,9 @@
 #include "Editor/AssetOperations.h"
 #include "Editor/EditorContext.h"
 
-#include <Engine/Core/FileSystem.h>
 #include <Engine/Core/Log.h>
+#include <Engine/Core/FileSystem.h>
+#include <Engine/Core/StringUtils.h>
 #include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Assets/AssetType.h>
 
@@ -199,16 +200,14 @@ namespace ByteForge
     fs::path AssetOperations::MakeUniquePath(const fs::path& directory, const std::string_view stem,
                                              const std::string_view extension)
     {
-        const fs::path& root = AssetRegistry::GetAssetRoot();
-        std::error_code error;
+        const fs::path folder = AssetRegistry::GetAssetRoot() / directory;
 
-        for (i32 index = 0;; ++index)
+        const std::string name = MakeUniqueName(stem, [&](const std::string& candidate)
         {
-            const std::string name = index == 0 ? std::format("{}{}", stem, extension)
-                                                : std::format("{} {}{}", stem, index, extension);
-            fs::path candidate = directory / PathFromUtf8(name);
-            if (!fs::exists(root / candidate, error))
-                return candidate;
-        }
+            std::error_code error;
+            return fs::exists(folder / PathFromUtf8(std::format("{}{}", candidate, extension)), error);
+        });
+
+        return directory / PathFromUtf8(std::format("{}{}", name, extension));
     }
 }

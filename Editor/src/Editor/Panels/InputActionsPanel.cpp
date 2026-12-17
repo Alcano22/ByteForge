@@ -88,22 +88,12 @@ namespace ByteForge
         const char* DisplayName(const std::string& name) { return name.empty() ? "<unnamed>" : name.c_str(); }
 
         template<typename T>
-        std::string MakeUniqueName(const std::vector<T>& items, const std::string& base)
+        std::string MakeUniqueItemName(const std::vector<T>& items, const std::string& base)
         {
-            const auto taken = [&items](const std::string& name)
+            return MakeUniqueName(base, [&items](const std::string& name)
             {
                 return std::ranges::any_of(items, [&name](const T& item) { return item.Name == name; });
-            };
-
-            if (!taken(base))
-                return base;
-
-            for (u32 suffix = 1;; ++suffix)
-            {
-                std::string candidate = std::format("{} {}", base, suffix);
-                if (!taken(candidate))
-                    return candidate;
-            }
+            });
         }
 
         bool HeaderWithAddButton(const char* title, const char* buttonId, const bool enabled)
@@ -715,7 +705,7 @@ namespace ByteForge
 
         m_Working.Maps.push_back(InputActionMapData{
             .Id   = UUID(),
-            .Name = MakeUniqueName(m_Working.Maps, "New Map")
+            .Name = MakeUniqueItemName(m_Working.Maps, "New Map")
         });
 
         m_SelectedMap = m_Working.Maps.size() - 1;
@@ -747,7 +737,7 @@ namespace ByteForge
         InputActionMapData& map = *GetSelectedMap();
         map.Actions.push_back(InputActionData{
             .Id   = UUID(),
-            .Name = MakeUniqueName(map.Actions, "New Action"),
+            .Name = MakeUniqueItemName(map.Actions, "New Action"),
             .Type = InputActionType::Button
         });
 

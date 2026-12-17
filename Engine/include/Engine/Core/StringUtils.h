@@ -4,8 +4,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace ByteForge
 {
@@ -75,5 +77,15 @@ namespace ByteForge
             result += i == 0 ? static_cast<char>(std::toupper(static_cast<u8>(str[i]))) : str[i];
         }
         return result;
+    }
+
+    template<typename TIsTaken>
+    [[nodiscard]] std::string MakeUniqueName(const std::string_view base, TIsTaken&& isTaken,
+                                             const std::string_view separator = " ")
+    {
+        std::string name(base);
+        for (u32 suffix = 2; isTaken(std::as_const(name)); ++suffix)
+            name = std::format("{}{}{}", base, separator, suffix);
+        return name;
     }
 }

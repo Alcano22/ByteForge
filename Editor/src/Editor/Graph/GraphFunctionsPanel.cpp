@@ -1,6 +1,8 @@
 #include "Editor/Graph/GraphFunctionsPanel.h"
 #include "Editor/EditorWidgets.h"
 
+#include <Engine/Core/StringUtils.h>
+
 #include <imgui_stdlib.h>
 
 #include <algorithm>
@@ -17,10 +19,10 @@ namespace ByteForge
 
         std::string FreeFunctionName(const ScriptGraph& graph)
         {
-            std::string name = NewFunctionName;
-            for (i32 suffix = 2; graph.FindFunction(std::string_view(name)) != nullptr; ++suffix)
-                name = std::format("{}{}", NewFunctionName, suffix);
-            return name;
+            return MakeUniqueName(NewFunctionName, [&graph](const std::string& name)
+            {
+                return graph.FindFunction(std::string_view(name)) != nullptr;
+            }, "");
         }
 
         usize CountCalls(const ScriptGraph& graph, const UUID function)
