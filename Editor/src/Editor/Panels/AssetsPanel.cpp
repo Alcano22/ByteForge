@@ -183,6 +183,44 @@ namespace ByteForge
             return trimmed.empty() || trimmed == "." || trimmed == ".." ? "New Prefab" : trimmed;
         }
 
+        struct AssetTemplate
+        {
+            const char* Label;
+            std::string_view Stem;
+            std::string_view Extension;
+            Result<UUID> (*Create)(const fs::path&);
+        };
+
+        const AssetTemplate SceneTemplate{ "Scene", "New Scene", SceneExtension, &AssetManager::CreateScene };
+
+        const AssetTemplate ScriptGraphTemplate{
+            "Script Graph", "New Script Graph", ScriptGraphExtension, &AssetManager::CreateScriptGraph
+        };
+
+        const AssetTemplate RenderingTemplates[] = {
+            { "Material",        "New Material",        MaterialExtension,       &AssetManager::Create<MaterialAsset> },
+            { "Render Pipeline", "New Render Pipeline", RenderPipelineExtension, &AssetManager::Create<RenderPipelineAsset> }
+        };
+
+        const AssetTemplate ShaderTemplates[] = {
+            { "Sprite Shader", "New Shader", ShaderExtension,
+              [](const fs::path& path) { return AssetManager::CreateShader(path, ShaderDomain::Sprite); } },
+            { "Mesh Shader", "New Shader", ShaderExtension,
+              [](const fs::path& path) { return AssetManager::CreateShader(path, ShaderDomain::Mesh); } },
+            { "Shader Include", "New Shader Include", ShaderExtension,
+              [](const fs::path& path) { return AssetManager::CreateShader(path, ShaderDomain::None); } }
+        };
+
+        const AssetTemplate DataTemplates[] = {
+            { "Tileset",             "New Tileset",             TilesetExtension,            &AssetManager::Create<TilesetAsset> },
+            { "Particle System",     "New Particle System",     ParticleSystemExtension,     &AssetManager::Create<ParticleSystemAsset> },
+            { "Physics Material 2D", "New Physics Material 2D", PhysicsMaterial2DExtension,  &AssetManager::Create<PhysicsMaterial2DAsset> },
+            { "Physics Material 3D", "New Physics Material 3D", PhysicsMaterial3DExtension,  &AssetManager::Create<PhysicsMaterial3DAsset> },
+            { "Animation Clip",      "New Animation",           AnimationClipExtension,      &AssetManager::Create<AnimationClipAsset> },
+            { "Animator Controller", "New Animator",            AnimatorControllerExtension, &AssetManager::Create<AnimatorControllerAsset> },
+            { "Input Actions",       "New Input Actions",       InputActionsExtension,       &AssetManager::Create<InputActionsAsset> }
+        };
+
         bool HasSheetSprites(const UUID texture)
         {
             AssetMetadata metadata;
@@ -825,55 +863,39 @@ namespace ByteForge
         constexpr ImGuiPopupFlags flags = ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems;
         if (!ImGui::BeginPopupContextWindow("##contentMenu", flags)) return;
 
+        const auto item = [this](const AssetTemplate& asset)
+        {
+            if (ImGui::MenuItem(asset.Label))
+                CreateAsset(asset.Stem, asset.Extension, asset.Create);
+        };
+
         if (ImGui::BeginMenu("Create"))
         {
             if (ImGui::MenuItem("Folder"))
                 CreateFolder();
 
             ImGui::Separator();
-
-            if (ImGui::MenuItem("Scene"))
-                CreateScene();
-
+            item(SceneTemplate);
             ImGui::Separator();
 
             if (ImGui::MenuItem("C# Script"))
                 CreateScript();
-            if (ImGui::MenuItem("Script Graph"))
-                CreateScriptGraph();
+            item(ScriptGraphTemplate);
 
             ImGui::Separator();
 
-            if (ImGui::MenuItem("Material"))
-                CreateMaterial();
-            if (ImGui::MenuItem("Render Pipeline"))
-                CreateRenderPipeline();
+            for (const AssetTemplate& asset : RenderingTemplates)
+                item(asset);
 
             if (ImGui::BeginMenu("Shader"))
             {
-                if (ImGui::MenuItem("Sprite Shader"))
-                    CreateShader(ShaderDomain::Sprite);
-                if (ImGui::MenuItem("Mesh Shader"))
-                    CreateShader(ShaderDomain::Mesh);
-                if (ImGui::MenuItem("Shader Include"))
-                    CreateShader(ShaderDomain::None);
+                for (const AssetTemplate& asset : ShaderTemplates)
+                    item(asset);
                 ImGui::EndMenu();
             }
 
-            if (ImGui::MenuItem("Tileset"))
-                CreateTileset();
-            if (ImGui::MenuItem("Particle System"))
-                CreateParticleSystem();
-            if (ImGui::MenuItem("Physics Material 2D"))
-                CreatePhysicsMaterial2D();
-            if (ImGui::MenuItem("Physics Material 3D"))
-                CreatePhysicsMaterial3D();
-            if (ImGui::MenuItem("Animation Clip"))
-                CreateAnimationClip();
-            if (ImGui::MenuItem("Animator Controller"))
-                CreateAnimatorController();
-            if (ImGui::MenuItem("Input Actions"))
-                CreateInputActions();
+            for (const AssetTemplate& asset : DataTemplates)
+                item(asset);
 
             ImGui::EndMenu();
         }
@@ -914,89 +936,12 @@ namespace ByteForge
         RenameAfterRefresh(*path);
     }
 
-    void AssetsPanel::CreatePhysicsMaterial2D()
+    void AssetsPanel::CreateAsset(const std::string_view stem, const std::string_view extension,
+                                  const AssetFactory& create)
     {
-        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Physics Material 2D", PhysicsMaterial2DExtension);
+        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, stem, extension);
 
-        if (const auto created = AssetManager::Create<PhysicsMaterial2DAsset>(path); !created)
-        {
-            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
-            return;
-        }
-
-        RenameAfterRefresh(path);
-    }
-
-    void AssetsPanel::CreatePhysicsMaterial3D()
-    {
-        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Physics Material 3D", PhysicsMaterial3DExtension);
-
-        if (const auto created = AssetManager::Create<PhysicsMaterial3DAsset>(path); !created)
-        {
-            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
-            return;
-        }
-
-        RenameAfterRefresh(path);
-    }
-
-    void AssetsPanel::CreateParticleSystem()
-    {
-        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Particle System", ParticleSystemExtension);
-
-        if (const auto created = AssetManager::Create<ParticleSystemAsset>(path); !created)
-        {
-            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
-            return;
-        }
-
-        RenameAfterRefresh(path);
-    }
-
-    void AssetsPanel::CreateAnimationClip()
-    {
-        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Animation", AnimationClipExtension);
-
-        if (const auto created = AssetManager::Create<AnimationClipAsset>(path); !created)
-        {
-            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
-            return;
-        }
-
-        RenameAfterRefresh(path);
-    }
-
-    void AssetsPanel::CreateAnimatorController()
-    {
-        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Animator", AnimatorControllerExtension);
-
-        if (const auto created = AssetManager::Create<AnimatorControllerAsset>(path); !created)
-        {
-            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
-            return;
-        }
-
-        RenameAfterRefresh(path);
-    }
-
-    void AssetsPanel::CreateScriptGraph()
-    {
-        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Script Graph", ScriptGraphExtension);
-
-        if (const auto created = AssetManager::CreateScriptGraph(path); !created)
-        {
-            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
-            return;
-        }
-
-        RenameAfterRefresh(path);
-    }
-
-    void AssetsPanel::CreateInputActions()
-    {
-        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Input Actions", InputActionsExtension);
-
-        if (const auto created = AssetManager::Create<InputActionsAsset>(path); !created)
+        if (const Result<UUID> created = create(path); !created)
         {
             APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
             return;
@@ -1031,84 +976,12 @@ namespace ByteForge
         RenameAfterRefresh(path);
     }
 
-    void AssetsPanel::CreateScene()
-    {
-        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Scene", SceneExtension);
-
-        if (const auto created = AssetManager::CreateScene(path); !created)
-        {
-            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
-            return;
-        }
-
-        RenameAfterRefresh(path);
-    }
-
-    void AssetsPanel::CreateMaterial()
-    {
-        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Material", MaterialExtension);
-
-        if (const auto created = AssetManager::Create<MaterialAsset>(path); !created)
-        {
-            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
-            return;
-        }
-
-        RenameAfterRefresh(path);
-    }
-
-    void AssetsPanel::CreateRenderPipeline()
-    {
-        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Render Pipeline", RenderPipelineExtension);
-
-        if (const auto created = AssetManager::Create<RenderPipelineAsset>(path); !created)
-        {
-            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
-            return;
-        }
-
-        RenameAfterRefresh(path);
-    }
-
-    void AssetsPanel::CreateShader(const ShaderDomain domain)
-    {
-        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory,
-                                             domain == ShaderDomain::None ? "New Shader Include" : "New Shader",
-                                             ShaderExtension);
-
-        if (const auto created = AssetManager::CreateShader(path, domain); !created)
-        {
-            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
-            return;
-        }
-
-        RenameAfterRefresh(path);
-    }
-
-    void AssetsPanel::CreateTileset()
-    {
-        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, "New Tileset", TilesetExtension);
-
-        if (const auto created = AssetManager::Create<TilesetAsset>(path); !created)
-        {
-            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
-            return;
-        }
-
-        RenameAfterRefresh(path);
-    }
-
     void AssetsPanel::CreatePrefab(const Entity entity)
     {
-        const fs::path path = AssetOperations::MakeUniquePath(m_CurrentDirectory, MakeFileStem(entity.GetTag()), PrefabExtension);
-
-        if (const auto created = GetContext().CreatePrefab(entity, path); !created)
+        CreateAsset(MakeFileStem(entity.GetTag()), PrefabExtension, [&](const fs::path& path)
         {
-            APP_ERROR("Cannot create '{}': {}", ToGenericUtf8(path), created.error());
-            return;
-        }
-
-        RenameAfterRefresh(path);
+            return GetContext().CreatePrefab(entity, path);
+        });
     }
 
     void AssetsPanel::RenameAfterRefresh(fs::path path)

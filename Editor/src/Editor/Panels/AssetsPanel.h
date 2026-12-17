@@ -4,6 +4,7 @@
 #include "Editor/EditorIcons.h"
 
 #include <Engine/Core/Core.h>
+#include <Engine/Core/Error.h>
 #include <Engine/Assets/TextureAsset.h>
 #include <Engine/Assets/AssetType.h>
 #include <Engine/Assets/Sprite.h>
@@ -16,8 +17,10 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -80,19 +83,11 @@ namespace ByteForge
 
         void DrawContextMenu();
         void CreateFolder();
-        void CreatePhysicsMaterial2D();
-        void CreatePhysicsMaterial3D();
-        void CreateAnimationClip();
-        void CreateAnimatorController();
-        void CreateScriptGraph();
-        void CreateInputActions();
+
+        using AssetFactory = std::function<Result<UUID>(const fs::path&)>;
+        void CreateAsset(std::string_view stem, std::string_view extension, const AssetFactory& create);
+
         void CreateScript();
-        void CreateScene();
-        void CreateMaterial();
-        void CreateRenderPipeline();
-        void CreateShader(ShaderDomain domain);
-        void CreateTileset();
-        void CreateParticleSystem();
         void CreatePrefab(Entity entity);
 
         void RenameAfterRefresh(fs::path path);
