@@ -607,4 +607,29 @@ namespace ByteForge
             return entry != nullptr && entry->Function == function;
         });
     }
+
+    bool HasEventNode(const ScriptGraph& graph, const GraphEvent event)
+    {
+        return std::ranges::any_of(graph.GetNodes(), [event](const GraphNode& node)
+        {
+            const auto* data = std::get_if<EventNode>(&node.Data);
+            return data != nullptr && data->Event == event;
+        });
+    }
+
+    usize CountVariableUses(const ScriptGraph& graph, const UUID variable)
+    {
+        return static_cast<usize>(std::ranges::count_if(graph.GetNodes(), [variable](const GraphNode& node)
+        {
+            return UsesVariable(node, variable);
+        }));
+    }
+
+    usize CountEventUses(const ScriptGraph& graph, const UUID event)
+    {
+        return static_cast<usize>(std::ranges::count_if(graph.GetNodes(), [event](const GraphNode& node)
+        {
+            return UsesEvent(node, event);
+        }));
+    }
 }

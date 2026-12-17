@@ -269,4 +269,8 @@ namespace ByteForge
 
     [[nodiscard]] BYTEFORGE_API bool HasEventEntry(const ScriptGraph& graph, UUID event);
     [[nodiscard]] BYTEFORGE_API bool HasFunctionEntry(const ScriptGraph& graph, UUID function);
+
+    [[nodiscard]] BYTEFORGE_API bool HasEventNode(const ScriptGraph& graph, GraphEvent event);
+    [[nodiscard]] BYTEFORGE_API usize CountVariableUses(const ScriptGraph& graph, UUID variable);
+    [[nodiscard]] BYTEFORGE_API usize CountEventUses(const ScriptGraph& graph, UUID event);
 }

@@ -23,15 +23,6 @@ namespace ByteForge
         constexpr f32 PaletteWidth = 280.0f;
         constexpr f32 ListHeight   = 320.0f;
 
-        bool HasEvent(const ScriptGraph& graph, const GraphEvent event)
-        {
-            return std::ranges::any_of(graph.GetNodes(), [event](const GraphNode& node)
-            {
-                const auto* data = std::get_if<EventNode>(&node.Data);
-                return data != nullptr && data->Event == event;
-            });
-        }
-
         bool CanConnectTo(const NodeSignature& signature, const PaletteContext& context)
         {
             return std::ranges::any_of(signature.Pins, [&](const PinInfo& pin)
@@ -87,7 +78,7 @@ namespace ByteForge
         {
             for (const GraphEvent event : magic_enum::enum_values<GraphEvent>())
             {
-                if (!HasEvent(graph, event))
+                if (!HasEventNode(graph, event))
                     add(EventNode{ event });
             }
 

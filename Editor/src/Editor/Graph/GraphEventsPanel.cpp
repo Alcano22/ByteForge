@@ -24,14 +24,6 @@ namespace ByteForge
                 return graph.FindEvent(std::string_view(name)) != nullptr;
             }, "");
         }
-
-        usize CountUses(const ScriptGraph& graph, const UUID event)
-        {
-            return static_cast<usize>(std::ranges::count_if(graph.GetNodes(), [event](const GraphNode& node)
-            {
-                return UsesEvent(node, event);
-            }));
-        }
     }
 
     void GraphEventsPanel::Draw(GraphDocument& document)
@@ -139,7 +131,7 @@ namespace ByteForge
             EditorUI::ErrorTextWrapped("%s", m_Error.c_str());
 
         ImGui::Spacing();
-        const usize uses = CountUses(document.GetGraph(), event.Id);
+        const usize uses = CountEventUses(document.GetGraph(), event.Id);
         ImGui::TextDisabled("Used by %zu node(s)", uses);
 
         if (ImGui::Button("Delete Event"))

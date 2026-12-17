@@ -23,14 +23,6 @@ namespace ByteForge
         constexpr const char* NewVariableName = "NewVariable";
         constexpr f32 LabelWidth = 90.0f;
 
-        usize CountUses(const ScriptGraph& graph, const UUID variable)
-        {
-            return static_cast<usize>(std::ranges::count_if(graph.GetNodes(), [variable](const GraphNode& node)
-            {
-                return UsesVariable(node, variable);
-            }));
-        }
-
         std::string FreeVariableName(const ScriptGraph& graph)
         {
             return MakeUniqueName(NewVariableName, [&graph](const std::string& name)
@@ -200,7 +192,7 @@ namespace ByteForge
         ImGui::PopItemWidth();
 
         ImGui::Spacing();
-        const usize uses = CountUses(document.GetGraph(), variable.Id);
+        const usize uses = CountVariableUses(document.GetGraph(), variable.Id);
         ImGui::TextDisabled("Used by %zu node(s)", uses);
 
         if (ImGui::Button("Delete Variable"))

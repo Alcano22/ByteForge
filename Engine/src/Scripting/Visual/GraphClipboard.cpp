@@ -21,15 +21,6 @@ namespace ByteForge
         constexpr const char* ClipboardKey = "byteforgeGraphNodes";
         constexpr i32 ClipboardVersion = 1;
 
-        bool HasEvent(const ScriptGraph& graph, const GraphEvent event)
-        {
-            return std::ranges::any_of(graph.GetNodes(), [event](const GraphNode& node)
-            {
-                const auto* data = std::get_if<EventNode>(&node.Data);
-                return data != nullptr && data->Event == event;
-            });
-        }
-
         std::optional<UUID> UsedVariable(const NodeData& data)
         {
             if (const auto* get = std::get_if<GetVariableNode>(&data))
@@ -293,7 +284,7 @@ namespace ByteForge
         for (const GraphNode& node : copied->GetNodes())
         {
             if (const auto* event = std::get_if<EventNode>(&node.Data);
-                event != nullptr && (inFunction || HasEvent(graph, event->Event)))
+                event != nullptr && (inFunction || HasEventNode(graph, event->Event)))
             {
                 ++pasted.SkippedEvents;
                 continue;
