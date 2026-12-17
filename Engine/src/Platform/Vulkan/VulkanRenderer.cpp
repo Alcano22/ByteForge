@@ -434,29 +434,41 @@ namespace ByteForge
 
         VK_CHECK(vkEndCommandBuffer(m_CurrentCommandBuffer));
 
-        const VkSemaphore waitSemaphores[] = { m_SyncObjects.GetImageAvailable(m_CurrentFrame) };
-        constexpr VkPipelineStageFlags waitStages[] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
-        const VkSemaphore signalSemaphores[] = { m_SyncObjects.GetRenderFinished(m_CurrentImageIndex) };
-
-        const VkSubmitInfo submitInfo{
-            .sType                = VK_STRUCTURE_TYPE_SUBMIT_INFO,
-            .waitSemaphoreCount   = 1,
-            .pWaitSemaphores      = waitSemaphores,
-            .pWaitDstStageMask    = waitStages,
-            .commandBufferCount   = 1,
-            .pCommandBuffers      = &m_CurrentCommandBuffer,
-            .signalSemaphoreCount = 1,
-            .pSignalSemaphores    = signalSemaphores,
+        const VkSemaphoreSubmitInfo waitInfo{
+            .sType     = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+            .semaphore = m_SyncObjects.GetImageAvailable(m_CurrentFrame),
+            .stageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT
         };
 
-        VK_CHECK(vkQueueSubmit(m_Device.GetGraphicsQueue(), 1, &submitInfo,
-                               m_SyncObjects.GetInFlightFence(m_CurrentFrame)));
+        const VkCommandBufferSubmitInfo commandBufferInfo{
+            .sType         = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
+            .commandBuffer = m_CurrentCommandBuffer
+        };
+
+        const VkSemaphoreSubmitInfo signalInfo{
+            .sType     = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO,
+            .semaphore = m_SyncObjects.GetRenderFinished(m_CurrentImageIndex),
+            .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT
+        };
+
+        const VkSubmitInfo2 submitInfo{
+            .sType                    = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
+            .waitSemaphoreInfoCount   = 1,
+            .pWaitSemaphoreInfos      = &waitInfo,
+            .commandBufferInfoCount   = 1,
+            .pCommandBufferInfos      = &commandBufferInfo,
+            .signalSemaphoreInfoCount = 1,
+            .pSignalSemaphoreInfos    = &signalInfo
+        };
+
+        VK_CHECK(vkQueueSubmit2(m_Device.GetGraphicsQueue(), 1, &submitInfo,
+                                m_SyncObjects.GetInFlightFence(m_CurrentFrame)));
 
         const VkSwapchainKHR swapchains[] = { m_Swapchain->GetHandle() };
         const VkPresentInfoKHR presentInfo{
             .sType              = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
             .waitSemaphoreCount = 1,
-            .pWaitSemaphores    = signalSemaphores,
+            .pWaitSemaphores    = &signalInfo.semaphore,
             .swapchainCount     = 1,
             .pSwapchains        = swapchains,
             .pImageIndices      = &m_CurrentImageIndex,
