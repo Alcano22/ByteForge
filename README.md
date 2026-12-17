@@ -32,6 +32,7 @@ It is a solo project and still before 1.0, so expect APIs to move.
 
 **Rendering**
 - Vulkan renderer behind a thin backend abstraction, HLSL shaders compiled with DXC
+- Windowing through SDL3, on Windows, X11 and Wayland
 - 2D: batched sprites with materials, sprite sheets, tilemaps and 2D lights
 - 3D: physically based materials (metallic/roughness) with image-based lighting from environment maps,
   plus clearcoat, sheen and transmission layers
@@ -159,5 +160,5 @@ more UI controls, and stable script APIs.
 ByteForge is released under the [MIT License](LICENSE).
 
 It ships the [Inter](https://rsms.me/inter/) font under the SIL Open Font License, and builds on
-open-source libraries with their own licenses, among them GLFW, SDL, Box2D, Jolt Physics, EnTT,
+open-source libraries with their own licenses, among them SDL, Box2D, Jolt Physics, EnTT,
 Dear ImGui, fastgltf, spdlog, miniaudio, msdfgen and Qt.

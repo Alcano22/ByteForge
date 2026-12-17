@@ -3,7 +3,6 @@
   "version": "0.1.0",
   "builtin-baseline": "386d7c478221b7ee0c97bfe6ea61dcf65121d564",
   "dependencies": [
-    "glfw3",
     {
       "name": "sdl3",
       "features": [ "vulkan" ]
@@ -24,7 +23,6 @@
     {
       "name": "imgui",
       "features": [
-        "glfw-binding",
         "sdl3-binding",
         "vulkan-binding",
         "docking-experimental",

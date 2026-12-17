@@ -425,7 +425,7 @@ namespace ByteForge
             plan.InputDirectory = input;
         else
         {
-            APP_WARN("'{}' is missing, the exported game will only know the controllers built into GLFW",
+            APP_WARN("'{}' is missing, the exported game will only know the controllers built into SDL",
                      ToGenericUtf8(input));
         }
 
