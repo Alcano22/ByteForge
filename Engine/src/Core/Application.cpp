@@ -1,6 +1,7 @@
 #include "Engine/Core/Application.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/JobSystem.h"
+#include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Event/ApplicationEvent.h"
 #include "Engine/Input/Input.h"
 #include "Engine/Renderer/Renderer.h"
@@ -31,7 +32,8 @@ namespace ByteForge
     Application* Application::s_Instance = nullptr;
 
     Application::Application(const WindowProps& props)
-        : m_Window(MakeScope<Window>(props)),
+        : m_AssetRegistry(MakeScope<AssetRegistry>()),
+          m_Window(MakeScope<Window>(props)),
           m_ScriptEngine(MakeScope<ScriptEngine>()),
           m_AudioEngine(MakeScope<AudioEngine>()),
           m_Gamepads(MakeScope<SdlGamepads>())

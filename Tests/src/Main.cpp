@@ -1,6 +1,7 @@
 #include "TestUtilities.h"
 
 #include <Engine/Core/Log.h>
+#include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Scene/UUID.h>
 
 #include <catch2/catch_session.hpp>
@@ -39,6 +40,8 @@ int main(const int argc, char* argv[])
 
     SetEnvironment("BYTEFORGE_CONFIG_DIR", root / "config");
     SetEnvironment("BYTEFORGE_DATA_DIR",   root / "data");
+
+    AssetRegistry assetRegistry;
 
     const int result = Catch::Session().run(argc, argv);
 

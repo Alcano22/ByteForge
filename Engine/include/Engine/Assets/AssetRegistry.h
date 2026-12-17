@@ -1,14 +1,16 @@
 #pragma once
 
 #include "Engine/Core/Core.h"
+#include "Engine/Core/Error.h"
+#include "Engine/Core/NonCopyable.h"
 #include "Engine/Assets/AssetMetadata.h"
 #include "Engine/Assets/DirectoryWatcher.h"
 #include "Engine/Text/FontAtlasFile.h"
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <atomic>
 #include <cstddef>
-#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <format>
@@ -45,12 +47,15 @@ namespace ByteForge
         Ref<const PakArchive> m_Archive;
     };
 
-    class BYTEFORGE_API AssetRegistry
+    class BYTEFORGE_API AssetRegistry : NonCopyable
     {
     public:
         static constexpr const char* GameScriptsEntry = ".scripts/GameScripts.dll";
 
         static constexpr const char* MetaExtension = ".meta";
+
+        AssetRegistry();
+        ~AssetRegistry();
 
         [[nodiscard]] static std::string FontAtlasEntry(const UUID font)
         {
@@ -63,9 +68,9 @@ namespace ByteForge
 
         [[nodiscard]] static Result<> Mount(const fs::path& archive);
 
-        [[nodiscard]] static const fs::path& GetAssetRoot() { return s_AssetRoot; }
-        [[nodiscard]] static u64 GetRevision() { return s_Revision; }
-        [[nodiscard]] static bool IsPacked() { return s_Archive != nullptr; }
+        [[nodiscard]] static const fs::path& GetAssetRoot() { return Current().m_AssetRoot; }
+        [[nodiscard]] static u64 GetRevision() { return Current().m_Revision; }
+        [[nodiscard]] static bool IsPacked() { return Current().m_Archive != nullptr; }
 
         static UUID Import(const fs::path& relativePath);
         static Result<> Move(const fs::path& from, const fs::path& to);
@@ -96,6 +101,8 @@ namespace ByteForge
         static void Clear();
 
     private:
+        [[nodiscard]] static AssetRegistry& Current();
+
         static void WriteMeta(const fs::path& absolutePath, const AssetMetadata& metadata);
         [[nodiscard]] static bool ReadMeta(const fs::path& metaPath, AssetMetadata& outMetadata);
 
@@ -109,12 +116,15 @@ namespace ByteForge
         static void RegisterModelSubAssets(const AssetMetadata& owner);
 
     private:
-        static fs::path s_AssetRoot;
-        static std::unordered_map<UUID, AssetMetadata> s_Assets;
-        static std::unordered_map<std::string, UUID> s_PathToHandle;
-        static std::unordered_map<UUID, std::vector<UUID>> s_SubAssets;
-        static Ref<PakArchive> s_Archive;
+        fs::path m_AssetRoot;
+        std::unordered_map<UUID, AssetMetadata> m_Assets;
+        std::unordered_map<std::string, UUID> m_PathToHandle;
+        std::unordered_map<UUID, std::vector<UUID>> m_SubAssets;
+        Ref<PakArchive> m_Archive;
 
-        static u64 s_Revision;
+        u64 m_Revision = 0;
+
+        // The only static state left: which instance is alive
+        static std::atomic<AssetRegistry*> s_Current;
     };
 }

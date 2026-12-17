@@ -76,33 +76,45 @@ namespace ByteForge
 
     // AssetRegistry
 
-    fs::path AssetRegistry::s_AssetRoot;
-    std::unordered_map<UUID, AssetMetadata> AssetRegistry::s_Assets;
-    std::unordered_map<std::string, UUID> AssetRegistry::s_PathToHandle;
-    std::unordered_map<UUID, std::vector<UUID>> AssetRegistry::s_SubAssets;
-    Ref<PakArchive> AssetRegistry::s_Archive;
+    std::atomic<AssetRegistry*> AssetRegistry::s_Current = nullptr;
 
-    u64 AssetRegistry::s_Revision = 0;
+    AssetRegistry::AssetRegistry()
+    {
+        AssetRegistry* expected = nullptr;
+        if (!s_Current.compare_exchange_strong(expected, this))
+            throw LogicError("AssetRegistry: another asset registry already exists");
+    }
+
+    AssetRegistry::~AssetRegistry() { s_Current.store(nullptr, std::memory_order_release); }
+
+    AssetRegistry& AssetRegistry::Current()
+    {
+        AssetRegistry* current = s_Current.load(std::memory_order_acquire);
+        if (current == nullptr)
+            throw LogicError("AssetRegistry: no asset registry exists");
+
+        return *current;
+    }
 
     void AssetRegistry::Init(const fs::path& assetRoot)
     {
         Clear();
-        s_AssetRoot = assetRoot;
+        Current().m_AssetRoot = assetRoot;
 
-        if (!fs::exists(s_AssetRoot))
+        if (!fs::exists(Current().m_AssetRoot))
         {
-            CORE_WARN("AssetRegistry::Init: asset root '{}' does not exist", ToUtf8(s_AssetRoot));
+            CORE_WARN("AssetRegistry::Init: asset root '{}' does not exist", ToUtf8(Current().m_AssetRoot));
             return;
         }
 
-        for (const auto& entry : fs::recursive_directory_iterator(s_AssetRoot))
+        for (const auto& entry : fs::recursive_directory_iterator(Current().m_AssetRoot))
         {
             if (!entry.is_regular_file() || IsMetaFile(entry.path()) || IsTemporaryFile(entry.path())) continue;
 
-            Import(fs::relative(entry.path(), s_AssetRoot));
+            Import(fs::relative(entry.path(), Current().m_AssetRoot));
         }
 
-        CORE_DEBUG("AssetRegistry: indexed {} asset(s) under '{}'", s_Assets.size(), ToUtf8(s_AssetRoot));
+        CORE_DEBUG("AssetRegistry: indexed {} asset(s) under '{}'", Current().m_Assets.size(), ToUtf8(Current().m_AssetRoot));
     }
 
     Result<> AssetRegistry::Mount(const fs::path& archive)
@@ -113,16 +125,16 @@ namespace ByteForge
         if (!opened)
             return Unexpected(opened.error());
 
-        s_AssetRoot = "assets";
-        s_Archive = std::move(*opened);
+        Current().m_AssetRoot = "assets";
+        Current().m_Archive = std::move(*opened);
 
         usize skipped = 0;
-        for (const PakEntry& entry : s_Archive->GetEntries())
+        for (const PakEntry& entry : Current().m_Archive->GetEntries())
         {
             const fs::path path = PathFromUtf8(entry.Path);
             if (IsMetaFile(path) || IsEngineData(path)) continue;
 
-            const Result<std::vector<std::byte>> meta = s_Archive->Read(entry.Path + MetaExtension);
+            const Result<std::vector<std::byte>> meta = Current().m_Archive->Read(entry.Path + MetaExtension);
 
             AssetMetadata metadata;
             if (!meta || !ParseMetaBytes(*meta, entry.Path, metadata))
@@ -133,14 +145,14 @@ namespace ByteForge
             }
 
             metadata.Path = path;
-            s_PathToHandle[entry.Path] = metadata.Handle;
+            Current().m_PathToHandle[entry.Path] = metadata.Handle;
             RegisterSubAssets(metadata);
-            s_Assets[metadata.Handle] = std::move(metadata);
+            Current().m_Assets[metadata.Handle] = std::move(metadata);
         }
 
-        ++s_Revision;
+        ++Current().m_Revision;
 
-        CORE_DEBUG("AssetRegistry: mounted {} asset(s) from '{}'{}", s_Assets.size(), ToGenericUtf8(archive),
+        CORE_DEBUG("AssetRegistry: mounted {} asset(s) from '{}'{}", Current().m_Assets.size(), ToGenericUtf8(archive),
                    skipped > 0 ? std::format(" ({} skipped)", skipped) : std::string());
         return {};
     }
@@ -149,7 +161,7 @@ namespace ByteForge
     {
         const std::string key = ToGenericUtf8(relativePath);
 
-        if (const auto it = s_PathToHandle.find(key); it != s_PathToHandle.end())
+        if (const auto it = Current().m_PathToHandle.find(key); it != Current().m_PathToHandle.end())
             return it->second;
 
         if (IsPacked())
@@ -158,7 +170,7 @@ namespace ByteForge
             return UUID(0);
         }
 
-        const fs::path absolutePath = s_AssetRoot / relativePath;
+        const fs::path absolutePath = Current().m_AssetRoot / relativePath;
         const fs::path metaPath = GetMetaPath(absolutePath);
 
         AssetMetadata metadata;
@@ -185,10 +197,10 @@ namespace ByteForge
             }
         }
 
-        s_Assets[metadata.Handle] = metadata;
-        s_PathToHandle[key] = metadata.Handle;
+        Current().m_Assets[metadata.Handle] = metadata;
+        Current().m_PathToHandle[key] = metadata.Handle;
         RegisterSubAssets(metadata);
-        ++s_Revision;
+        ++Current().m_Revision;
         return metadata.Handle;
     }
 
@@ -200,8 +212,8 @@ namespace ByteForge
         const fs::path fromNormal = from.lexically_normal();
         const fs::path toNormal = to.lexically_normal();
 
-        const fs::path source = s_AssetRoot / fromNormal;
-        const fs::path target = s_AssetRoot / toNormal;
+        const fs::path source = Current().m_AssetRoot / fromNormal;
+        const fs::path target = Current().m_AssetRoot / toNormal;
 
         std::error_code error;
         if (!fs::exists(source, error))
@@ -227,7 +239,7 @@ namespace ByteForge
             }
         }
 
-        for (auto& [handle, metadata] : s_Assets)
+        for (auto& [handle, metadata] : Current().m_Assets)
         {
             fs::path newPath;
             if (metadata.Path == fromNormal)
@@ -239,13 +251,13 @@ namespace ByteForge
 
             if (!metadata.IsSubAsset())
             {
-                s_PathToHandle.erase(ToGenericUtf8(metadata.Path));
-                s_PathToHandle[ToGenericUtf8(newPath)] = handle;
+                Current().m_PathToHandle.erase(ToGenericUtf8(metadata.Path));
+                Current().m_PathToHandle[ToGenericUtf8(newPath)] = handle;
             }
             metadata.Path = std::move(newPath);
         }
 
-        ++s_Revision;
+        ++Current().m_Revision;
         return {};
     }
 
@@ -258,7 +270,7 @@ namespace ByteForge
         if (normal.empty() || normal == ".")
             return Unexpected("the asset root cannot be deleted");
 
-        const fs::path absolute = s_AssetRoot / normal;
+        const fs::path absolute = Current().m_AssetRoot / normal;
 
         std::error_code error;
         const bool isDirectory = fs::is_directory(absolute, error);
@@ -273,18 +285,18 @@ namespace ByteForge
                           ToGenericUtf8(metaPath.filename()), trashedMeta.error());
         }
 
-        std::erase_if(s_Assets, [&](const auto& pair)
+        std::erase_if(Current().m_Assets, [&](const auto& pair)
         {
             const fs::path& path = pair.second.Path;
             if (path != normal && !(isDirectory && IsInside(path, normal)))
                 return false;
 
-            s_PathToHandle.erase(ToGenericUtf8(path));
-            s_SubAssets.erase(pair.first);
+            Current().m_PathToHandle.erase(ToGenericUtf8(path));
+            Current().m_SubAssets.erase(pair.first);
             return true;
         });
 
-        ++s_Revision;
+        ++Current().m_Revision;
         return {};
     }
 
@@ -297,13 +309,13 @@ namespace ByteForge
         std::vector<std::pair<UUID, FileChange>> vanished;
         for (const FileChange& change : changes.Removed)
         {
-            const auto it = s_PathToHandle.find(ToGenericUtf8(change.Path));
-            if (it == s_PathToHandle.end()) continue;
+            const auto it = Current().m_PathToHandle.find(ToGenericUtf8(change.Path));
+            if (it == Current().m_PathToHandle.end()) continue;
 
-            const auto asset = s_Assets.find(it->second);
-            if (asset == s_Assets.end() || asset->second.Path != change.Path)
+            const auto asset = Current().m_Assets.find(it->second);
+            if (asset == Current().m_Assets.end() || asset->second.Path != change.Path)
             {
-                s_PathToHandle.erase(it);
+                Current().m_PathToHandle.erase(it);
                 continue;
             }
 
@@ -319,9 +331,9 @@ namespace ByteForge
 
         for (const FileChange& change : changes.Added)
         {
-            if (s_PathToHandle.contains(ToGenericUtf8(change.Path))) continue;
+            if (Current().m_PathToHandle.contains(ToGenericUtf8(change.Path))) continue;
 
-            const fs::path absolute = s_AssetRoot / change.Path;
+            const fs::path absolute = Current().m_AssetRoot / change.Path;
 
             AssetMetadata metadata;
             if (ReadMeta(GetMetaPath(absolute), metadata))
@@ -333,7 +345,7 @@ namespace ByteForge
                     continue;
                 }
 
-                if (s_Assets.contains(metadata.Handle))
+                if (Current().m_Assets.contains(metadata.Handle))
                 {
                     metadata.Handle = UUID();
                     metadata.Path = change.Path;
@@ -357,7 +369,7 @@ namespace ByteForge
                     const auto moved = std::ranges::find_if(vanished, matches);
 
                     std::error_code error;
-                    fs::rename(GetMetaPath(s_AssetRoot / moved->second.Path), GetMetaPath(absolute), error);
+                    fs::rename(GetMetaPath(Current().m_AssetRoot / moved->second.Path), GetMetaPath(absolute), error);
                     if (!error)
                     {
                         CORE_INFO("AssetRegistry: '{}' was renamed to '{}', its .meta moved along",
@@ -379,12 +391,12 @@ namespace ByteForge
 
         for (const FileChange& change : changes.Modified)
         {
-            const auto it = s_PathToHandle.find(ToGenericUtf8(change.Path));
-            if (it == s_PathToHandle.end()) continue;
+            const auto it = Current().m_PathToHandle.find(ToGenericUtf8(change.Path));
+            if (it == Current().m_PathToHandle.end()) continue;
 
             const UUID handle = it->second;
 
-            if (const auto asset = s_Assets.find(handle); asset != s_Assets.end() && asset->second.Type == AssetType::Model)
+            if (const auto asset = Current().m_Assets.find(handle); asset != Current().m_Assets.end() && asset->second.Type == AssetType::Model)
             {
                 const AssetMetadata owner = asset->second;
                 UnregisterSubAssets(handle);
@@ -395,7 +407,7 @@ namespace ByteForge
         }
 
         if (!result.IsEmpty())
-            ++s_Revision;
+            ++Current().m_Revision;
 
         return result;
     }
@@ -407,8 +419,8 @@ namespace ByteForge
 
     bool AssetRegistry::TryGetMetadata(const UUID handle, AssetMetadata& outMetadata)
     {
-        const auto it = s_Assets.find(handle);
-        if (it == s_Assets.end())
+        const auto it = Current().m_Assets.find(handle);
+        if (it == Current().m_Assets.end())
             return false;
 
         outMetadata = it->second;
@@ -417,8 +429,8 @@ namespace ByteForge
 
     UUID AssetRegistry::GetHandle(const fs::path& relativePath)
     {
-        const auto it = s_PathToHandle.find(ToGenericUtf8(relativePath));
-        return it != s_PathToHandle.end() ? it->second : UUID(0);
+        const auto it = Current().m_PathToHandle.find(ToGenericUtf8(relativePath));
+        return it != Current().m_PathToHandle.end() ? it->second : UUID(0);
     }
 
     fs::path AssetRegistry::Resolve(const UUID handle)
@@ -427,13 +439,13 @@ namespace ByteForge
         if (!TryGetMetadata(handle, metadata))
             return {};
 
-        return s_AssetRoot / metadata.Path;
+        return Current().m_AssetRoot / metadata.Path;
     }
 
     Result<std::vector<std::byte>> AssetRegistry::Read(const UUID handle)
     {
-        const auto it = s_Assets.find(handle);
-        if (it == s_Assets.end())
+        const auto it = Current().m_Assets.find(handle);
+        if (it == Current().m_Assets.end())
             return Unexpected("{} is not a known asset", static_cast<u64>(handle));
 
         return ReadFile(it->second.Path);
@@ -446,8 +458,8 @@ namespace ByteForge
 
     Result<nlohmann::json> AssetRegistry::ReadJson(const UUID handle)
     {
-        const auto it = s_Assets.find(handle);
-        if (it == s_Assets.end())
+        const auto it = Current().m_Assets.find(handle);
+        if (it == Current().m_Assets.end())
             return Unexpected("{} is not a known asset", static_cast<u64>(handle));
 
         const Result<std::vector<std::byte>> bytes = ReadFile(it->second.Path);
@@ -459,25 +471,25 @@ namespace ByteForge
 
     bool AssetRegistry::ContainsFile(const fs::path& relativePath)
     {
-        if (s_Archive)
-            return s_Archive->Contains(ToGenericUtf8(relativePath));
+        if (Current().m_Archive)
+            return Current().m_Archive->Contains(ToGenericUtf8(relativePath));
 
         std::error_code error;
-        return fs::is_regular_file(s_AssetRoot / relativePath, error);
+        return fs::is_regular_file(Current().m_AssetRoot / relativePath, error);
     }
 
     AssetSource AssetRegistry::GetSource()
     {
         AssetSource source;
-        source.m_Root = s_AssetRoot;
-        source.m_Archive = s_Archive;
+        source.m_Root = Current().m_AssetRoot;
+        source.m_Archive = Current().m_Archive;
         return source;
     }
 
     std::vector<AssetMetadata> AssetRegistry::GetAssetsOfType(const AssetType type)
     {
         std::vector<AssetMetadata> result;
-        for (const auto& [handle, metadata] : s_Assets)
+        for (const auto& [handle, metadata] : Current().m_Assets)
         {
             if (metadata.Type == type)
                 result.push_back(metadata);
@@ -494,14 +506,14 @@ namespace ByteForge
 
     std::vector<UUID> AssetRegistry::GetSubAssets(const UUID owner)
     {
-        const auto it = s_SubAssets.find(owner);
-        return it != s_SubAssets.end() ? it->second : std::vector<UUID>{};
+        const auto it = Current().m_SubAssets.find(owner);
+        return it != Current().m_SubAssets.end() ? it->second : std::vector<UUID>{};
     }
 
     bool AssetRegistry::SetSettings(const UUID handle, AssetSettings settings)
     {
-        const auto it = s_Assets.find(handle);
-        if (it == s_Assets.end())
+        const auto it = Current().m_Assets.find(handle);
+        if (it == Current().m_Assets.end())
             return false;
 
         if (settings.index() != DefaultAssetSettings(it->second.Type).index())
@@ -511,30 +523,30 @@ namespace ByteForge
         }
 
         it->second.Settings = std::move(settings);
-        WriteMeta(s_AssetRoot / it->second.Path, it->second);
+        WriteMeta(Current().m_AssetRoot / it->second.Path, it->second);
 
         const AssetMetadata owner = it->second;
         UnregisterSubAssets(handle);
         RegisterSubAssets(owner);
 
-        ++s_Revision;
+        ++Current().m_Revision;
         return true;
     }
 
     void AssetRegistry::MarkModified(const UUID handle)
     {
-        if (s_Assets.contains(handle))
-            ++s_Revision;
+        if (Current().m_Assets.contains(handle))
+            ++Current().m_Revision;
     }
 
     void AssetRegistry::Clear()
     {
-        s_AssetRoot.clear();
-        s_Assets.clear();
-        s_PathToHandle.clear();
-        s_SubAssets.clear();
-        s_Archive.reset();
-        ++s_Revision;
+        Current().m_AssetRoot.clear();
+        Current().m_Assets.clear();
+        Current().m_PathToHandle.clear();
+        Current().m_SubAssets.clear();
+        Current().m_Archive.reset();
+        ++Current().m_Revision;
     }
 
     void AssetRegistry::WriteMeta(const fs::path& absolutePath, const AssetMetadata& metadata)
@@ -568,39 +580,39 @@ namespace ByteForge
 
     void AssetRegistry::Register(const AssetMetadata& metadata)
     {
-        s_Assets[metadata.Handle] = metadata;
-        s_PathToHandle[ToGenericUtf8(metadata.Path)] = metadata.Handle;
+        Current().m_Assets[metadata.Handle] = metadata;
+        Current().m_PathToHandle[ToGenericUtf8(metadata.Path)] = metadata.Handle;
         RegisterSubAssets(metadata);
-        ++s_Revision;
+        ++Current().m_Revision;
     }
 
     void AssetRegistry::Forget(const UUID handle)
     {
-        const auto it = s_Assets.find(handle);
-        if (it == s_Assets.end()) return;
+        const auto it = Current().m_Assets.find(handle);
+        if (it == Current().m_Assets.end()) return;
 
-        s_PathToHandle.erase(ToGenericUtf8(it->second.Path));
+        Current().m_PathToHandle.erase(ToGenericUtf8(it->second.Path));
         UnregisterSubAssets(handle);
-        s_Assets.erase(handle);
-        ++s_Revision;
+        Current().m_Assets.erase(handle);
+        ++Current().m_Revision;
     }
 
     void AssetRegistry::Relocate(const UUID handle, const fs::path& to)
     {
-        const auto it = s_Assets.find(handle);
-        if (it == s_Assets.end()) return;
+        const auto it = Current().m_Assets.find(handle);
+        if (it == Current().m_Assets.end()) return;
 
-        s_PathToHandle.erase(ToGenericUtf8(it->second.Path));
-        s_PathToHandle[ToGenericUtf8(to)] = handle;
+        Current().m_PathToHandle.erase(ToGenericUtf8(it->second.Path));
+        Current().m_PathToHandle[ToGenericUtf8(to)] = handle;
         it->second.Path = to;
 
         for (const UUID child : GetSubAssets(handle))
         {
-            if (const auto sub = s_Assets.find(child); sub != s_Assets.end())
+            if (const auto sub = Current().m_Assets.find(child); sub != Current().m_Assets.end())
                 sub->second.Path = to;
         }
 
-        ++s_Revision;
+        ++Current().m_Revision;
     }
 
     void AssetRegistry::RegisterSubAssets(const AssetMetadata& owner)
@@ -614,18 +626,18 @@ namespace ByteForge
         const auto* texture = owner.GetSettings<TextureAssetSettings>();
         if (texture == nullptr) return;
 
-        std::vector<UUID>& children = s_SubAssets[owner.Handle];
+        std::vector<UUID>& children = Current().m_SubAssets[owner.Handle];
 
         const auto add = [&](const UUID id, std::string name)
         {
-            if (!id.IsSet() || s_Assets.contains(id))
+            if (!id.IsSet() || Current().m_Assets.contains(id))
             {
                 CORE_ERROR("AssetRegistry: sprite {} of '{}' clashes with another asset and is skipped",
                            static_cast<u64>(id), ToGenericUtf8(owner.Path));
                 return;
             }
 
-            s_Assets[id] = AssetMetadata{
+            Current().m_Assets[id] = AssetMetadata{
                 .Handle = id,
                 .Type   = AssetType::Sprite,
                 .Path   = owner.Path,
@@ -646,13 +658,13 @@ namespace ByteForge
 
     void AssetRegistry::UnregisterSubAssets(const UUID owner)
     {
-        const auto it = s_SubAssets.find(owner);
-        if (it == s_SubAssets.end()) return;
+        const auto it = Current().m_SubAssets.find(owner);
+        if (it == Current().m_SubAssets.end()) return;
 
         for (const UUID child : it->second)
-            s_Assets.erase(child);
+            Current().m_Assets.erase(child);
 
-        s_SubAssets.erase(it);
+        Current().m_SubAssets.erase(it);
     }
 
     void AssetRegistry::RegisterModelSubAssets(const AssetMetadata& owner)
@@ -671,19 +683,19 @@ namespace ByteForge
             return;
         }
 
-        std::vector<UUID>& children = s_SubAssets[owner.Handle];
+        std::vector<UUID>& children = Current().m_SubAssets[owner.Handle];
 
         const auto add = [&](const UUID id, const AssetType type, const usize index, std::string name,
                              AssetSettings settings)
         {
-            if (s_Assets.contains(id))
+            if (Current().m_Assets.contains(id))
             {
                 CORE_ERROR("AssetRegistry: {} {} of '{}' clashes with another asset and is skipped",
                            magic_enum::enum_name(type), static_cast<u64>(id), ToGenericUtf8(owner.Path));
                 return;
             }
 
-            s_Assets[id] = AssetMetadata{
+            Current().m_Assets[id] = AssetMetadata{
                 .Handle   = id,
                 .Type     = type,
                 .Path     = owner.Path,

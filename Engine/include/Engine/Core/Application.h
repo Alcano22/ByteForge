@@ -17,6 +17,7 @@ namespace ByteForge
     class AudioEngine;
     class SdlGamepads;
     class JobSystem;
+    class AssetRegistry;
 
     class BYTEFORGE_API Application : NonCopyable
     {
@@ -44,6 +45,7 @@ namespace ByteForge
         static bool IsCapturedByImGui(const Event& event);
 
     private:
+        Scope<AssetRegistry> m_AssetRegistry;
         Scope<Window> m_Window;
         Scope<ImGuiLayer> m_ImGuiLayer;
         Scope<ScriptEngine> m_ScriptEngine;
