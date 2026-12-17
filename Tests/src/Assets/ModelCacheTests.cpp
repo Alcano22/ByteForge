@@ -19,17 +19,18 @@ namespace
     struct ModelFixture
     {
         Tests::TemporaryDirectory Directory;
+        Scope<JobSystem> Jobs;
 
         ModelFixture()
         {
             fs::create_directories(Directory / "assets");
             AssetRegistry::Init(Directory / "assets");
-            JobSystem::Init(2);
+            Jobs = MakeScope<JobSystem>(2);
         }
 
         ~ModelFixture()
         {
-            JobSystem::Shutdown();
+            Jobs.reset();
             AssetManager::Clear();
             AssetRegistry::Clear();
         }

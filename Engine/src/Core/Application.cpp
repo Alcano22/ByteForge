@@ -38,7 +38,7 @@ namespace ByteForge
     {
         s_Instance = this;
 
-        JobSystem::Init();
+        m_Jobs = MakeScope<JobSystem>();
 
         Input::SetGamepadBackend(m_Gamepads.get());
 
@@ -58,7 +58,7 @@ namespace ByteForge
         if (m_ImGuiLayer)
             m_ImGuiLayer->OnDetach();
 
-        JobSystem::Shutdown();
+        m_Jobs.reset();
 
         s_Instance = nullptr;
     }

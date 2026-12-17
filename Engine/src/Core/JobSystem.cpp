@@ -6,51 +6,56 @@
 
 namespace ByteForge
 {
-    std::vector<std::jthread> JobSystem::s_Workers;
-    std::queue<std::function<void()>> JobSystem::s_Tasks;
-    std::mutex JobSystem::s_Mutex;
-    std::condition_variable JobSystem::s_Condition;
-    bool JobSystem::s_Stop = false;
+    std::atomic<JobSystem*> JobSystem::s_Current = nullptr;
 
-    void JobSystem::Init(u32 threadCount)
+    JobSystem::JobSystem(const u32 threadCount)
     {
-        if (!s_Workers.empty())
-            throw LogicError("JobSystem: already initialized");
+        JobSystem* expected = nullptr;
+        if (!s_Current.compare_exchange_strong(expected, this))
+            throw LogicError("JobSystem: another job system is already running");
 
-        if (threadCount == 0)
-            threadCount = std::max(2u, std::thread::hardware_concurrency()) - 1;
+        const u32 count = threadCount != 0 ? threadCount : std::max(2u, std::thread::hardware_concurrency()) - 1;
 
+        try
         {
-            std::scoped_lock lock(s_Mutex);
-            s_Stop = false;
+            m_Workers.reserve(count);
+            for (u32 i = 0; i < count; ++i)
+                m_Workers.emplace_back([this] { WorkerLoop(); });
+        } catch (...)
+        {
+            Stop();
+            throw;
         }
 
-        s_Workers.reserve(threadCount);
-        for (u32 i = 0; i < threadCount; ++i)
-            s_Workers.emplace_back(&JobSystem::WorkerLoop);
-
-        CORE_DEBUG("JobSystem initialized with {} worker threads", threadCount);
+        CORE_DEBUG("JobSystem started with {} worker threads", count);
     }
 
-    void JobSystem::Shutdown()
+    JobSystem::~JobSystem()
     {
-        std::queue<std::function<void()>> discarded;
-        {
-            std::scoped_lock lock(s_Mutex);
-            if (s_Workers.empty()) return;
+        const usize discarded = Stop();
+        CORE_DEBUG("JobSystem shut down ({} queued job(s) discarded)", discarded);
+    }
 
-            s_Stop = true;
-            std::swap(discarded, s_Tasks);
+    JobSystem& JobSystem::Current()
+    {
+        JobSystem* current = s_Current.load(std::memory_order_acquire);
+        if (current == nullptr)
+            throw LogicError("JobSystem: cannot submit, no job system is running");
+
+        return *current;
+    }
+
+    void JobSystem::Enqueue(std::function<void()> task)
+    {
+        {
+            std::scoped_lock lock(m_Mutex);
+            if (m_Stop)
+                throw LogicError("JobSystem: cannot submit, the pool is shutting down");
+
+            m_Tasks.push(std::move(task));
         }
 
-        s_Condition.notify_all();
-
-        s_Workers.clear();
-
-        const usize count = discarded.size();
-        discarded = {};
-
-        CORE_DEBUG("JobSystem shut down ({} queued job(s) discarded)", count);
+        m_Condition.notify_one();
     }
 
     void JobSystem::WorkerLoop()
@@ -59,16 +64,33 @@ namespace ByteForge
         {
             std::function<void()> task;
             {
-                std::unique_lock lock(s_Mutex);
-                s_Condition.wait(lock, [] { return s_Stop || !s_Tasks.empty(); });
+                std::unique_lock lock(m_Mutex);
+                m_Condition.wait(lock, [this] { return m_Stop || !m_Tasks.empty(); });
 
-                if (s_Stop) return;
+                if (m_Stop) return;
 
-                task = std::move(s_Tasks.front());
-                s_Tasks.pop();
+                task = std::move(m_Tasks.front());
+                m_Tasks.pop();
             }
 
             task();
         }
+    }
+
+    usize JobSystem::Stop()
+    {
+        std::queue<std::function<void()>> discarded;
+        {
+            std::scoped_lock lock(m_Mutex);
+            m_Stop = true;
+            std::swap(discarded, m_Tasks);
+        }
+
+        m_Condition.notify_all();
+        m_Workers.clear();
+
+        s_Current.store(nullptr, std::memory_order_release);
+
+        return discarded.size();
     }
 }

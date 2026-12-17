@@ -16,6 +16,7 @@ namespace ByteForge
     class ScriptEngine;
     class AudioEngine;
     class SdlGamepads;
+    class JobSystem;
 
     class BYTEFORGE_API Application : NonCopyable
     {
@@ -48,6 +49,7 @@ namespace ByteForge
         Scope<ScriptEngine> m_ScriptEngine;
         Scope<AudioEngine> m_AudioEngine;
         Scope<SdlGamepads> m_Gamepads;
+        Scope<JobSystem> m_Jobs;
         LayerStack m_LayerStack;
 
         bool m_IsRunning = true;

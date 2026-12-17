@@ -68,16 +68,18 @@ namespace
     struct AsyncFixture
     {
         AsyncStore<FakeAsset> Store;
+        // [Static]
+        Scope<JobSystem> Jobs;
 
         AsyncFixture()
         {
             s_Files.clear();
-            JobSystem::Init(2);
+            Jobs = MakeScope<JobSystem>(2);
         }
 
         ~AsyncFixture()
         {
-            JobSystem::Shutdown();
+            Jobs.reset();
             s_Files.clear();
         }
 

@@ -2,7 +2,9 @@
 
 #include "Engine/Core/Core.h"
 #include "Engine/Core/Error.h"
+#include "Engine/Core/NonCopyable.h"
 
+#include <atomic>
 #include <condition_variable>
 #include <functional>
 #include <future>
@@ -18,8 +20,8 @@ namespace ByteForge
     class BYTEFORGE_API JobSystem
     {
     public:
-        static void Init(u32 threadCount = 0);
-        static void Shutdown();
+        explicit JobSystem(u32 threadCount = 0);
+        ~JobSystem();
 
         template<typename F>
         static std::future<std::invoke_result_t<F>> Submit(F&& job)
@@ -29,26 +31,24 @@ namespace ByteForge
             auto task = std::make_shared<std::packaged_task<ReturnType()>>(std::forward<F>(job));
             std::future<ReturnType> result = task->get_future();
 
-            {
-                std::scoped_lock lock(s_Mutex);
-                if (s_Stop || s_Workers.empty())
-                    throw LogicError("JobSystem: cannot submit, the pool is not running");
-
-                s_Tasks.emplace([task] { (*task)(); });
-            }
-
-            s_Condition.notify_one();
+            Current().Enqueue([task] { (*task)(); });
             return result;
         }
 
     private:
-        static void WorkerLoop();
+        [[nodiscard]] static JobSystem& Current();
+
+        void Enqueue(std::function<void()> task);
+        void WorkerLoop();
+        usize Stop();
 
     private:
-        static std::vector<std::jthread> s_Workers;
-        static std::queue<std::function<void()>> s_Tasks;
-        static std::mutex s_Mutex;
-        static std::condition_variable s_Condition;
-        static bool s_Stop;
+        std::queue<std::function<void()>> m_Tasks;
+        std::mutex m_Mutex;
+        std::condition_variable m_Condition;
+        bool m_Stop = false;
+        std::vector<std::jthread> m_Workers;
+
+        static std::atomic<JobSystem*> s_Current;
     };
 }
