@@ -6,6 +6,7 @@
 #include <cassert>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -35,7 +36,7 @@ namespace ByteScript
 
     enum class ExprKind : u8
     {
-        Literal, Identifier, This, Unary, Binary, Range, Cast, Member, Call, Index, Lambda, List
+        Literal, Identifier, This, Unary, Binary, Range, Cast, Member, Call, Index, Lambda, List, InterpolatedString
     };
 
     struct Expr
@@ -89,6 +90,7 @@ namespace ByteScript
         u64 IntegerValue = 0;
         f64 FloatValue = 0.0;
         bool BoolValue = false;
+        std::string StringValue;
         std::string_view Text;
     };
 
@@ -189,5 +191,13 @@ namespace ByteScript
         using ExprBase::ExprBase;
 
         std::vector<ExprPtr> Elements;
+    };
+
+    struct InterpolatedStringExpr final : ExprBase<ExprKind::InterpolatedString>
+    {
+        using ExprBase::ExprBase;
+
+        std::vector<std::string> Texts;
+        std::vector<ExprPtr> Parts;
     };
 }

@@ -7,6 +7,7 @@ add_library(ByteScript STATIC
         src/Parser.cpp
         src/ParserStatements.cpp
         src/ParserDeclarations.cpp
+        src/ParserStrings.cpp
 )
 
 target_include_directories(ByteScript PUBLIC include)

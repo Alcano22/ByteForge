@@ -4,6 +4,7 @@
 #include "ByteScript/Parser.h"
 #include "ByteScript/Version.h"
 
+#include <cstdlib>
 #include <fstream>
 #include <print>
 #include <sstream>

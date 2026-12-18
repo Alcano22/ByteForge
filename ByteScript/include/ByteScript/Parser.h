@@ -88,6 +88,8 @@ namespace ByteScript
         ExprPtr ParseList();
         ExprPtr ParseLambda();
         bool ParseLambdaParameters(LambdaExpr& lambda);
+        ExprPtr ParseString(const Token& token);
+        ExprPtr ParseInterpolation(std::string_view text, SourceLocation origin);
 
         StmtPtr ParseStatement();
         StmtPtr ParseBlock();

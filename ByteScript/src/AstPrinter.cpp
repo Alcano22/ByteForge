@@ -191,6 +191,27 @@ namespace ByteScript
                 result += ')';
                 return result;
             }
+
+            case ExprKind::InterpolatedString:
+            {
+                const auto& interpolated = As<InterpolatedStringExpr>(expr);
+
+                std::string result = "(str";
+                for (usize i = 0; i < interpolated.Texts.size(); i++)
+                {
+                    if (!interpolated.Texts[i].empty())
+                        result += std::format(" \"{}\"", interpolated.Texts[i]);
+
+                    if (i < interpolated.Parts.size())
+                    {
+                        result += ' ';
+                        result += ToSExpression(*interpolated.Parts[i]);
+                    }
+                }
+
+                result += ')';
+                return result;
+            }
         }
 
         return "?";

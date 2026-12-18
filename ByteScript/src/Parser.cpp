@@ -529,8 +529,7 @@ namespace ByteScript
                 break;
 
             case TokenKind::String:
-                literal->Type = LiteralKind::String;
-                break;
+                return ParseString(token);
 
             case TokenKind::True:
             case TokenKind::False:
