@@ -1,9 +1,9 @@
 #pragma once
 
-#include "ByteScript/Core/Types.h"
 #include "ByteScript/Diagnostics.h"
 #include "ByteScript/SourceLocation.h"
 #include "ByteScript/Token.h"
+#include "ByteScript/Core/Types.h"
 
 #include <string_view>
 #include <vector>

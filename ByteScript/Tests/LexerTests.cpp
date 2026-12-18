@@ -164,3 +164,14 @@ TEST_CASE("Lexer reports errors and keeps going", "[Lexer][Diagnostics]")
         REQUIRE(diagnostics.HasErrors());
     }
 }
+
+TEST_CASE("Lexer closes unclosed brackets at the end of a block", "[Lexer][Newline]")
+{
+    using enum TokenKind;
+
+    const std::vector<TokenKind> expected =
+    {
+        LeftBrace, Identifier, LeftParen, RightBrace, Newline, Identifier, Newline, Identifier, Eof
+    };
+    REQUIRE(Kinds("{ f(\n}\nx\ny") == expected);
+}

@@ -3,7 +3,10 @@ add_library(ByteScript STATIC
         src/Token.cpp
         src/Lexer.cpp
         src/AstPrinter.cpp
+        src/AstPrinterStatements.cpp
         src/Parser.cpp
+        src/ParserStatements.cpp
+        src/ParserDeclarations.cpp
 )
 
 target_include_directories(ByteScript PUBLIC include)

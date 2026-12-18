@@ -123,6 +123,18 @@ namespace ByteScript
 
     void Lexer::PopBracket(const char open)
     {
+        if (open == '{')
+        {
+            usize depth = m_Brackets.size();
+            while (depth > 0 && m_Brackets[depth - 1] != '{')
+                depth--;
+
+            if (depth > 0)
+                m_Brackets.resize(depth - 1);
+
+            return;
+        }
+
         if (!m_Brackets.empty() && m_Brackets.back() == open)
             m_Brackets.pop_back();
     }

@@ -4,6 +4,7 @@ add_executable(ByteScriptTests
         DiagnosticsTests.cpp
         LexerTests.cpp
         ParserTests.cpp
+        FileParserTests.cpp
 )
 
 target_link_libraries(ByteScriptTests

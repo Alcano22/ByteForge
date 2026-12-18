@@ -1,7 +1,7 @@
 #pragma once
 
-#include "ByteScript/Core/Types.h"
 #include "ByteScript/SourceLocation.h"
+#include "ByteScript/Core/Types.h"
 
 #include <cassert>
 #include <memory>

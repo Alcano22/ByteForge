@@ -1,0 +1,18 @@
+var a = )
+var ok = 1
+
+fn f() {
+    if ) {
+        x = 1
+    }
+    let b = 2
+    let c = ]
+    y = 3
+}
+
+class A {
+    var = 1
+    var fine = 2
+}
+
+var after = 4

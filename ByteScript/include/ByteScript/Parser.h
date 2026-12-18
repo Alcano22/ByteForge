@@ -1,9 +1,10 @@
 #pragma once
 
 #include "ByteScript/Ast.h"
-#include "ByteScript/Core/Types.h"
+#include "ByteScript/AstDecl.h"
 #include "ByteScript/Diagnostics.h"
 #include "ByteScript/Token.h"
+#include "ByteScript/Core/Types.h"
 
 #include <optional>
 #include <string_view>
@@ -17,6 +18,8 @@ namespace ByteScript
         Parser(const std::vector<Token>& tokens, DiagnosticBag& diagnostics);
 
         [[nodiscard]] ExprPtr ParseSingleExpression();
+
+        [[nodiscard]] ScriptFile ParseFile();
 
     private:
         enum class Precedence : u8
@@ -40,6 +43,11 @@ namespace ByteScript
         enum class InfixForm : u8
         {
             Binary, Range, Cast
+        };
+
+        enum class MemberContext : u8
+        {
+            File, Class, Struct, Trait
         };
 
         struct Infix
@@ -80,6 +88,34 @@ namespace ByteScript
         ExprPtr ParseList();
         ExprPtr ParseLambda();
         bool ParseLambdaParameters(LambdaExpr& lambda);
+
+        StmtPtr ParseStatement();
+        StmtPtr ParseBlock();
+        StmtPtr ParseBody();
+        StmtPtr ParseVarStmt();
+        StmtPtr ParseIf();
+        StmtPtr ParseWhile();
+        StmtPtr ParseFor();
+        StmtPtr ParseMatch();
+        bool ParseMatchArm(MatchStmt& match);
+        StmtPtr ParseReturn();
+        StmtPtr ParseWait();
+        StmtPtr ParseExpressionOrAssignment();
+        bool ExpectStatementEnd();
+        void Synchronize();
+        void SkipToClosingBrace();
+
+        bool ParseMember(MemberList& members, MemberContext context, ScriptFile* file);
+        bool ParseMemberBlock(MemberList& members, MemberContext context);
+        std::optional<Annotation> ParseAnnotation();
+        bool ParseVarDecl(VarDecl& declaration);
+        bool ParseStructField(MemberList& members, std::vector<Annotation> annotations, ModifierSet modifiers);
+        bool ParseFunction(MemberList& members, std::vector<Annotation> annotations, ModifierSet modifiers, MemberContext context);
+        bool ParseParameters(std::vector<Parameter>& parameters);
+        bool ParseSignal(MemberList& members);
+        bool ParseEnum(ScriptFile& file);
+        bool ParseTypeDecl(ScriptFile& file);
+        bool RejectDecorations(const std::vector<Annotation>& annotations, const ModifierSet& modifiers, std::string_view what);
 
         [[nodiscard]] std::optional<TypeRef> ParseType();
 
