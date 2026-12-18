@@ -176,6 +176,7 @@ TEST_CASE("Parser reports declaration errors", "[Parser][Diagnostics]")
     REQUIRE(FirstError("init() {}") == "'init' is only allowed inside a class or struct");
     REQUIRE(FirstError("@export signal died") == "Annotations and modifiers are not allowed on signals");
     REQUIRE(FirstError("class A {\n    class B {}\n}") == "Types cannot be declared inside other types");
+    REQUIRE(FirstError("fn t() {\n    let x: i32\n}") == "'let' variable 'x' needs an initial value");
 }
 
 TEST_CASE("Parser reports statement errors", "[Parser][Diagnostics]")

@@ -3,8 +3,10 @@
 #include "ByteScript/Lexer.h"
 #include "ByteScript/Parser.h"
 #include "ByteScript/Version.h"
+#include "ByteScript/Compilation.h"
 
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <print>
 #include <sstream>
@@ -19,9 +21,10 @@ namespace
     void PrintUsage()
     {
         std::println("ByteScript compiler {}", VersionString);
-        std::println("Usage: bsc <file.bs>             parse a file and print its syntax tree");
-        std::println("       bsc --tokens <file.bs>    print the tokens of a file");
-        std::println("       bsc --expr \"<expression>\" parse one expression and print it");
+        std::println("Usage: bsc <file.bs>              parse a file and print its syntax tree");
+        std::println("       bsc --tokens <file.bs>     print the tokens of a file");
+        std::println("       bsc --expr \"<expression>\"  parse one expression and print it");
+        std::println("       bsc --check <files.bs...>  resolve the types of several files together");
     }
 
     void PrintDiagnostics(const DiagnosticBag& diagnostics, const std::string_view fileName)
@@ -100,6 +103,44 @@ namespace
         PrintDiagnostics(diagnostics, path);
         return diagnostics.HasErrors() ? EXIT_FAILURE : EXIT_SUCCESS;
     }
+
+    NativeRegistry CreateDemoRegistry()
+    {
+        NativeRegistry registry;
+        registry.AddStruct("Vec3").Field("var x: f32").Field("var y: f32").Field("var z: f32").Method("fn normalized() -> Vec3");
+        registry.AddClass("Entity").Field("let name: String").Field("let isDead: bool").Method("fn destroy()");
+        registry.AddClass("Prefab");
+        registry.AddClass("Behavior").Field("var position: Vec3").Field("let entity: Entity");
+        registry.AddFunction("fn log(message: String)");
+        registry.SetDefaultScriptBase("Behavior");
+        return registry;
+    }
+
+    int CheckFiles(const std::vector<std::string>& paths)
+    {
+        const NativeRegistry registry = CreateDemoRegistry();
+        Compilation compilation(registry);
+
+        for (const std::string& path : paths)
+        {
+            std::string source;
+            if (!ReadFile(path, source))
+                return EXIT_FAILURE;
+
+            compilation.AddFile(std::filesystem::path(path).stem().string(), path, std::move(source));
+        }
+
+        compilation.Analyze();
+
+        PrintDiagnostics(compilation.Natives().Diagnostics, compilation.Natives().Path);
+        for (const std::unique_ptr<SourceFile>& file : compilation.Files())
+        {
+            PrintDiagnostics(file->Diagnostics, file->Path);
+            std::println("{}: {}", file->Path, file->Script ? "script" : "module");
+        }
+
+        return compilation.HasErrors() ? EXIT_FAILURE : EXIT_SUCCESS;
+    }
 }
 
 int main(const int argc, char* argv[])
@@ -111,6 +152,17 @@ int main(const int argc, char* argv[])
     }
 
     const std::string_view command = argv[1];
+
+    if (command == "--check")
+    {
+        if (argc < 3)
+        {
+            PrintUsage();
+            return EXIT_FAILURE;
+        }
+
+        return CheckFiles({ argv + 2, argv + argc });
+    }
 
     if (command == "--expr" || command == "--tokens")
     {

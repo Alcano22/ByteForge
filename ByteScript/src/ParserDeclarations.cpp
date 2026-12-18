@@ -218,13 +218,6 @@ namespace ByteScript
             return false;
         }
 
-        if (!declaration.IsMutable && !declaration.Initializer)
-        {
-            m_Diagnostics.Error(nameToken.Location, nameToken.Length,
-                                std::format("'let' variable '{}' needs an initial value", declaration.Name));
-            return false;
-        }
-
         return true;
     }
 

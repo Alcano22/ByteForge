@@ -1,5 +1,6 @@
 #include "ByteScript/Parser.h"
 
+#include <format>
 #include <utility>
 
 namespace ByteScript
@@ -171,7 +172,17 @@ namespace ByteScript
     StmtPtr Parser::ParseVarStmt()
     {
         auto statement = std::make_unique<VarStmt>(Current().Location);
-        if (!ParseVarDecl(statement->Decl) || !ExpectStatementEnd())
+        if (!ParseVarDecl(statement->Decl))
+            return nullptr;
+
+        if (!statement->Decl.IsMutable && !statement->Decl.Initializer)
+        {
+            m_Diagnostics.Error(statement->Decl.Location, 3,
+                                std::format("'let' variable '{}' needs an initial value", statement->Decl.Name));
+            return nullptr;
+        }
+
+        if (!ExpectStatementEnd())
             return nullptr;
 
         return statement;

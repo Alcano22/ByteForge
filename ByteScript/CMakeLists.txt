@@ -8,6 +8,10 @@ add_library(ByteScript STATIC
         src/ParserStatements.cpp
         src/ParserDeclarations.cpp
         src/ParserStrings.cpp
+        src/TypeSystem.cpp
+        src/Symbols.cpp
+        src/NativeRegistry.cpp
+        src/Compilation.cpp
 )
 
 target_include_directories(ByteScript PUBLIC include)
