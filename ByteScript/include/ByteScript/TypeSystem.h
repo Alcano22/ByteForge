@@ -26,6 +26,9 @@ namespace ByteScript
         Optional,
         List,
         Function,
+        Range,
+        Signal,
+        Meta,
         Named
     };
 
@@ -64,6 +67,9 @@ namespace ByteScript
         const Type* GetOptional(const Type* element);
         const Type* GetList(const Type* element);
         const Type* GetFunction(const std::vector<const Type*>& parameters, const Type* returnType);
+        const Type* GetRange(const Type* element);
+        const Type* GetSignal(const std::vector<const Type*>& parameters);
+        const Type* GetMeta(const Type* type);
         const Type* CreateNamed(std::string name, TypeSymbol* symbol);
 
     private:
@@ -76,6 +82,9 @@ namespace ByteScript
         std::map<const Type*, const Type*> m_Optionals;
         std::map<const Type*, const Type*> m_Lists;
         std::map<std::pair<std::vector<const Type*>, const Type*>, const Type*> m_Functions;
+        std::map<const Type*, const Type*> m_Ranges;
+        std::map<const Type*, const Type*> m_Metas;
+        std::map<std::vector<const Type*>, const Type*> m_Signals;
 
         const Type* m_Error = nullptr;
         const Type* m_Void = nullptr;

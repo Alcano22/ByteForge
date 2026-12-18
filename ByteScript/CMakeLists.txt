@@ -12,6 +12,7 @@ add_library(ByteScript STATIC
         src/Symbols.cpp
         src/NativeRegistry.cpp
         src/Compilation.cpp
+        src/TypeChecker.cpp
 )
 
 target_include_directories(ByteScript PUBLIC include)

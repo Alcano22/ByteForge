@@ -121,6 +121,7 @@ TEST_CASE("Compilation resolves script fields, functions and signals", "[Symbols
     REQUIRE(enemy->FindFunction("isDead")->ReturnType == types.Bool());
     REQUIRE(enemy->FindFunction("isDead")->Parameters.front().HasDefault);
     REQUIRE(enemy->FindSignal("died")->Parameters.front().ParameterType->Name == "Entity?");
+    REQUIRE(enemy->FindField("speed")->FieldType == types.FindBuiltin("f32"));
 }
 
 TEST_CASE("Compilation shares types between files", "[Symbols]")

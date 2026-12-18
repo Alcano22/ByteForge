@@ -1,6 +1,7 @@
 #include "ByteScript/Compilation.h"
 #include "ByteScript/Lexer.h"
 #include "ByteScript/Parser.h"
+#include "ByteScript/TypeChecker.h"
 
 #include <algorithm>
 #include <cassert>
@@ -88,6 +89,9 @@ namespace ByteScript
         DeclareGlobalFunctions();
         for (const std::unique_ptr<TypeSymbol>& symbol : m_TypeSymbols)
             ResolveMembers(*symbol);
+
+        TypeChecker checker(*this);
+        checker.CheckAll();
     }
 
     bool Compilation::HasErrors() const
@@ -116,6 +120,12 @@ namespace ByteScript
     {
         const auto it = m_GlobalFunctionsByName.find(name);
         return it != m_GlobalFunctionsByName.end() ? it->second : nullptr;
+    }
+
+    const Type* Compilation::TypeOf(const Expr& expr) const
+    {
+        const auto it = m_ExpressionTypes.find(&expr);
+        return it != m_ExpressionTypes.end() ? it->second : nullptr;
     }
 
     void Compilation::Parse(SourceFile& file)

@@ -46,6 +46,7 @@ namespace ByteScript
 
         [[nodiscard]] const TypeSymbol* FindType(std::string_view name) const;
         [[nodiscard]] const FunctionSymbol* FindGlobalFunction(std::string_view name) const;
+        [[nodiscard]] const Type* TypeOf(const Expr& expr) const;
 
     private:
         void Parse(SourceFile& file);
@@ -62,6 +63,8 @@ namespace ByteScript
         TypeSymbol* FindMutableType(std::string_view name) const;
 
     private:
+        friend class TypeChecker;
+
         const NativeRegistry& m_Registry;
         TypeTable m_Types;
         std::unique_ptr<SourceFile> m_Natives;
@@ -70,6 +73,7 @@ namespace ByteScript
         std::unordered_map<std::string_view, TypeSymbol*> m_TypesByName;
         std::vector<std::unique_ptr<FunctionSymbol>> m_GlobalFunctions;
         std::unordered_map<std::string_view, FunctionSymbol*> m_GlobalFunctionsByName;
+        std::unordered_map<const Expr*, const Type*> m_ExpressionTypes;
         bool m_Analyzed = false;
     };
 }

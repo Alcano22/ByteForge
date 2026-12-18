@@ -89,6 +89,47 @@ namespace ByteScript
         return type;
     }
 
+    const Type* TypeTable::GetRange(const Type* element)
+    {
+        if (const auto it = m_Ranges.find(element); it != m_Ranges.end())
+            return it->second;
+
+        const Type* type = Add({ .Category = TypeCategory::Range, .Name = std::format("Range<{}>", element->Name),
+                                 .Element = element });
+        m_Ranges.emplace(element, type);
+        return type;
+    }
+
+    const Type* TypeTable::GetSignal(const std::vector<const Type*>& parameters)
+    {
+        if (const auto it = m_Signals.find(parameters); it != m_Signals.end())
+            return it->second;
+
+        std::string name = "signal(";
+        for (usize i = 0; i < parameters.size(); i++)
+        {
+            if (i > 0)
+                name += ", ";
+            name += parameters[i]->Name;
+        }
+        name += ')';
+
+        const Type* type = Add({ .Category = TypeCategory::Signal, .Name = std::move(name), .Parameters = parameters });
+        m_Signals.emplace(parameters, type);
+        return type;
+    }
+
+    const Type* TypeTable::GetMeta(const Type* type)
+    {
+        if (const auto it = m_Metas.find(type); it != m_Metas.end())
+            return it->second;
+
+        const Type* meta = Add({ .Category = TypeCategory::Meta, .Name = "type " + type->Name,
+                                 .Element = type, .Symbol = type->Symbol });
+        m_Metas.emplace(type, meta);
+        return meta;
+    }
+
     const Type* TypeTable::CreateNamed(std::string name, TypeSymbol* symbol)
     {
         return Add({ .Category = TypeCategory::Named, .Name = std::move(name), .Symbol = symbol });
