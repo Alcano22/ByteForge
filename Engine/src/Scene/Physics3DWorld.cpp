@@ -622,6 +622,7 @@ namespace ByteForge
 
         ContactRecorder Contacts;
         std::unordered_map<JPH::SubShapeIDPair, ContactRecord, ShapePairHash> ActiveContacts;
+        std::unordered_map<JPH::SubShapeIDPair, u32, ShapePairHash> SleepingContacts;
         std::unordered_map<ContactKey, u32, ContactKeyHash> Touching;
 
         JPH::PhysicsSystem System;
@@ -1184,19 +1185,55 @@ namespace ByteForge
             });
         };
 
-        for (const auto& [pair, record] : changes.Added)
+        const JPH::BodyInterface& bodies = m_Impl->System.GetBodyInterface();
+        const auto exists = [&bodies](const JPH::SubShapeIDPair& pair)
         {
-            if (m_Impl->ActiveContacts.try_emplace(pair, record).second)
-                adjust(record, true);
-        }
-
-        for (const JPH::SubShapeIDPair& pair : changes.Removed)
+            return bodies.IsAdded(pair.GetBody1ID()) && bodies.IsAdded(pair.GetBody2ID());
+        };
+        const auto isAwake = [&bodies](const JPH::SubShapeIDPair& pair)
+        {
+            return bodies.IsActive(pair.GetBody1ID()) || bodies.IsActive(pair.GetBody2ID());
+        };
+        const auto release = [&](const JPH::SubShapeIDPair& pair)
         {
             if (const auto it = m_Impl->ActiveContacts.find(pair); it != m_Impl->ActiveContacts.end())
             {
                 adjust(it->second, false);
                 m_Impl->ActiveContacts.erase(it);
             }
+        };
+
+        for (const auto& [pair, record] : changes.Added)
+        {
+            m_Impl->SleepingContacts.erase(pair);
+
+            if (m_Impl->ActiveContacts.try_emplace(pair, record).second)
+                adjust(record, true);
+        }
+
+        for (const JPH::SubShapeIDPair& pair : changes.Removed)
+        {
+            if (!exists(pair) || isAwake(pair))
+                release(pair);
+            else if (m_Impl->ActiveContacts.contains(pair))
+                m_Impl->SleepingContacts.try_emplace(pair, 0u);
+        }
+
+        std::vector<JPH::SubShapeIDPair> ended;
+        for (auto& [pair, awakeSteps] : m_Impl->SleepingContacts)
+        {
+            if (!exists(pair))
+                ended.push_back(pair);
+            else if (!isAwake(pair))
+                awakeSteps = 0;
+            else if (++awakeSteps > 1)
+                ended.push_back(pair);
+        }
+
+        for (const JPH::SubShapeIDPair& pair : ended)
+        {
+            m_Impl->SleepingContacts.erase(pair);
+            release(pair);
         }
 
         for (const ContactKey& key : touched)

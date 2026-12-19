@@ -79,6 +79,16 @@ namespace
         void OnDisable() override { s_Calls.emplace_back("Disable"); }
         void OnUpdate(Timestep) override { s_Calls.emplace_back("Update"); }
     };
+
+    i32 s_Enters = 0;
+    u32 s_Exits = 0;
+
+    class ContactCounter final : public ScriptableEntity
+    {
+    protected:
+        void OnCollisionEnter(Entity) override { ++s_Enters; }
+        void OnCollisionExit(Entity) override { ++s_Exits; }
+    };
 }
 
 TEST_CASE_METHOD(RuntimeFixture, "A scene has a runtime exactly while it is playing", "[scene][runtime]")
@@ -190,4 +200,35 @@ TEST_CASE_METHOD(RuntimeFixture, "Scripts follow the active state of their entit
 
     World.OnRuntimeStop();
     CHECK(take() == Calls{ "Disable", "Destroy" });
+}
+
+TEST_CASE_METHOD(RuntimeFixture, "A 3D body that falls asleep keeps its contacts", "[scene][runtime][physics3d]")
+{
+    NativeScripts::Register<ContactCounter>("ContactCounter");
+    s_Enters = 0;
+    s_Exits = 0;
+
+    const Entity floor = World.CreateEntity("Floor");
+    floor.AddComponent<Rigidbody3DComponent>();
+    floor.AddComponent<BoxCollider3DComponent>().Size = { 10.0f, 1.0f, 10.0f };
+
+    const Entity crate = World.CreateEntity("Crate");
+    crate.GetComponent<TransformComponent>().Position.y = 1.01f;
+    crate.AddComponent<Rigidbody3DComponent>().Type = Rigidbody3DComponent::BodyType::Dynamic;
+    crate.AddComponent<BoxCollider3DComponent>();
+    crate.AddComponent<ScriptComponent>().Add("ContactCounter");
+
+    World.OnRuntimeStart();
+    for (i32 i = 0; i < 240; ++i)
+        World.OnUpdateRuntime(Timestep(FrameTime));
+
+    CHECK(s_Enters == 1);
+    CHECK(s_Exits == 0);
+
+    floor.SetActive(false);
+    for (i32 i = 0; i < 5; ++i)
+        World.OnUpdateRuntime(Timestep(FrameTime));
+
+    CHECK(s_Enters == 1);
+    CHECK(s_Exits == 1);
 }
