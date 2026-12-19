@@ -88,6 +88,12 @@ namespace ByteForge
 
             EditorUI::SpriteAssetField("Sprite", spriteRenderer.Sprite, context.SelectionContext);
 
+            ImGui::Checkbox("Flip X", &spriteRenderer.FlipX);
+            ImGui::SetItemTooltip("Mirrors the sprite around its pivot");
+            ImGui::SameLine();
+            ImGui::Checkbox("Flip Y", &spriteRenderer.FlipY);
+            ImGui::SetItemTooltip("Mirrors the sprite around its pivot");
+
             UUID material = spriteRenderer.Material ? spriteRenderer.Material->GetHandle() : UUID(0);
             if (EditorUI::AssetReferenceField("Material", AssetType::Material, material, context.SelectionContext,
                                               "None (Sprite Unlit)"))

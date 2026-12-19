@@ -19,9 +19,13 @@ namespace ByteForge
     struct SpriteRendererComponent
     {
         glm::vec4 Color{ 1.0f };
+        bool FlipX = false;
+        bool FlipY = false;
         Ref<ByteForge::Sprite> Sprite;
         i32 SortingLayer = 0;
         Ref<MaterialAsset> Material;
+
+        [[nodiscard]] glm::vec2 GetFlip() const { return { FlipX ? -1.0f : 1.0f, FlipY ? -1.0f : 1.0f }; }
 
         [[nodiscard]] BYTEFORGE_API SpriteQuad GetWorldQuad(const TransformComponent& world) const;
 

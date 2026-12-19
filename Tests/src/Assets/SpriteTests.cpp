@@ -121,3 +121,19 @@ TEST_CASE("The sprite matrix places the quad where GetWorldQuad does", "[assets]
     const glm::vec3 corner(matrix * glm::vec4(0.5f, 0.5f, 0.0f, 1.0f));
     CheckNear(glm::vec2(corner), { 1.5f, 4.0f });
 }
+
+TEST_CASE("A flipped sprite is mirrored around its pivot", "[assets][sprites]")
+{
+    SpriteRendererComponent spriteRenderer;
+    spriteRenderer.Sprite = MakeAssetSprite({ 0.0f, 0.5f });
+    constexpr TransformComponent world;
+
+    CheckNear(glm::vec2(spriteRenderer.GetWorldQuad(world).Center), { 1.0f, 0.0f });
+
+    spriteRenderer.FlipX = true;
+    CheckNear(glm::vec2(spriteRenderer.GetWorldQuad(world).Center), { -1.0f, 0.0f });
+
+    const glm::mat4 matrix = spriteRenderer.GetWorldMatrix(world);
+    CheckNear(glm::vec2(matrix * glm::vec4(-0.5f, 0.0f, 0.0f, 1.0f)), { 0.0f, 0.0f });
+    CheckNear(glm::vec2(matrix * glm::vec4(0.5f, 0.0f, 0.0f, 1.0f)), { -2.0f, 0.0f });
+}

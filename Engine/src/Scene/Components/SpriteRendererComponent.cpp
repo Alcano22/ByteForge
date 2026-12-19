@@ -17,7 +17,7 @@ namespace ByteForge
         const glm::vec2 size = (Sprite ? Sprite->GetWorldSize() : glm::vec2(1.0f)) * world.GetScale2D();
         const glm::vec2 pivot = Sprite ? Sprite->GetPivot() : glm::vec2(0.5f);
 
-        const glm::vec2 offset = (glm::vec2(0.5f) - pivot) * size;
+        const glm::vec2 offset = (glm::vec2(0.5f) - pivot) * size * GetFlip();
         const f32 angle = world.GetRotation2D();
         const f32 cosine = std::cos(angle);
         const f32 sine = std::sin(angle);
@@ -31,7 +31,7 @@ namespace ByteForge
 
     glm::mat4 SpriteRendererComponent::GetWorldMatrix(const TransformComponent& world) const
     {
-        const glm::vec2 size = Sprite ? Sprite->GetWorldSize() : glm::vec2(1.0f);
+        const glm::vec2 size = (Sprite ? Sprite->GetWorldSize() : glm::vec2(1.0f)) * GetFlip();
         const glm::vec2 pivot = Sprite ? Sprite->GetPivot() : glm::vec2(0.5f);
 
         return glm::translate(world.GetMatrix(), glm::vec3((glm::vec2(0.5f) - pivot) * size, 0.0f))
@@ -41,6 +41,8 @@ namespace ByteForge
     void SpriteRendererComponent::Write(const SpriteRendererComponent& component, nlohmann::json& json)
     {
         json["color"]        = ToJson(component.Color);
+        json["flipX"]        = component.FlipX;
+        json["flipY"]        = component.FlipY;
         json["sortingLayer"] = component.SortingLayer;
 
         if (component.Sprite)
@@ -53,6 +55,8 @@ namespace ByteForge
     void SpriteRendererComponent::Read(SpriteRendererComponent& component, const nlohmann::json& json)
     {
         component.Color        = ToVec4(json.at("color"));
+        component.FlipX        = json.value("flipX", false);
+        component.FlipY        = json.value("flipY", false);
         component.SortingLayer = json.value("sortingLayer", 0);
 
         component.Sprite = json.contains("sprite") ? ReadSpriteReference(json.at("sprite")) : nullptr;
