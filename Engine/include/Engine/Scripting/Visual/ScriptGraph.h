@@ -68,8 +68,10 @@ namespace ByteForge
     enum class GraphEvent : u8
     {
         OnCreate,
-        OnUpdate,
         OnDestroy,
+        OnEnable,
+        OnDisable,
+        OnUpdate,
         OnSensorEnter,
         OnSensorExit,
         OnCollisionEnter,

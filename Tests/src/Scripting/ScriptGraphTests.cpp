@@ -295,3 +295,28 @@ TEST_CASE("A graph survives the round trip through JSON", "[scripting][graph][se
 
     CHECK_FALSE(HasError(*loaded));
 }
+
+TEST_CASE("Disabling a graph cancels its delays", "[scripting][graph][active]")
+{
+    GraphFixture fixture;
+    GraphBuilder builder;
+
+    const UUID counter = builder.Variable("Counter", 0);
+    const UUID delay = builder.Add(DelayNode{});
+    builder.SetDefault(delay, GraphPin::Duration, 0.5f);
+    builder.Link(builder.Add(EventNode{ GraphEvent::OnEnable }), GraphPin::Then, delay, GraphPin::Exec);
+    builder.AppendIncrement(counter, delay, GraphPin::Then);
+
+    const Scope<ScriptInstance> instance = fixture.Instantiate(fixture.Import(builder.Graph, "Enable.bfgraph"));
+    instance->OnEnable();
+    instance->OnUpdate(0.4f);
+
+    instance->OnDisable();
+    instance->OnEnable();
+
+    instance->OnUpdate(0.4f);
+    CHECK(Field<i32>(*instance, "Counter") == 0);
+
+    instance->OnUpdate(0.4f);
+    CHECK(Field<i32>(*instance, "Counter") == 1);
+}

@@ -7,11 +7,14 @@
 #include <Engine/Scene/Scene.h>
 #include <Engine/Scene/SceneRuntime.h>
 #include <Engine/Scene/SceneSerializer.h>
+#include <Engine/Scene/Components.h>
 #include <Engine/Scripting/ScriptEngine.h>
+#include <Engine/Scripting/NativeScripts.h>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
+#include <vector>
 
 using namespace ByteForge;
 
@@ -63,6 +66,18 @@ namespace
         }
 
         [[nodiscard]] bool Has(const UUID id) const { return World.FindEntityByUUID(id).IsValid(); }
+    };
+
+    std::vector<std::string> s_Calls;
+
+    class LifecycleRecorder final : public ScriptableEntity
+    {
+    protected:
+        void OnCreate() override { s_Calls.emplace_back("Create"); }
+        void OnDestroy() override { s_Calls.emplace_back("Destroy"); }
+        void OnEnable() override { s_Calls.emplace_back("Enable"); }
+        void OnDisable() override { s_Calls.emplace_back("Disable"); }
+        void OnUpdate(Timestep) override { s_Calls.emplace_back("Update"); }
     };
 }
 
@@ -140,4 +155,39 @@ TEST_CASE_METHOD(RuntimeFixture, "An entity destroyed while playing lives until 
     World.OnUpdateRuntime(Timestep(FrameTime));
 
     CHECK_FALSE(Has(StartId));
+}
+
+TEST_CASE_METHOD(RuntimeFixture, "Scripts follow the active state of their entity", "[scene][runtime][active]")
+{
+    using Calls = std::vector<std::string>;
+
+    NativeScripts::Register<LifecycleRecorder>("LifecycleRecorder");
+    const auto take = [] { return std::exchange(s_Calls, {}); };
+    take();
+
+    const Entity parent = World.CreateEntity("Parent");
+    const Entity entity = World.CreateEntity("Recorder");
+    entity.SetParent(parent);
+    entity.AddComponent<ScriptComponent>().Add("LifecycleRecorder");
+    parent.SetActive(false);
+
+    World.OnRuntimeStart();
+    World.OnUpdateRuntime(Timestep(FrameTime));
+    CHECK(take().empty());
+
+    parent.SetActive(true);
+    CHECK(take() == Calls{ "Create", "Enable" });
+
+    World.OnUpdateRuntime(Timestep(FrameTime));
+    CHECK(take() == Calls{ "Update" });
+
+    parent.SetActive(false);
+    World.OnUpdateRuntime(Timestep(FrameTime));
+    CHECK(take() == Calls{ "Disable" });
+
+    parent.SetActive(true);
+    CHECK(take() == Calls{ "Enable" });
+
+    World.OnRuntimeStop();
+    CHECK(take() == Calls{ "Disable", "Destroy" });
 }

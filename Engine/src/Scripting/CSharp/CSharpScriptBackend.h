@@ -29,8 +29,10 @@ namespace ByteForge
             i32 (CORECLR_DELEGATE_CALLTYPE* LoadGameAssembly)(const char* path) = nullptr;
             i32 (CORECLR_DELEGATE_CALLTYPE* LoadGameAssemblyFromMemory)(const void* data, i64 size) = nullptr;
             i32 (CORECLR_DELEGATE_CALLTYPE* OnCreate)(void* instance) = nullptr;
-            i32 (CORECLR_DELEGATE_CALLTYPE* OnUpdate)(void* instance, f32 deltaTime) = nullptr;
             i32 (CORECLR_DELEGATE_CALLTYPE* OnDestroy)(void* instance) = nullptr;
+            i32 (CORECLR_DELEGATE_CALLTYPE* OnEnable)(void* instance) = nullptr;
+            i32 (CORECLR_DELEGATE_CALLTYPE* OnDisable)(void* instance) = nullptr;
+            i32 (CORECLR_DELEGATE_CALLTYPE* OnUpdate)(void* instance, f32 deltaTime) = nullptr;
             i32 (CORECLR_DELEGATE_CALLTYPE* OnContact)(void* instance, i32 event, u64 other) = nullptr;
             i32 (CORECLR_DELEGATE_CALLTYPE* OnUIEvent)(void* instance, i32 event) = nullptr;
         };

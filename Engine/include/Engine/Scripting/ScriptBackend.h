@@ -28,6 +28,8 @@ namespace ByteForge
 
         virtual void OnCreate() = 0;
         virtual void OnDestroy() = 0;
+        virtual void OnEnable() = 0;
+        virtual void OnDisable() = 0;
         virtual void OnUpdate(Timestep ts) = 0;
         virtual void OnContact(ContactEvent event, Entity other) = 0;
         virtual void OnUIEvent(UIEvent event) = 0;

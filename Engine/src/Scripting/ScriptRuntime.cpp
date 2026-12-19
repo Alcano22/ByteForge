@@ -88,15 +88,29 @@ namespace ByteForge
         }
 
         for (const auto& [handle, entry] : CollectKeys())
-            Invoke(handle, entry, "OnUpdate", [ts](ScriptInstance& script) { script.OnUpdate(ts); });
+        {
+            if (IsEnabled(handle, entry))
+                Invoke(handle, entry, "OnUpdate", [ts](ScriptInstance& script) { script.OnUpdate(ts); });
+        }
 
         m_Released.clear();
+    }
+
+    void ScriptRuntime::OnActiveChanged(const Entity root)
+    {
+        if (!m_Running) return;
+
+        std::vector<ScriptKey> keys;
+        CollectTree(root, keys);
+        UpdateEnabled(keys);
     }
 
     void ScriptRuntime::DispatchContact(const entt::entity self, const ContactEvent event, const Entity other)
     {
         for (const UUID entry : CollectEntries(self))
         {
+            if (!IsEnabled(self, entry)) continue;
+
             Invoke(self, entry, "OnContact",
                    [event, other](ScriptInstance& script) { script.OnContact(event, other); });
         }
@@ -105,7 +119,10 @@ namespace ByteForge
     void ScriptRuntime::DispatchUIEvent(const entt::entity self, const UIEvent event)
     {
         for (const UUID entry : CollectEntries(self))
-            Invoke(self, entry, "OnUIEvent", [event](ScriptInstance& script) { script.OnUIEvent(event); });
+        {
+            if (IsEnabled(self, entry))
+                Invoke(self, entry, "OnUIEvent", [event](ScriptInstance& script) { script.OnUIEvent(event); });
+        }
     }
 
     ScriptInstance* ScriptRuntime::FindInstance(const entt::entity handle, const UUID entry) const
@@ -197,8 +214,7 @@ namespace ByteForge
         for (const auto& [handle, entryId] : created)
             ApplyStoredFields(handle, entryId);
 
-        for (const auto& [handle, entryId] : created)
-            Invoke(handle, entryId, "OnCreate", [](ScriptInstance& script) { script.OnCreate(); });
+        UpdateEnabled(created);
     }
 
     void ScriptRuntime::Create(const entt::entity handle, const ScriptEntry& entry)
@@ -258,7 +274,9 @@ namespace ByteForge
     {
         if (FindMutable(handle, entry) == nullptr) return;
 
-        Invoke(handle, entry, "OnDestroy", [](ScriptInstance& script) { script.OnDestroy(); });
+        Disable(handle, entry);
+        if (const Instance* instance = FindMutable(handle, entry); instance != nullptr && instance->Created)
+            Invoke(handle, entry, "OnDestroy", [](ScriptInstance& script) { script.OnDestroy(); });
 
         const auto it = m_Instances.find(handle);
         if (it == m_Instances.end()) return;
@@ -286,6 +304,62 @@ namespace ByteForge
 
         for (auto entry = entries.rbegin(); entry != entries.rend(); ++entry)
             Release(handle, *entry);
+    }
+
+    void ScriptRuntime::UpdateEnabled(const std::vector<ScriptKey>& keys)
+    {
+        for (const auto& [handle, entry] : keys)
+        {
+            if (!IsActive(handle))
+                Disable(handle, entry);
+        }
+
+        for (const auto& [handle, entry] : keys)
+        {
+            Instance* instance = FindMutable(handle, entry);
+            if (instance == nullptr || instance->Created || !IsActive(handle)) continue;
+
+            instance->Created = true;
+            Invoke(handle, entry, "OnCreate", [](ScriptInstance& script) { script.OnCreate(); });
+        }
+
+        for (const auto& [handle, entry] : keys)
+        {
+            Instance* instance = FindMutable(handle, entry);
+            if (instance == nullptr || !instance->Created || instance->Enabled || !IsActive(handle)) continue;
+
+            instance->Enabled = true;
+            Invoke(handle, entry, "OnEnable", [](ScriptInstance& script) { script.OnEnable(); });
+        }
+    }
+
+    void ScriptRuntime::Disable(const entt::entity handle, const UUID entry)
+    {
+        Instance* instance = FindMutable(handle, entry);
+        if (instance == nullptr || !instance->Enabled) return;
+
+        instance->Enabled = false;
+        Invoke(handle, entry, "OnDisable", [](ScriptInstance& script) { script.OnDisable(); });
+    }
+
+    bool ScriptRuntime::IsActive(const entt::entity handle) const
+    {
+        return m_Registry.valid(handle) && m_Scene.IsActiveInHierarchy(handle);
+    }
+
+    bool ScriptRuntime::IsEnabled(const entt::entity handle, const UUID entry)
+    {
+        const Instance* instance = FindMutable(handle, entry);
+        return instance != nullptr && instance->Enabled;
+    }
+
+    void ScriptRuntime::CollectTree(const Entity root, std::vector<ScriptKey>& keys) const
+    {
+        for (const UUID entry : CollectEntries(root.GetHandle()))
+            keys.push_back({ root.GetHandle(), entry });
+
+        for (const Entity child : root.GetChildren())
+            CollectTree(child, keys);
     }
 
     void ScriptRuntime::OnComponentDestroyed(entt::registry&, const entt::entity handle)

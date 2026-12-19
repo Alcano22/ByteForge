@@ -17,6 +17,8 @@ namespace ByteForge
 
         void OnCreate() override;
         void OnDestroy() override;
+        void OnEnable() override;
+        void OnDisable() override;
         void OnUpdate(Timestep ts) override;
         void OnContact(ContactEvent event, Entity other) override;
         void OnUIEvent(UIEvent event) override;
@@ -31,6 +33,7 @@ namespace ByteForge
         void Run(u32 instruction);
         void StartDelay(u32 id, f32 duration, u32 resume);
         void AdvanceDelays(f32 deltaTime);
+        void CancelDelays();
         void ReportError(u32 label, std::string message) const;
 
     private:
@@ -47,5 +50,6 @@ namespace ByteForge
         std::vector<ScriptValue> m_Slots;
         std::vector<PendingDelay> m_Delays;
         std::vector<bool> m_DelayRunning;
+        bool m_Enabled = true;
     };
 }

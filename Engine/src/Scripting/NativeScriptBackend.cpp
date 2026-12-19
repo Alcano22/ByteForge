@@ -22,6 +22,9 @@ namespace ByteForge
         void OnCreate() override { m_Script->OnCreate(); }
         void OnDestroy() override { m_Script->OnDestroy(); }
 
+        void OnEnable() override { m_Script->OnEnable(); }
+        void OnDisable() override { m_Script->OnDisable(); }
+
         void OnUpdate(const Timestep ts) override { m_Script->OnUpdate(ts); }
 
         void OnContact(const ContactEvent event, const Entity other) override

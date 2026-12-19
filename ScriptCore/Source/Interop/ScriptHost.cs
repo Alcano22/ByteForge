@@ -266,6 +266,14 @@ internal static unsafe class ScriptHost
         Invoke(instance, deltaTime, static (script, dt) => script.InvokeUpdate(dt));
 
     [UnmanagedCallersOnly]
+    public static int OnEnable(IntPtr instance) =>
+        Invoke(instance, 0, static (script, _) => script.InvokeEnable());
+
+    [UnmanagedCallersOnly]
+    public static int OnDisable(IntPtr instance) =>
+        Invoke(instance, 0, static (script, _) => script.InvokeDisable());
+
+    [UnmanagedCallersOnly]
     public static int OnDestroy(IntPtr instance) =>
         Invoke(instance, 0, static (script, _) => script.InvokeDestroy());
 

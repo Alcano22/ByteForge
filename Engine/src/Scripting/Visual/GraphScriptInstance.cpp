@@ -44,6 +44,20 @@ namespace ByteForge
         Fire(GraphEvent::OnDestroy, std::nullopt);
     }
 
+    void GraphScriptInstance::OnEnable()
+    {
+        m_Enabled = true;
+        Fire(GraphEvent::OnEnable, std::nullopt);
+    }
+
+    void GraphScriptInstance::OnDisable()
+    {
+        m_Enabled = false;
+        CancelDelays();
+        Fire(GraphEvent::OnDisable, std::nullopt);
+        CancelDelays();
+    }
+
     void GraphScriptInstance::OnUpdate(const Timestep ts)
     {
         Fire(GraphEvent::OnUpdate, ts.GetSeconds());
@@ -227,6 +241,8 @@ namespace ByteForge
         std::exception_ptr firstError;
         for (const PendingDelay& delay : finished)
         {
+            if (!m_Enabled) break;
+
             try
             {
                 Run(delay.Resume);
@@ -239,5 +255,11 @@ namespace ByteForge
 
         if (firstError)
             std::rethrow_exception(firstError);
+    }
+
+    void GraphScriptInstance::CancelDelays()
+    {
+        m_Delays.clear();
+        m_DelayRunning.assign(m_DelayRunning.size(), false);
     }
 }

@@ -23,6 +23,9 @@ namespace ByteForge
         virtual void OnCreate() {}
         virtual void OnDestroy() {}
 
+        virtual void OnEnable() {}
+        virtual void OnDisable() {}
+
         virtual void OnUpdate(Timestep) {}
 
         virtual void OnSensorEnter(Entity) {}

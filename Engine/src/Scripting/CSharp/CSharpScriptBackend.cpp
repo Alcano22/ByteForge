@@ -79,6 +79,9 @@ namespace ByteForge
             void OnCreate() override { Check(m_Functions.OnCreate(m_Handle)); }
             void OnDestroy() override { Check(m_Functions.OnDestroy(m_Handle)); }
 
+            void OnEnable() override { Check(m_Functions.OnEnable(m_Handle)); }
+            void OnDisable() override { Check(m_Functions.OnDisable(m_Handle)); }
+
             void OnUpdate(const Timestep ts) override { Check(m_Functions.OnUpdate(m_Handle, ts.GetSeconds())); }
 
             void OnContact(const ContactEvent event, const Entity other) override
@@ -139,19 +142,21 @@ namespace ByteForge
         InitializeFn initialize = nullptr;
         resolve(initialize, BootstrapType, "Initialize");
 
-        resolve(m_Functions.GetClassNames, ScriptHostType, "GetClassNames");
-        resolve(m_Functions.GetClassFields, ScriptHostType, "GetClassFields");
-        resolve(m_Functions.GetField, ScriptHostType, "GetField");
-        resolve(m_Functions.SetField, ScriptHostType, "SetField");
-        resolve(m_Functions.CreateInstance, ScriptHostType, "CreateInstance");
-        resolve(m_Functions.DestroyInstance, ScriptHostType, "DestroyInstance");
-        resolve(m_Functions.LoadGameAssembly, ScriptHostType, "LoadGameAssembly");
+        resolve(m_Functions.GetClassNames,              ScriptHostType, "GetClassNames");
+        resolve(m_Functions.GetClassFields,             ScriptHostType, "GetClassFields");
+        resolve(m_Functions.GetField,                   ScriptHostType, "GetField");
+        resolve(m_Functions.SetField,                   ScriptHostType, "SetField");
+        resolve(m_Functions.CreateInstance,             ScriptHostType, "CreateInstance");
+        resolve(m_Functions.DestroyInstance,            ScriptHostType, "DestroyInstance");
+        resolve(m_Functions.LoadGameAssembly,           ScriptHostType, "LoadGameAssembly");
         resolve(m_Functions.LoadGameAssemblyFromMemory, ScriptHostType, "LoadGameAssemblyFromMemory");
-        resolve(m_Functions.OnCreate, ScriptHostType, "OnCreate");
-        resolve(m_Functions.OnUpdate, ScriptHostType, "OnUpdate");
-        resolve(m_Functions.OnDestroy, ScriptHostType, "OnDestroy");
-        resolve(m_Functions.OnContact, ScriptHostType, "OnContact");
-        resolve(m_Functions.OnUIEvent, ScriptHostType, "OnUIEvent");
+        resolve(m_Functions.OnCreate,                   ScriptHostType, "OnCreate");
+        resolve(m_Functions.OnDestroy,                  ScriptHostType, "OnDestroy");
+        resolve(m_Functions.OnEnable,                   ScriptHostType, "OnEnable");
+        resolve(m_Functions.OnDisable,                  ScriptHostType, "OnDisable");
+        resolve(m_Functions.OnUpdate,                   ScriptHostType, "OnUpdate");
+        resolve(m_Functions.OnContact,                  ScriptHostType, "OnContact");
+        resolve(m_Functions.OnUIEvent,                  ScriptHostType, "OnUIEvent");
 
         const NativeAPI api = ScriptGlue::CreateNativeAPI();
         if (const i32 result = initialize(&api); result != 0)

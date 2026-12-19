@@ -80,7 +80,12 @@ namespace ByteForge
         FlushPendingDestroy();
     }
 
-    void SceneRuntime::OnActiveChanged(const Entity root) { SyncActiveState(root); }
+    void SceneRuntime::OnActiveChanged(const Entity root)
+    {
+        SyncActiveState(root);
+        if (m_Scripts)
+            m_Scripts->OnActiveChanged(root);
+    }
 
     void SceneRuntime::QueueDestroyEntity(const UUID uuid) { m_PendingDestroy.push_back(uuid); }
 

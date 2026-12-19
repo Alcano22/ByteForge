@@ -29,6 +29,8 @@ namespace ByteForge
 
         void Update(Timestep ts);
 
+        void OnActiveChanged(Entity root);
+
         void DispatchContact(entt::entity self, ContactEvent event, Entity other);
         void DispatchUIEvent(entt::entity self, UIEvent event);
 
@@ -42,6 +44,8 @@ namespace ByteForge
             std::string ClassName;
             Scope<ScriptInstance> Script;
             bool Failed = false;
+            bool Created = false;
+            bool Enabled = false;
         };
 
         struct ScriptKey
@@ -56,6 +60,12 @@ namespace ByteForge
         void ApplyStoredFields(entt::entity handle, UUID entryId);
         void Release(entt::entity handle, UUID entry);
         void ReleaseAll(entt::entity handle);
+
+        void UpdateEnabled(const std::vector<ScriptKey>& keys);
+        void Disable(entt::entity handle, UUID entry);
+        [[nodiscard]] bool IsActive(entt::entity handle) const;
+        [[nodiscard]] bool IsEnabled(entt::entity handle, UUID entry);
+        void CollectTree(Entity root, std::vector<ScriptKey>& keys) const;
 
         [[nodiscard]] Instance* FindMutable(entt::entity handle, UUID entry);
         [[nodiscard]] std::vector<ScriptKey> CollectKeys() const;

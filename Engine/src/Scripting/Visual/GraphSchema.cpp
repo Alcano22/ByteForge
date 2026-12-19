@@ -67,8 +67,10 @@ namespace ByteForge
             switch (event)
             {
                 case GraphEvent::OnCreate:         return "On Create";
-                case GraphEvent::OnUpdate:         return "On Update";
                 case GraphEvent::OnDestroy:        return "On Destroy";
+                case GraphEvent::OnEnable:         return "On Enable";
+                case GraphEvent::OnDisable:        return "On Disable";
+                case GraphEvent::OnUpdate:         return "On Update";
                 case GraphEvent::OnSensorEnter:    return "On Sensor Enter";
                 case GraphEvent::OnSensorExit:     return "On Sensor Exit";
                 case GraphEvent::OnCollisionEnter: return "On Collision Enter";
@@ -93,13 +95,13 @@ namespace ByteForge
                 case GraphEvent::OnSensorExit:
                 case GraphEvent::OnCollisionEnter:
                 case GraphEvent::OnCollisionExit:
+                case GraphEvent::OnControllerHit:
                     signature.Pins.push_back(Out("Other", PinType::Of(ScriptFieldType::Entity)));
                     break;
                 case GraphEvent::OnCreate:
                 case GraphEvent::OnDestroy:
-                case GraphEvent::OnControllerHit:
-                    signature.Pins.push_back(Out("Other", PinType::Of(ScriptFieldType::Entity)));
-                    break;
+                case GraphEvent::OnEnable:
+                case GraphEvent::OnDisable:
                 case GraphEvent::OnClick:
                     break;
             }
