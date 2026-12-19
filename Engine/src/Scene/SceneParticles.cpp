@@ -34,7 +34,7 @@ namespace ByteForge
     void SceneParticles::Play(const Entity entity)
     {
         const auto* component = entity.TryGetComponent<ParticleEmitterComponent>();
-        if (component == nullptr || !component->System.IsSet()) return;
+        if (component == nullptr || !component->System.IsSet() || !entity.IsActiveInHierarchy()) return;
 
         auto emitter = MakeScope<Emitter>();
         emitter->System = component->System;

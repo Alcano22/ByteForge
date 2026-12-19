@@ -124,6 +124,13 @@ namespace ByteForge
         m_PointSounds.push_back({ .Playing = std::move(sound), .Position = position, .Volume = clamped });
     }
 
+    void AudioSystem::Suspend(AudioSourceComponent& source)
+    {
+        source.Stop();
+        source.m_Suspended = true;
+        source.m_LastPosition.reset();
+    }
+
     void AudioSystem::UpdateListener(const f32 deltaTime)
     {
         Entity listener;
@@ -132,7 +139,7 @@ namespace ByteForge
 
         m_Scene.Each<AudioListenerComponent>([&](const Entity entity, const AudioListenerComponent& component)
         {
-            if (count++ > 0) return;
+            if (!entity.IsActiveInHierarchy() || count++ > 0) return;
             listener = entity;
             volume = component.Volume;
         });
@@ -160,6 +167,14 @@ namespace ByteForge
 
     void AudioSystem::UpdateSource(const Entity entity, AudioSourceComponent& source, const f32 deltaTime) const
     {
+        const bool loaded = source.m_LoadedClip != source.Clip && Reload(source);
+        if (!entity.IsActiveInHierarchy())
+        {
+            Suspend(source);
+            return;
+        }
+        const bool resumed = std::exchange(source.m_Suspended, false);
+
         const TransformComponent world = entity.GetWorldTransform();
         const AudioEmitterState emitter{
             .Position = world.Position,
@@ -168,13 +183,12 @@ namespace ByteForge
         };
         const SpatialMix mix = ComputeSpatialMix(source.Spatial.Sanitized(), emitter, m_Listener);
 
-        const bool loaded = source.m_LoadedClip != source.Clip && Reload(source);
         if (!source.m_Sound) return;
 
         ApplyMix(*source.m_Sound, source.Volume, source.Pitch, mix);
         source.m_Sound->SetLooping(source.Loop);
 
-        if (loaded && source.PlayOnStart)
+        if ((loaded || resumed) && source.PlayOnStart)
             source.m_Sound->Play();
     }
 

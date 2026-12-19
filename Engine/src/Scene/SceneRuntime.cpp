@@ -80,6 +80,8 @@ namespace ByteForge
         FlushPendingDestroy();
     }
 
+    void SceneRuntime::OnActiveChanged(const Entity root) { SyncActiveState(root); }
+
     void SceneRuntime::QueueDestroyEntity(const UUID uuid) { m_PendingDestroy.push_back(uuid); }
 
     void SceneRuntime::RequestSceneLoad(const UUID sceneAsset) { m_PendingSceneLoad = sceneAsset; }
@@ -119,6 +121,28 @@ namespace ByteForge
 
         runtime->m_Scripts->DispatchContact(
             self.GetHandle(), entered ? ContactEvent::CollisionEnter : ContactEvent::CollisionExit, other);
+    }
+
+    void SceneRuntime::SyncActiveState(const Entity entity)
+    {
+        const bool active = entity.IsActiveInHierarchy();
+
+        if (const auto* emitter = entity.TryGetComponent<ParticleEmitterComponent>())
+        {
+            if (!active)
+                m_Scene.GetParticles().Stop(entity);
+            else if (emitter->PlayOnStart)
+                m_Scene.GetParticles().Play(entity);
+        }
+
+        if (auto* source = entity.TryGetComponent<AudioSourceComponent>(); source != nullptr && !active)
+            AudioSystem::Suspend(*source);
+
+        if (auto* animator = entity.TryGetComponent<AnimatorComponent>(); animator != nullptr && active)
+            AnimationSystem::Restart(*animator);
+
+        for (const Entity child : entity.GetChildren())
+            SyncActiveState(child);
     }
 
     void SceneRuntime::DispatchControllerHits()

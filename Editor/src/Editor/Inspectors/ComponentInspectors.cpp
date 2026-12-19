@@ -796,9 +796,10 @@ namespace ByteForge
             ImGui::SetItemTooltip("Scales everything the game plays");
 
             usize listeners = 0;
-            entity.GetScene().Each<AudioListenerComponent>([&listeners](const Entity, AudioListenerComponent&)
+            entity.GetScene().Each<AudioListenerComponent>([&listeners](const Entity other, AudioListenerComponent&)
             {
-                ++listeners;
+                if (other.IsActiveInHierarchy())
+                    ++listeners;
             });
 
             if (listeners > 1)

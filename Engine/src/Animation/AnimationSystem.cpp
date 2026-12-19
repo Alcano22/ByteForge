@@ -8,10 +8,18 @@
 
 namespace ByteForge
 {
+    void AnimationSystem::Restart(AnimatorComponent& animator)
+    {
+        if (animator.PlayOnStart && animator.m_LoadedController == animator.Controller)
+            animator.EnterDefaultState();
+    }
+
     void AnimationSystem::Update(Scene& scene, const f32 deltaTime)
     {
         scene.Each<AnimatorComponent>([deltaTime](const Entity entity, AnimatorComponent& animator)
         {
+            if (!entity.IsActiveInHierarchy()) return;
+
             if (animator.m_LoadedController != animator.Controller)
             {
                 animator.ResolveController();

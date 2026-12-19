@@ -29,6 +29,8 @@ namespace ByteForge
 
         void PlayClipAtPoint(UUID clip, const glm::vec3& position, f32 volume);
 
+        static void Suspend(AudioSourceComponent& source);
+
     private:
         void UpdateListener(f32 deltaTime);
         void UpdateSource(Entity entity, AudioSourceComponent& source, f32 deltaTime) const;

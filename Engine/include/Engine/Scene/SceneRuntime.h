@@ -30,6 +30,8 @@ namespace ByteForge
 
         void Update(Timestep ts);
 
+        void OnActiveChanged(Entity root);
+
         void QueueDestroyEntity(UUID uuid);
 
         void RequestSceneLoad(UUID sceneAsset);
@@ -43,6 +45,8 @@ namespace ByteForge
         static void DispatchCollisionEvent(Entity self, Entity other, bool entered);
 
     private:
+        void SyncActiveState(Entity entity);
+
         void DispatchControllerHits();
         void FlushPendingDestroy();
 

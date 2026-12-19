@@ -237,7 +237,7 @@ namespace ByteForge
             SetWorldTransform(child, world);
 
         if (IsActiveInHierarchy(child) != wasActive)
-            m_Physics->OnActiveChanged(child);
+            NotifyActiveChanged(child);
     }
 
     Entity Scene::GetParent(const Entity entity) const
@@ -321,7 +321,7 @@ namespace ByteForge
             m_Registry.emplace_or_replace<InactiveComponent>(entity.m_Handle);
 
         if (IsActiveInHierarchy(entity) != wasActive)
-            m_Physics->OnActiveChanged(entity);
+            NotifyActiveChanged(entity);
     }
 
     bool Scene::IsActiveSelf(const Entity entity) const
@@ -451,6 +451,13 @@ namespace ByteForge
 
         OnRuntimeStart();
         CORE_INFO("Loaded scene '{}'", name);
+    }
+
+    void Scene::NotifyActiveChanged(const Entity entity)
+    {
+        m_Physics->OnActiveChanged(entity);
+        if (m_Runtime)
+            m_Runtime->OnActiveChanged(entity);
     }
 
     void Scene::Clear()

@@ -1216,6 +1216,8 @@ namespace ByteForge
 
         scene->Each<AudioListenerComponent>([&](const Entity entity, const AudioListenerComponent&)
         {
+            if (!entity.IsActiveInHierarchy()) return;
+
             const glm::vec4 clip = viewProjection * glm::vec4(entity.GetWorldTransform().Position, 1.0f);
             if (clip.w <= 0.0f) return;
 

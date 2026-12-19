@@ -54,5 +54,6 @@ namespace ByteForge
         Scope<Sound> m_Sound;
         UUID m_LoadedClip{ 0 };
         std::optional<glm::vec3> m_LastPosition;
+        bool m_Suspended = false;
     };
 }

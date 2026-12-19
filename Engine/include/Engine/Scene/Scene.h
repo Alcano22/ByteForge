@@ -107,6 +107,8 @@ namespace ByteForge
     private:
         void LoadSceneAtRuntime(UUID handle);
 
+        void NotifyActiveChanged(Entity entity);
+
         [[nodiscard]] Entity CopyEntityTree(Entity source, std::unordered_map<UUID, UUID>& remap);
 
     private:
