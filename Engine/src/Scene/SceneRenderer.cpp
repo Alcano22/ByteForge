@@ -179,6 +179,8 @@ namespace ByteForge
             std::vector<Light3D> lights;
             for (const auto handle : registry.view<const TransformComponent, const Light3DComponent>())
             {
+                if (!scene.IsActiveInHierarchy(handle)) continue;
+
                 const auto& light = registry.get<Light3DComponent>(handle);
                 const TransformComponent& world = scene.GetCachedWorldTransform(handle, worlds);
 
@@ -201,9 +203,10 @@ namespace ByteForge
             return lights;
         }
 
-        std::span<const Light3D> LightsOrDefault(const std::vector<Light3D>& lights)
+        std::span<const Light3D> LightsOrDefault(const Scene& scene, const std::vector<Light3D>& lights)
         {
-            return lights.empty() ? std::span<const Light3D>(DefaultLights3D) : std::span<const Light3D>(lights);
+            const bool hasLights = !scene.GetRegistry().view<const Light3DComponent>().empty();
+            return hasLights ? std::span<const Light3D>(lights) : std::span<const Light3D>(DefaultLights3D);
         }
 
         std::span<const UUID> GetModelMaterials(const MeshRendererComponent& meshRenderer)
@@ -231,7 +234,7 @@ namespace ByteForge
         for (const auto handle : registry.view<const TransformComponent, const MeshRendererComponent>())
         {
             const auto& meshRenderer = registry.get<MeshRendererComponent>(handle);
-            if (!meshRenderer.CastShadows) continue;
+            if (!meshRenderer.CastShadows || !scene.IsActiveInHierarchy(handle)) continue;
 
             const Ref<Mesh> mesh = ResolveMesh(meshRenderer, meshes);
             if (!mesh) continue;
@@ -252,7 +255,7 @@ namespace ByteForge
             }
         }
 
-        meshes.RenderShadows(camera, LightsOrDefault(lights), casters);
+        meshes.RenderShadows(camera, LightsOrDefault(scene, lights), casters);
     }
 
     void SceneRenderer::RenderMeshes(const Scene& scene, MeshRenderer& meshes,
@@ -265,7 +268,7 @@ namespace ByteForge
         worlds.reserve(meshView.size_hint());
         const std::vector<Light3D> lights = CollectLights3D(scene, worlds);
 
-        meshes.BeginScene(camera, LightsOrDefault(lights), scene.GetEnvironment());
+        meshes.BeginScene(camera, LightsOrDefault(scene, lights), scene.GetEnvironment());
         if (drawSkybox)
             meshes.DrawSkybox();
 
@@ -276,6 +279,8 @@ namespace ByteForge
 
         for (const auto handle : meshView)
         {
+            if (!scene.IsActiveInHierarchy(handle)) continue;
+
             const auto& meshRenderer = meshView.get<const MeshRendererComponent>(handle);
 
             const Ref<Mesh> mesh = ResolveMesh(meshRenderer, meshes);
@@ -315,6 +320,8 @@ namespace ByteForge
         std::vector<Light2D> lights;
         for (const auto handle : lightView)
         {
+            if (!scene.IsActiveInHierarchy(handle)) continue;
+
             const auto& light = lightView.get<const Light2DComponent>(handle);
             const TransformComponent& world = scene.GetCachedWorldTransform(handle, worlds);
             const bool spot = light.Type == Light2DType::Spot;
@@ -346,6 +353,8 @@ namespace ByteForge
         queue.reserve(view.size_hint() + tilemaps.size_hint());
         for (const auto handle : view)
         {
+            if (!scene.IsActiveInHierarchy(handle)) continue;
+
             const auto& spriteRenderer = view.get<const SpriteRendererComponent>(handle);
             const TransformComponent& world = scene.GetCachedWorldTransform(handle, worlds);
             queue.push_back({ handle, spriteRenderer.SortingLayer, world, depthOf(world) });
@@ -353,6 +362,8 @@ namespace ByteForge
 
         for (const auto handle : tilemaps)
         {
+            if (!scene.IsActiveInHierarchy(handle)) continue;
+
             const auto& tilemap = tilemaps.get<const TilemapComponent>(handle);
             const TransformComponent& world = scene.GetCachedWorldTransform(handle, worlds);
             queue.push_back({ handle, tilemap.SortingLayer, world, depthOf(world), true });
@@ -360,7 +371,7 @@ namespace ByteForge
 
         for (const auto handle : emitters)
         {
-            if (particles.GetSimulation(handle) == nullptr) continue;
+            if (particles.GetSimulation(handle) == nullptr || !scene.IsActiveInHierarchy(handle)) continue;
 
             const auto& emitter = emitters.get<const ParticleEmitterComponent>(handle);
             const TransformComponent& world = scene.GetCachedWorldTransform(handle, worlds);

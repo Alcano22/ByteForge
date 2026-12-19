@@ -34,6 +34,8 @@ namespace ByteForge::GameUI
         {
             for (const Entity child : parent.GetChildren())
             {
+                if (!child.IsActiveSelf()) continue;
+
                 const auto* transform = child.TryGetComponent<RectTransformComponent>();
                 if (transform == nullptr) continue;
 
@@ -275,7 +277,7 @@ namespace ByteForge::GameUI
 
         scene.Each<CanvasComponent>([&](const Entity entity, const CanvasComponent& canvas)
         {
-            if (IsInsideCanvas(entity)) return;
+            if (!entity.IsActiveInHierarchy() || IsInsideCanvas(entity)) return;
 
             CanvasLayout layout{
                 .Canvas    = entity,
@@ -346,7 +348,7 @@ namespace ByteForge::GameUI
         {
             button.Hovered = button.Interactable && entity == hoveredButton;
 
-            if (!button.Interactable)
+            if (!button.Interactable || !entity.IsActiveInHierarchy())
             {
                 button.Pressed = false;
                 return;
@@ -361,9 +363,7 @@ namespace ByteForge::GameUI
                     clicked.push_back(entity);
                 button.Pressed = false;
             } else if (button.Pressed && !down)
-            {
                 button.Pressed = false;
-            }
 
             holding |= button.Pressed;
         });

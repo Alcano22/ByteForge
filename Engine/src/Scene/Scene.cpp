@@ -172,6 +172,11 @@ namespace ByteForge
         return copy;
     }
 
+    bool Scene::IsActiveInHierarchy(const entt::entity handle) const
+    {
+        return IsActiveInHierarchy(Entity(handle, const_cast<Scene*>(this)));
+    }
+
     Entity Scene::FindEntityByUUID(const UUID uuid) const
     {
         const auto it = m_EntityByUUID.find(uuid);
@@ -191,7 +196,7 @@ namespace ByteForge
     {
         for (const auto handle : m_Registry.view<CameraComponent>())
         {
-            if (m_Registry.get<CameraComponent>(handle).Primary)
+            if (m_Registry.get<CameraComponent>(handle).Primary && IsActiveInHierarchy(handle))
                 return Entity(handle, this);
         }
 

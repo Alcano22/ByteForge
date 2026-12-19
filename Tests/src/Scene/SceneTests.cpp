@@ -470,3 +470,19 @@ TEST_CASE("The active state survives copying and the round trip through JSON", "
     CHECK_FALSE(loaded.FindEntityByUUID(sample.Player.GetUUID()).IsActiveSelf());
     CHECK(loaded.FindEntityByUUID(sample.Sword.GetUUID()).IsActiveSelf());
 }
+
+TEST_CASE("Inactive cameras are not the primary camera", "[scene][active][camera]")
+{
+    Scene scene;
+    const Entity rig = scene.CreateEntity("Rig");
+    const Entity camera = scene.CreateEntity("Camera");
+    camera.AddComponent<CameraComponent>().Primary = true;
+    camera.SetParent(rig);
+    REQUIRE(scene.GetPrimaryCamera() == camera);
+
+    rig.SetActive(false);
+    CHECK_FALSE(scene.GetPrimaryCamera().IsValid());
+
+    rig.SetActive(true);
+    CHECK(scene.GetPrimaryCamera() == camera);
+}

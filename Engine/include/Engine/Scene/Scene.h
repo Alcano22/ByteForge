@@ -56,6 +56,7 @@ namespace ByteForge
         void SetActive(Entity entity, bool active);
         [[nodiscard]] bool IsActiveSelf(Entity entity) const;
         [[nodiscard]] bool IsActiveInHierarchy(Entity entity) const;
+        [[nodiscard]] bool IsActiveInHierarchy(entt::entity handle) const;
 
         [[nodiscard]] TransformComponent GetWorldTransform(Entity entity) const;
         void SetWorldTransform(Entity entity, const TransformComponent& world);

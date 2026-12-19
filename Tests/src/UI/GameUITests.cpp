@@ -340,3 +340,21 @@ TEST_CASE("Elements know the rectangle they are laid out in", "[ui]")
     CHECK(layouts[0].Elements[0].Parent == screen);
     CHECK(layouts[0].Elements[1].Parent == layouts[0].Elements[0].Bounds);
 }
+
+TEST_CASE("Inactive elements and canvases are left out of the layout", "[ui][active]")
+{
+    constexpr glm::vec2 screen{ 1920.0f, 1080.0f };
+
+    Scene scene;
+    const Entity canvas = AddCanvas(scene);
+    const Entity back = AddImage(scene, canvas, {});
+    const Entity panel = AddImage(scene, canvas, {});
+    const Entity label = AddImage(scene, panel, {});
+    REQUIRE(FindPointerTarget(ComputeLayout(scene, screen), Center) == label);
+
+    panel.SetActive(false);
+    CHECK(FindPointerTarget(ComputeLayout(scene, screen), Center) == back);
+
+    canvas.SetActive(false);
+    CHECK(ComputeLayout(scene, screen).empty());
+}
