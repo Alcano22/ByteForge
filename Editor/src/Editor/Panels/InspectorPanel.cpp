@@ -441,6 +441,14 @@ namespace ByteForge
 
     void InspectorPanel::DrawHeader(const Entity entity)
     {
+        bool active = entity.IsActiveSelf();
+        if (ImGui::Checkbox("##Active", &active))
+            entity.SetActive(active);
+        ImGui::SetItemTooltip(entity.IsActiveSelf() && !entity.IsActiveInHierarchy()
+                              ? "Active, but a parent is inactive"
+                              : "Active");
+        ImGui::SameLine();
+
         auto& tag = entity.GetComponent<TagComponent>();
 
         const f32 buttonWidth = EditorUI::ButtonWidth("Add Component");

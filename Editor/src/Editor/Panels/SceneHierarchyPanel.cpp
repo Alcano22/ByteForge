@@ -28,6 +28,8 @@ namespace ByteForge
 
         constexpr f32 InsertZoneFraction = 0.25f;
 
+        constexpr f32 InactiveAlpha = 0.45f;
+
         void AddBox(const Entity entity, const Rigidbody2DComponent::BodyType type)
         {
             entity.AddComponent<SpriteRendererComponent>();
@@ -295,9 +297,13 @@ namespace ByteForge
         const std::string label = std::format("{}###entity", entity.GetTag());
         bool open = false;
         {
-            const ImVec4& prefabColor = prefabExists ? EditorColors::Get(EditorColor::PrefabInstance)
-                                                     : EditorUI::ErrorColor;
-            const EditorUI::ScopedStyleColor color(ImGuiCol_Text, prefabColor, prefab.has_value());
+            ImVec4 textColor = ImGui::GetStyleColorVec4(ImGuiCol_Text);
+            if (prefab)
+                textColor = prefabExists ? EditorColors::Get(EditorColor::PrefabInstance) : EditorUI::ErrorColor;
+            if (!entity.IsActiveInHierarchy())
+                textColor.w *= InactiveAlpha;
+
+            const EditorUI::ScopedStyleColor color(ImGuiCol_Text, textColor);
             open = ImGui::TreeNodeEx(label.c_str(), flags);
         }
 

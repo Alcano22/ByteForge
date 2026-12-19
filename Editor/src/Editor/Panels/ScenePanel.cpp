@@ -657,8 +657,12 @@ namespace ByteForge
         MeshRenderer& meshes = m_Canvas.GetMeshRenderer();
         bool collected = false;
 
+        const bool selectedActive = selected.IsActiveInHierarchy();
+
         ForEachInTree(selected, [&](const Entity entity)
         {
+            if (selectedActive && !entity.IsActiveInHierarchy()) return;
+
             const TransformComponent world = entity.GetWorldTransform();
 
             if (const auto* meshRenderer = entity.TryGetComponent<MeshRendererComponent>())
@@ -685,6 +689,8 @@ namespace ByteForge
         {
             scene.Each<MeshRendererComponent>([&](const Entity entity, MeshRendererComponent& component)
             {
+                if (!entity.IsActiveInHierarchy()) return;
+
                 if (const Ref<Mesh> mesh = SceneRenderer::ResolveMesh(component, meshes))
                     m_Outline.AddOccluder(mesh, entity.GetWorldTransform().GetMatrix());
             });
