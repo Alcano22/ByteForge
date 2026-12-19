@@ -429,3 +429,44 @@ TEST_CASE("Character controller 3D stands on the floor and stops at walls", "[sc
     CHECK_THAT(player.GetWorldTransform().Position.x, Catch::Matchers::WithinAbs(2.0, 0.05));
     CHECK((controller.GetCollisionFlags() & CollisionFlags3D::Sides) != 0);
 }
+
+TEST_CASE("An inactive parent deactivates its children", "[scene][active]")
+{
+    SampleScene sample;
+    CHECK(sample.Sword.IsActiveInHierarchy());
+
+    sample.Player.SetActive(false);
+
+    CHECK_FALSE(sample.Player.IsActiveSelf());
+    CHECK(sample.Sword.IsActiveSelf());
+    CHECK_FALSE(sample.Sword.IsActiveInHierarchy());
+
+    sample.Sword.SetParent({});
+    CHECK(sample.Sword.IsActiveInHierarchy());
+}
+
+TEST_CASE("Reactivating a parent keeps children that are off themselves", "[scene][active]")
+{
+    SampleScene sample;
+    sample.Sword.SetActive(false);
+    sample.Player.SetActive(false);
+    sample.Player.SetActive(true);
+
+    CHECK_FALSE(sample.Sword.IsActiveInHierarchy());
+    CHECK(sample.Shield.IsActiveInHierarchy());
+}
+
+TEST_CASE("The active state survives copying and the round trip through JSON", "[scene][active][serializer]")
+{
+    SampleScene sample;
+    sample.Player.SetActive(false);
+
+    CHECK_FALSE(sample.World.CopySubtree(sample.Player).IsActiveSelf());
+    CHECK_FALSE(SceneSerializer::SerializeEntity(sample.Sword).contains("active"));
+
+    Scene loaded;
+    SceneSerializer::Deserialize(loaded, SceneSerializer::Serialize(sample.World));
+
+    CHECK_FALSE(loaded.FindEntityByUUID(sample.Player.GetUUID()).IsActiveSelf());
+    CHECK(loaded.FindEntityByUUID(sample.Sword.GetUUID()).IsActiveSelf());
+}

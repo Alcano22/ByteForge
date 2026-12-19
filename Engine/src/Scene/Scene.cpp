@@ -163,6 +163,7 @@ namespace ByteForge
 
         const Entity copy = CreateEntity(source.GetTag());
         ComponentRegistry::CopyAll(source, copy);
+        SetActive(copy, source.IsActiveSelf());
         remap.emplace(source.GetUUID(), copy.GetUUID());
 
         for (const Entity child : sourceScene.GetChildren(source))
@@ -294,6 +295,39 @@ namespace ByteForge
 
         const auto it = std::ranges::find(siblings, entity.GetUUID());
         return it != siblings.end() ? static_cast<i32>(it - siblings.begin()) : -1;
+    }
+
+    void Scene::SetActive(const Entity entity, const bool active)
+    {
+        if (!entity.IsValid() || entity.m_Scene != this)
+            throw LogicError("Scene::SetActive: the entity does not belong to this scene");
+
+        if (active)
+            m_Registry.remove<InactiveComponent>(entity.m_Handle);
+        else
+            m_Registry.emplace_or_replace<InactiveComponent>(entity.m_Handle);
+    }
+
+    bool Scene::IsActiveSelf(const Entity entity) const
+    {
+        return entity.IsValid() && !m_Registry.all_of<InactiveComponent>(entity.m_Handle);
+    }
+
+    bool Scene::IsActiveInHierarchy(const Entity entity) const
+    {
+        if (!entity.IsValid())
+            return false;
+
+        if (m_Registry.view<const InactiveComponent>().empty())
+            return true;
+
+        for (Entity current = entity; current.IsValid(); current = GetParent(current))
+        {
+            if (!IsActiveSelf(current))
+                return false;
+        }
+
+        return true;
     }
 
     TransformComponent Scene::GetWorldTransform(const Entity entity) const

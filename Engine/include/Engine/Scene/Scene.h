@@ -53,6 +53,10 @@ namespace ByteForge
 
         [[nodiscard]] i32 GetSiblingIndex(Entity entity) const;
 
+        void SetActive(Entity entity, bool active);
+        [[nodiscard]] bool IsActiveSelf(Entity entity) const;
+        [[nodiscard]] bool IsActiveInHierarchy(Entity entity) const;
+
         [[nodiscard]] TransformComponent GetWorldTransform(Entity entity) const;
         void SetWorldTransform(Entity entity, const TransformComponent& world);
 

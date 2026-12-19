@@ -93,6 +93,15 @@ namespace ByteForge
             m_Scene->SetWorldTransform(*this, world);
         }
 
+        void SetActive(const bool active) const
+        {
+            RequireValid("SetActive");
+            m_Scene->SetActive(*this, active);
+        }
+
+        [[nodiscard]] bool IsActiveSelf() const { return IsValid() && m_Scene->IsActiveSelf(*this); }
+        [[nodiscard]] bool IsActiveInHierarchy() const { return IsValid() && m_Scene->IsActiveInHierarchy(*this); }
+
         [[nodiscard]] bool IsValid() const { return m_Scene != nullptr && m_Scene->m_Registry.valid(m_Handle); }
         [[nodiscard]] explicit operator bool() const { return IsValid(); }
 

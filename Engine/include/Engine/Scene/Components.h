@@ -2,6 +2,7 @@
 
 #include "Engine/Scene/Components/UUIDComponent.h"
 #include "Engine/Scene/Components/TagComponent.h"
+#include "Engine/Scene/Components/InactiveComponent.h"
 #include "Engine/Scene/Components/RelationshipComponent.h"
 #include "Engine/Scene/Components/TransformComponent.h"
 #include "Engine/Scene/Components/SpriteRendererComponent.h"

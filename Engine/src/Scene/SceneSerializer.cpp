@@ -33,6 +33,7 @@ namespace ByteForge
         void ReadComponents(const Entity entity, const nlohmann::json& entityJson)
         {
             entity.GetComponent<TagComponent>().Tag = entityJson.value("tag", std::string("Entity"));
+            entity.SetActive(entityJson.value("active", true));
 
             if (IsAmbientLight(entityJson))
             {
@@ -247,6 +248,9 @@ namespace ByteForge
         nlohmann::json entityJson;
         entityJson["uuid"] = static_cast<u64>(entity.GetUUID());
         entityJson["tag"] = entity.GetTag();
+
+        if (!entity.IsActiveSelf())
+            entityJson["active"] = false;
 
         if (const Entity parent = entity.GetParent(); parent.IsValid())
             entityJson["parent"] = static_cast<u64>(parent.GetUUID());

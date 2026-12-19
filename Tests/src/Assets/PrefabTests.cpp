@@ -190,3 +190,25 @@ TEST_CASE_METHOD(PrefabFixture, "A prefab is never written over an existing file
     REQUIRE_FALSE(again.has_value());
     CHECK_THAT(again.error(), ContainsSubstring("already exists"));
 }
+
+TEST_CASE_METHOD(PrefabFixture, "The active state can be overridden in both directions", "[assets][prefab][active]")
+{
+    const Entity instance = Instantiate();
+    instance.SetActive(false);
+    Prefab::RecordOverrides(Level);
+    EditPrefab(7);
+    CHECK_FALSE(instance.IsActiveSelf());
+
+    Source.SetActive(false);
+    instance.SetActive(true);
+    EditPrefab(8);
+    Prefab::RecordOverrides(Level);
+
+    const Entity second = Instantiate();
+    CHECK_FALSE(second.IsActiveSelf());
+
+    second.SetActive(true);
+    Prefab::RecordOverrides(Level);
+    EditPrefab(9);
+    CHECK(second.IsActiveSelf());
+}
