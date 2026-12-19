@@ -28,6 +28,9 @@ namespace ByteForge
         void EnsureBodiesCreated(Scene& scene);
         void EnsureBodyCreated(Entity entity);
         void RebuildBody(Entity entity);
+        void RebuildParentBody(Entity entity);
+        void ReleaseInactive(Entity entity);
+
         void Step(f32 ts, Scene& scene);
 
         void OnRigidbodyDestroyed(entt::registry& registry, entt::entity handle);

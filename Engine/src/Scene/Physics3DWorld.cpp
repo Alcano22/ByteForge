@@ -354,7 +354,7 @@ namespace ByteForge
 
             for (const Entity child : parent.GetChildren())
             {
-                if (child.HasComponent<Rigidbody3DComponent>()) continue;
+                if (child.HasComponent<Rigidbody3DComponent>() || !child.IsActiveSelf()) continue;
 
                 const TransformComponent world = child.GetWorldTransform();
                 AddEntityShapes(child, world.Scale, toBody * (world.Position - body.Position),
@@ -754,6 +754,7 @@ namespace ByteForge
 
         JPH::BodyInterface& bodies = m_Impl->System.GetBodyInterface();
         const JPH::BodyID id(rigidbody.m_RuntimeBodyId);
+        JPH::AABox bounds = bodies.GetTransformedShape(id).GetWorldSpaceBounds();
         bodies.RemoveBody(id);
         bodies.DestroyBody(id);
 
@@ -767,6 +768,10 @@ namespace ByteForge
 
         rigidbody.m_RuntimeBodyId = Rigidbody3DComponent::InvalidBodyId;
         rigidbody.m_RuntimeWorld = nullptr;
+
+        constexpr f32 WakeMargin = 0.05f;
+        bounds.ExpandBy(JPH::Vec3::sReplicate(WakeMargin));
+        bodies.ActivateBodiesInAABox(bounds, {}, {});
     }
 
     void Physics3DWorld::OnRigidbodyDestroyed(entt::registry& registry, const entt::entity handle)
@@ -778,17 +783,19 @@ namespace ByteForge
     {
         scene.Each<Rigidbody3DComponent>([this](const Entity entity, Rigidbody3DComponent&)
         {
-            CreateBody(entity);
+            if (entity.IsActiveInHierarchy())
+                CreateBody(entity);
         });
         scene.Each<CharacterController3DComponent>([this](const Entity entity, CharacterController3DComponent&)
         {
-            CreateCharacter(entity);
+            if (entity.IsActiveInHierarchy())
+                CreateCharacter(entity);
         });
     }
 
     void Physics3DWorld::EnsureBodyCreated(const Entity entity)
     {
-        if (!entity.IsValid()) return;
+        if (!entity.IsActiveInHierarchy()) return;
 
         if (entity.HasComponent<Rigidbody3DComponent>())
             CreateBody(entity);
@@ -815,12 +822,46 @@ namespace ByteForge
         }
 
         rigidbody.m_RuntimeFailed = false;
+        if (!owner.IsActiveInHierarchy()) return;
+
         CreateBody(owner);
 
         if (rigidbody.HasRuntimeBody() && rigidbody.Type == Rigidbody3DComponent::BodyType::Dynamic)
         {
             const JPH::BodyID id(rigidbody.m_RuntimeBodyId);
             bodies.SetLinearAndAngularVelocity(id, ToJolt(linear), ToJolt(angular));
+        }
+    }
+
+    void Physics3DWorld::RebuildParentBody(const Entity entity)
+    {
+        if (entity.HasComponent<Rigidbody3DComponent>() || !HasBodyCollider3D(entity)) return;
+
+        const Entity owner = FindRigidbody3DOwner(entity);
+        if (!owner.IsValid() || !owner.IsActiveInHierarchy()) return;
+
+        const auto& rigidbody = owner.GetComponent<Rigidbody3DComponent>();
+        if (rigidbody.HasRuntimeBody() || rigidbody.m_RuntimeFailed)
+            RebuildBody(owner);
+    }
+
+    void Physics3DWorld::ReleaseInactive(const Entity entity)
+    {
+        if (auto* rigidbody = entity.TryGetComponent<Rigidbody3DComponent>())
+        {
+            DestroyBody(*rigidbody);
+            rigidbody->m_RuntimeFailed = false;
+        }
+
+        if (auto* controller = entity.TryGetComponent<CharacterController3DComponent>())
+        {
+            m_Impl->Characters.erase(entity.GetHandle());
+            controller->m_RuntimeWorld = nullptr;
+            controller->m_RuntimeFailed = false;
+            controller->m_Grounded = false;
+            controller->m_Velocity = glm::vec3(0.0f);
+            controller->m_CollisionFlags = CollisionFlags3D::None;
+            controller->m_PendingHits.clear();
         }
     }
 
@@ -1038,7 +1079,8 @@ namespace ByteForge
         m_Impl->Characters.erase(entity.GetHandle());
         controller->m_RuntimeWorld = nullptr;
         controller->m_RuntimeFailed = false;
-        CreateCharacter(entity);
+        if (entity.IsActiveInHierarchy())
+            CreateCharacter(entity);
     }
 
     void Physics3DWorld::OnCharacterDestroyed(entt::registry&, const entt::entity handle)

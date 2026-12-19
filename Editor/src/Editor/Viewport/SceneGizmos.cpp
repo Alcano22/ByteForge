@@ -512,21 +512,27 @@ namespace ByteForge::SceneGizmos
             return;
         }
 
+        const auto isShown = [&selected](const Entity entity)
+        {
+            return entity == selected || entity.IsActiveInHierarchy();
+        };
+
         scene.Each<BoxCollider2DComponent>([&](const Entity entity, const BoxCollider2DComponent& collider)
         {
-            if (hasBudget())
+            if (isShown(entity) && hasBudget())
                 DrawBoxCollider(lines, entity, collider, pass);
         });
 
         scene.Each<CircleCollider2DComponent>([&](const Entity entity, const CircleCollider2DComponent& collider)
         {
-            if (hasBudget())
+            if (isShown(entity) && hasBudget())
                 DrawCircleCollider(lines, entity, collider, pass);
         });
 
         scene.Each<TilemapCollider2DComponent>([&](const Entity entity, const TilemapCollider2DComponent& collider)
         {
-            DrawTilemapCollider(lines, entity, collider, pass);
+            if (isShown(entity))
+                DrawTilemapCollider(lines, entity, collider, pass);
         });
     }
 
@@ -545,6 +551,8 @@ namespace ByteForge::SceneGizmos
 
         scene.Each<TransformComponent>([&](const Entity entity, const TransformComponent&)
         {
+            if (entity != selected && !entity.IsActiveInHierarchy()) return;
+
             if ((HasCollider3D(entity) || entity.HasComponent<CharacterController3DComponent>()) && hasBudget())
                 DrawEntityColliders3D(lines, entity, selected);
         });

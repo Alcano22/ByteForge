@@ -35,6 +35,8 @@ namespace ByteForge
         void SyncRuntimeBodies(Entity root);
         void RebuildRuntimeBody(Entity entity);
 
+        void OnActiveChanged(Entity root);
+
         void MoveCharacter3D(Entity entity, const glm::vec3& displacement);
 
         [[nodiscard]] RaycastHit2D Raycast2D(const glm::vec2& origin, const glm::vec2& direction,
@@ -51,6 +53,8 @@ namespace ByteForge
                                                     const glm::quat& rotation, const QueryFilter3D& filter = {}) const;
 
     private:
+        void SyncActiveState(Entity entity);
+
         Physics3DWorld* Use3D();
 
         void Release2D();

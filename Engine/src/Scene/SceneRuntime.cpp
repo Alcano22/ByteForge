@@ -101,6 +101,8 @@ namespace ByteForge
 
     void SceneRuntime::DispatchSensorEvent(const Entity self, const Entity other, const bool entered)
     {
+        if (entered && (!self.IsActiveInHierarchy() || !other.IsActiveInHierarchy())) return;
+
         SceneRuntime* runtime = self.GetScene().GetRuntime();
         if (runtime == nullptr || !runtime->m_Scripts) return;
 
@@ -110,6 +112,8 @@ namespace ByteForge
 
     void SceneRuntime::DispatchCollisionEvent(const Entity self, const Entity other, const bool entered)
     {
+        if (entered && (!self.IsActiveInHierarchy() || !other.IsActiveInHierarchy())) return;
+
         SceneRuntime* runtime = self.GetScene().GetRuntime();
         if (runtime == nullptr || !runtime->m_Scripts) return;
 

@@ -378,8 +378,13 @@ namespace ByteForge
 
         Rigidbody2DComponent& RequireBody(const ScriptCallContext& context, const EntityRef entity)
         {
-            context.RequireScene().GetPhysics().EnsureRuntimeBody(context.Resolve(entity));
-            return context.Require<Rigidbody2DComponent>(entity);
+            const Entity target = context.Resolve(entity);
+            auto& rigidbody = context.Require<Rigidbody2DComponent>(entity);
+            if (!target.IsActiveInHierarchy())
+                throw ScriptError("The Rigidbody 2D of '{}' is inactive, activate the entity first", target.GetTag());
+
+            context.RequireScene().GetPhysics().EnsureRuntimeBody(target);
+            return rigidbody;
         }
 
         glm::vec2 Rigidbody2DGetLinearVelocity(const ScriptCallContext& context, const EntityRef entity)

@@ -486,3 +486,84 @@ TEST_CASE("Inactive cameras are not the primary camera", "[scene][active][camera
     rig.SetActive(true);
     CHECK(scene.GetPrimaryCamera() == camera);
 }
+
+TEST_CASE("Inactive 2D bodies are not hit and come back where the entity is", "[scene][active][physics2d]")
+{
+    Scene scene;
+    const Entity floor = scene.CreateEntity("Floor");
+    floor.AddComponent<Rigidbody2DComponent>();
+    floor.AddComponent<BoxCollider2DComponent>();
+
+    ScenePhysics& physics = scene.GetPhysics();
+    physics.EnsureBodiesCreated();
+
+    const auto cast = [&physics] { return physics.Raycast2D({ 0.0f, 5.0f }, { 0.0f, -1.0f }, 100.0f); };
+    REQUIRE(cast());
+
+    floor.SetActive(false);
+    CHECK_FALSE(cast());
+
+    floor.GetComponent<TransformComponent>().Position.y = -3.0f;
+    floor.SetActive(true);
+    REQUIRE(cast());
+    CHECK_THAT(cast().Point.y, Catch::Matchers::WithinAbs(-2.5, 0.01));
+}
+
+TEST_CASE("Inactive children take their 3D colliders out of the parent's body", "[scene][active][physics3d]")
+{
+    Scene scene;
+    const Entity body = scene.CreateEntity("Body");
+    body.AddComponent<Rigidbody3DComponent>();
+    body.AddComponent<BoxCollider3DComponent>();
+
+    const Entity top = scene.CreateEntity("Top");
+    top.GetComponent<TransformComponent>().Position.y = 2.0f;
+    top.SetParent(body, false);
+    top.AddComponent<BoxCollider3DComponent>();
+
+    ScenePhysics& physics = scene.GetPhysics();
+    physics.EnsureBodiesCreated();
+
+    const auto cast = [&physics] { return physics.Raycast3D({ 0.0f, 10.0f, 0.0f }, { 0.0f, -1.0f, 0.0f }, 100.0f); };
+    CHECK(cast().HitEntity == top);
+
+    top.SetActive(false);
+    CHECK(cast().HitEntity == body);
+
+    body.SetActive(false);
+    CHECK_FALSE(cast());
+
+    top.SetActive(true);
+    body.SetActive(true);
+    physics.EnsureBodiesCreated();
+    CHECK(cast().HitEntity == top);
+}
+
+TEST_CASE("A sleeping 3D body falls when its floor is switched off", "[scene][active][physics3d]")
+{
+    Scene scene;
+    const Entity floor = scene.CreateEntity("Floor");
+    floor.AddComponent<Rigidbody3DComponent>();
+    floor.AddComponent<BoxCollider3DComponent>().Size = { 10.0f, 1.0f, 10.0f };
+
+    const Entity crate = scene.CreateEntity("Crate");
+    crate.GetComponent<TransformComponent>().Position.y = 1.01f;
+    crate.AddComponent<Rigidbody3DComponent>().Type = Rigidbody3DComponent::BodyType::Dynamic;
+    crate.AddComponent<BoxCollider3DComponent>();
+
+    ScenePhysics& physics = scene.GetPhysics();
+    physics.EnsureBodiesCreated();
+
+    const auto step = [&physics](const i32 count)
+    {
+        for (i32 i = 0; i < count; ++i)
+            physics.Step(Physics3DWorld::FixedTimestep);
+    };
+
+    step(240);
+    REQUIRE_THAT(crate.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.0, 0.05));
+
+    floor.SetActive(false);
+    step(30);
+    CHECK(crate.GetWorldTransform().Position.y < 0.5f);
+}

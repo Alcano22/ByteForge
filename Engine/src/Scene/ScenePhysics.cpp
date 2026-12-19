@@ -86,6 +86,14 @@ namespace ByteForge
         }
     }
 
+    void ScenePhysics::OnActiveChanged(const Entity root)
+    {
+        if (m_World3D)
+            m_World3D->RebuildParentBody(root);
+
+        SyncActiveState(root);
+    }
+
     void ScenePhysics::MoveCharacter3D(const Entity entity, const glm::vec3& displacement)
     {
         EnsureRuntimeBody(entity);
@@ -126,6 +134,21 @@ namespace ByteForge
                                                 const glm::quat& rotation, const QueryFilter3D& filter) const
     {
         return m_World3D ? m_World3D->Overlap(shape, position, rotation, m_Scene, filter) : std::vector<Entity>{};
+    }
+
+    void ScenePhysics::SyncActiveState(const Entity entity)
+    {
+        m_World2D->SyncActiveState(entity);
+
+        if (!entity.IsActiveInHierarchy())
+        {
+            if (m_World3D)
+                m_World3D->ReleaseInactive(entity);
+        } else if (m_Scene.IsRunning())
+            EnsureRuntimeBody(entity);
+
+        for (const Entity child : m_Scene.GetChildren(entity))
+            SyncActiveState(child);
     }
 
     Physics3DWorld* ScenePhysics::Use3D()

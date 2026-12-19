@@ -150,6 +150,7 @@ namespace ByteForge
         bodyDef.fixedRotation = rigidbody.FixedRotation;
         bodyDef.gravityScale = rigidbody.GravityScale;
         bodyDef.userData = PackEntity(entity.GetHandle());
+        bodyDef.isEnabled = entity.IsActiveInHierarchy();
 
         const b2BodyId body = b2CreateBody(m_World, &bodyDef);
         rigidbody.m_RuntimeBodyId = b2StoreBodyId(body);
@@ -260,6 +261,26 @@ namespace ByteForge
         const b2BodyId body = b2LoadBodyId(rigidbody->m_RuntimeBodyId);
         b2Body_SetLinearVelocity(body, linearVelocity);
         b2Body_SetAngularVelocity(body, angularVelocity);
+    }
+
+    void Physics2DWorld::SyncActiveState(const Entity entity) const
+    {
+        const auto* rigidbody = entity.TryGetComponent<Rigidbody2DComponent>();
+        if (rigidbody == nullptr || rigidbody->m_RuntimeBodyId == 0) return;
+
+        const b2BodyId body = b2LoadBodyId(rigidbody->m_RuntimeBodyId);
+        const bool active = entity.IsActiveInHierarchy();
+        if (b2Body_IsEnabled(body) == active) return;
+
+        if (!active)
+        {
+            b2Body_Disable(body);
+            return;
+        }
+
+        const TransformComponent world = entity.GetWorldTransform();
+        rigidbody->Teleport(glm::vec2(world.Position), world.GetRotation2D());
+        b2Body_Enable(body);
     }
 
     void Physics2DWorld::ApplyScaleChanges(Scene& scene) const

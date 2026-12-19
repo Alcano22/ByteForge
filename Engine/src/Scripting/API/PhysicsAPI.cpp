@@ -191,6 +191,9 @@ namespace ByteForge
         {
             auto& rigidbody = context.Require<Rigidbody3DComponent>(entity);
             const Entity target = context.Resolve(entity);
+            if (!target.IsActiveInHierarchy())
+                throw ScriptError("The Rigidbody 3D of '{}' is inactive, activate the entity first", target.GetTag());
+
             context.RequireScene().GetPhysics().EnsureRuntimeBody(target);
 
             if (!rigidbody.HasRuntimeBody())

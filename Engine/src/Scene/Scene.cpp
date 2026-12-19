@@ -219,6 +219,7 @@ namespace ByteForge
 
         const TransformComponent world = GetWorldTransform(child);
         const UUID childId = child.GetUUID();
+        const bool wasActive = IsActiveInHierarchy(child);
 
         if (const Entity oldParent = GetParent(child); oldParent.IsValid())
             std::erase(m_Registry.get<RelationshipComponent>(oldParent.m_Handle).Children, childId);
@@ -234,6 +235,9 @@ namespace ByteForge
 
         if (keepWorldTransform)
             SetWorldTransform(child, world);
+
+        if (IsActiveInHierarchy(child) != wasActive)
+            m_Physics->OnActiveChanged(child);
     }
 
     Entity Scene::GetParent(const Entity entity) const
@@ -307,10 +311,17 @@ namespace ByteForge
         if (!entity.IsValid() || entity.m_Scene != this)
             throw LogicError("Scene::SetActive: the entity does not belong to this scene");
 
+        if (IsActiveSelf(entity) == active) return;
+
+        const bool wasActive = IsActiveInHierarchy(entity);
+
         if (active)
             m_Registry.remove<InactiveComponent>(entity.m_Handle);
         else
             m_Registry.emplace_or_replace<InactiveComponent>(entity.m_Handle);
+
+        if (IsActiveInHierarchy(entity) != wasActive)
+            m_Physics->OnActiveChanged(entity);
     }
 
     bool Scene::IsActiveSelf(const Entity entity) const
