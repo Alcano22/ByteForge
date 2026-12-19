@@ -34,7 +34,10 @@ namespace ByteForge
     void SceneParticles::Play(const Entity entity)
     {
         const auto* component = entity.TryGetComponent<ParticleEmitterComponent>();
-        if (component == nullptr || !component->System.IsSet() || !entity.IsActiveInHierarchy()) return;
+        if (component == nullptr) return;
+
+        m_Known.insert(entity.GetHandle());
+        if (!component->System.IsSet() || !entity.IsActiveInHierarchy()) return;
 
         auto emitter = MakeScope<Emitter>();
         emitter->System = component->System;
@@ -43,12 +46,32 @@ namespace ByteForge
         m_Emitters.insert_or_assign(entity.GetHandle(), std::move(emitter));
     }
 
-    void SceneParticles::Stop(const Entity entity) { m_Emitters.erase(entity.GetHandle()); }
+    void SceneParticles::Stop(const Entity entity)
+    {
+        m_Known.insert(entity.GetHandle());
+        m_Emitters.erase(entity.GetHandle());
+    }
 
     void SceneParticles::StopEmitting(const Entity entity)
     {
+        m_Known.insert(entity.GetHandle());
+
         if (const auto it = m_Emitters.find(entity.GetHandle()); it != m_Emitters.end())
             it->second->Emission.Emitting = false;
+    }
+
+    void SceneParticles::PlayNewEmitters()
+    {
+        std::erase_if(m_Known, [this](const entt::entity handle)
+        {
+            return !m_Registry.valid(handle) || !m_Registry.all_of<ParticleEmitterComponent>(handle);
+        });
+
+        for (const auto handle : m_Registry.view<ParticleEmitterComponent>())
+        {
+            if (m_Known.insert(handle).second && m_Registry.get<ParticleEmitterComponent>(handle).PlayOnStart)
+                Play(Entity(handle, &m_Scene));
+        }
     }
 
     bool SceneParticles::IsPlaying(const Entity entity) const { return m_Emitters.contains(entity.GetHandle()); }
@@ -124,5 +147,9 @@ namespace ByteForge
         }
     }
 
-    void SceneParticles::Clear() { m_Emitters.clear(); }
+    void SceneParticles::Clear()
+    {
+        m_Emitters.clear();
+        m_Known.clear();
+    }
 }

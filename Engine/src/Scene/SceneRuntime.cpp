@@ -30,16 +30,13 @@ namespace ByteForge
         m_Audio->Start();
         m_Audio->Update(0.0f);
 
+        SceneParticles& particles = m_Scene.GetParticles();
+        particles.Clear();
+
         m_Scripts = MakeScope<ScriptRuntime>(m_Scene, m_Registry);
         m_Scripts->Start();
 
-        SceneParticles& particles = m_Scene.GetParticles();
-        particles.Clear();
-        for (const auto handle : m_Registry.view<ParticleEmitterComponent>())
-        {
-            if (m_Registry.get<ParticleEmitterComponent>(handle).PlayOnStart)
-                particles.Play(Entity(handle, &m_Scene));
-        }
+        particles.PlayNewEmitters();
     }
 
     void SceneRuntime::Stop()
@@ -73,6 +70,7 @@ namespace ByteForge
         AnimationSystem::Update(m_Scene, ts.GetSeconds());
         physics.Step(ts.GetSeconds());
 
+        m_Scene.GetParticles().PlayNewEmitters();
         m_Scene.GetParticles().Update(ts.GetSeconds());
 
         m_Audio->Update(ts.GetSeconds());

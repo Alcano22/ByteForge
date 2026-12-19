@@ -7,6 +7,7 @@
 
 #include <limits>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace ByteForge
 {
@@ -23,6 +24,7 @@ namespace ByteForge
         void Play(Entity entity);
         void Stop(Entity entity);
         void StopEmitting(Entity entity);
+        void PlayNewEmitters();
 
         [[nodiscard]] bool IsPlaying(Entity entity) const;
         [[nodiscard]] bool IsEmitting(Entity entity) const;
@@ -43,6 +45,7 @@ namespace ByteForge
         Scene& m_Scene;
         entt::registry& m_Registry;
         std::unordered_map<entt::entity, Scope<Emitter>> m_Emitters;
+        std::unordered_set<entt::entity> m_Known;
 
         u64 m_LastDispatchFrame = std::numeric_limits<u64>::max();
     };
