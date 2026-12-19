@@ -14,6 +14,9 @@ internal static unsafe class ScriptAPI
     private static uint s_EntityInstantiate;
     private static uint s_EntityFindByName;
     private static uint s_EntityDestroy;
+    private static uint s_EntitySetActive;
+    private static uint s_EntityIsActiveSelf;
+    private static uint s_EntityIsActiveInHierarchy;
     private static uint s_EntityGetParent;
     private static uint s_EntitySetParent;
     private static uint s_EntityGetChildCount;
@@ -233,6 +236,9 @@ internal static unsafe class ScriptAPI
         s_EntityInstantiate                        = Resolve("Entity.Instantiate",                        "(Entity)->Entity",                                                 ref complete);
         s_EntityFindByName                         = Resolve("Entity.FindByName",                         "(String)->Entity",                                                 ref complete);
         s_EntityDestroy                            = Resolve("Entity.Destroy",                            "(Entity)->Void",                                                   ref complete);
+        s_EntitySetActive                          = Resolve("Entity.SetActive",                          "(Entity,Bool)->Void",                                              ref complete);
+        s_EntityIsActiveSelf                       = Resolve("Entity.IsActiveSelf",                       "(Entity)->Bool",                                                   ref complete);
+        s_EntityIsActiveInHierarchy                = Resolve("Entity.IsActiveInHierarchy",                "(Entity)->Bool",                                                   ref complete);
         s_EntityGetParent                          = Resolve("Entity.GetParent",                          "(Entity)->Entity",                                                 ref complete);
         s_EntitySetParent                          = Resolve("Entity.SetParent",                          "(Entity,Entity,Bool)->Void",                                       ref complete);
         s_EntityGetChildCount                      = Resolve("Entity.GetChildCount",                      "(Entity)->Int",                                                    ref complete);
@@ -464,6 +470,15 @@ internal static unsafe class ScriptAPI
 
     public static void Entity_Destroy(ulong entity) =>
         Call(s_EntityDestroy, new APIValue { Handle = entity });
+
+    public static void Entity_SetActive(ulong entity, bool active) =>
+        Call(s_EntitySetActive, new APIValue { Handle = entity }, new APIValue { Bool = (byte)(active ? 1 : 0) });
+
+    public static bool Entity_IsActiveSelf(ulong entity) =>
+        Call(s_EntityIsActiveSelf, new APIValue { Handle = entity }).Bool != 0;
+
+    public static bool Entity_IsActiveInHierarchy(ulong entity) =>
+        Call(s_EntityIsActiveInHierarchy, new APIValue { Handle = entity }).Bool != 0;
 
     public static ulong Entity_GetParent(ulong entity) =>
         Call(s_EntityGetParent, new APIValue { Handle = entity }).Handle;

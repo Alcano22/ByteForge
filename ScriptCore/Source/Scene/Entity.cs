@@ -39,6 +39,18 @@ public sealed class Entity : IEquatable<Entity>
     public bool IsValid => ScriptAPI.Entity_IsValid(ID);
     public string Name => ScriptAPI.Entity_GetName(ID);
 
+    /// <summary>Whether the entity itself is switched on. A parent can still make it inactive.</summary>
+    public bool IsActiveSelf => ScriptAPI.Entity_IsActiveSelf(ID);
+
+    /// <summary>Whether the entity and all of its parents are switched on.</summary>
+    public bool IsActiveInHierarchy => ScriptAPI.Entity_IsActiveInHierarchy(ID);
+
+    /// <summary>
+    /// Switches the entity on or off, together with its children. Inactive entities are not drawn, take no part
+    /// in physics and get no updates. Scripts receive OnEnable or OnDisable before this method returns.
+    /// </summary>
+    public void SetActive(bool active) => ScriptAPI.Entity_SetActive(ID, active);
+
     public Entity? Parent
     {
         get

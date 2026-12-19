@@ -91,6 +91,21 @@ namespace ByteForge
             RequireRuntime(context).QueueDestroyEntity(target.GetUUID());
         }
 
+        void EntitySetActive(const ScriptCallContext& context, const EntityRef entity, const bool active)
+        {
+            context.Resolve(entity).SetActive(active);
+        }
+
+        bool EntityIsActiveSelf(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return context.Resolve(entity).IsActiveSelf();
+        }
+
+        bool EntityIsActiveInHierarchy(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return context.Resolve(entity).IsActiveInHierarchy();
+        }
+
         EntityRef EntityGetParent(const ScriptCallContext& context, const EntityRef entity)
         {
             const Entity parent = context.Resolve(entity).GetParent();
@@ -551,6 +566,9 @@ namespace ByteForge
         api.Register<&EntityInstantiate>("Entity.Instantiate", "Instantiate", Impure, { "Source" });
         api.Register<&EntityFindByName>("Entity.FindByName", "Find By Name", Pure, { "Name" });
         api.Register<&EntityDestroy>("Entity.Destroy", "Destroy", Impure, { "Entity" });
+        api.Register<&EntitySetActive>("Entity.SetActive", "Set Active", Impure, { "Entity", "Active" });
+        api.Register<&EntityIsActiveSelf>("Entity.IsActiveSelf", "Is Active Self", Pure, { "Entity" });
+        api.Register<&EntityIsActiveInHierarchy>("Entity.IsActiveInHierarchy", "Is Active In Hierarchy", Pure, { "Entity" });
         api.Register<&EntityGetParent>("Entity.GetParent", "Get Parent", Pure, { "Entity" });
         api.Register<&EntitySetParent>("Entity.SetParent", "Set Parent", Impure, { "Entity", "Parent", "Keep World Transform" });
         api.Register<&EntityGetChildCount>("Entity.GetChildCount", "Get Child Count", Pure, { "Entity" });
