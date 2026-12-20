@@ -567,3 +567,44 @@ TEST_CASE("A sleeping 3D body falls when its floor is switched off", "[scene][ac
     step(30);
     CHECK(crate.GetWorldTransform().Position.y < 0.5f);
 }
+
+TEST_CASE("A sleeping body falls when its floor is teleported away", "[scene][physics]")
+{
+    Scene scene;
+    const Entity floor = scene.CreateEntity("Floor");
+    const Entity crate = scene.CreateEntity("Crate");
+    crate.GetComponent<TransformComponent>().Position.y = 1.01f;
+
+    SECTION("2D")
+    {
+        floor.AddComponent<Rigidbody2DComponent>();
+        floor.AddComponent<BoxCollider2DComponent>().Size = { 10.0f, 1.0f };
+        crate.AddComponent<Rigidbody2DComponent>().Type = Rigidbody2DComponent::BodyType::Dynamic;
+        crate.AddComponent<BoxCollider2DComponent>();
+    }
+
+    SECTION("3D")
+    {
+        floor.AddComponent<Rigidbody3DComponent>();
+        floor.AddComponent<BoxCollider3DComponent>().Size = { 10.0f, 1.0f, 10.0f };
+        crate.AddComponent<Rigidbody3DComponent>().Type = Rigidbody3DComponent::BodyType::Dynamic;
+        crate.AddComponent<BoxCollider3DComponent>();
+    }
+
+    ScenePhysics& physics = scene.GetPhysics();
+    physics.EnsureBodiesCreated();
+
+    const auto step = [&physics](const i32 count)
+    {
+        for (i32 i = 0; i < count; ++i)
+            physics.Step(ScenePhysics::FixedTimestep);
+    };
+
+    step(240);
+    REQUIRE_THAT(crate.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.0, 0.05));
+
+    floor.GetComponent<TransformComponent>().Position.x = 100.0f;
+    physics.SyncRuntimeBodies(floor);
+    step(30);
+    CHECK(crate.GetWorldTransform().Position.y < 0.5f);
+}

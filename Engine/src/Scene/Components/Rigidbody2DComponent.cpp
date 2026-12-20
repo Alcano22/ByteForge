@@ -5,9 +5,11 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace ByteForge
 {
@@ -29,6 +31,23 @@ namespace ByteForge
             if (value == "Kinematic") return Rigidbody2DComponent::BodyType::Kinematic;
             if (value == "Dynamic")   return Rigidbody2DComponent::BodyType::Dynamic;
             return Rigidbody2DComponent::BodyType::Static;
+        }
+
+        void WakeBodiesIn(const b2WorldId world, const b2AABB& bounds)
+        {
+            constexpr f32 WakeMargin = 0.05f;
+            const b2AABB area{ { bounds.lowerBound.x - WakeMargin, bounds.lowerBound.y - WakeMargin },
+                               { bounds.upperBound.x + WakeMargin, bounds.upperBound.y + WakeMargin } };
+
+            std::vector<b2BodyId> bodies;
+            b2World_OverlapAABB(world, area, b2DefaultQueryFilter(), [](const b2ShapeId shape, void* context)
+            {
+                static_cast<std::vector<b2BodyId>*>(context)->push_back(b2Shape_GetBody(shape));
+                return true;
+            }, &bodies);
+
+            for (const b2BodyId body : bodies)
+                b2Body_SetAwake(body, true);
         }
     }
 
@@ -71,8 +90,22 @@ namespace ByteForge
 
     void Rigidbody2DComponent::Teleport(const glm::vec2& position, const f32 rotation) const
     {
-        if (m_RuntimeBodyId != 0)
-            b2Body_SetTransform(b2LoadBodyId(m_RuntimeBodyId), { position.x, position.y }, b2MakeRot(rotation));
+        if (m_RuntimeBodyId == 0) return;
+
+        constexpr f32 Tolerance = 1e-5f;
+        const b2BodyId body = b2LoadBodyId(m_RuntimeBodyId);
+        const b2Vec2 oldPosition = b2Body_GetPosition(body);
+        const f32 oldRotation = b2Rot_GetAngle(b2Body_GetRotation(body));
+        const b2AABB oldBounds = b2Body_ComputeAABB(body);
+
+        b2Body_SetTransform(body, { position.x, position.y }, b2MakeRot(rotation));
+
+        const bool moved = glm::distance(position, { oldPosition.x, oldPosition.y }) > Tolerance ||
+                           std::abs(rotation - oldRotation) > Tolerance;
+        if (!moved || !b2Body_IsEnabled(body)) return;
+
+        b2Body_SetAwake(body, true);
+        WakeBodiesIn(b2Body_GetWorld(body), oldBounds);
     }
 
     void Rigidbody2DComponent::Write(const Rigidbody2DComponent& component, nlohmann::json& json)

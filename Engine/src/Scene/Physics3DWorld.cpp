@@ -610,6 +610,13 @@ namespace ByteForge
             std::mutex m_Mutex;
             ContactChanges m_Changes;
         };
+
+        void WakeBodiesIn(JPH::BodyInterface& bodies, JPH::AABox bounds)
+        {
+            constexpr f32 WakeMargin = 0.05f;
+            bounds.ExpandBy(JPH::Vec3::sReplicate(WakeMargin));
+            bodies.ActivateBodiesInAABox(bounds, {}, {});
+        }
     }
 
     struct Physics3DWorld::Impl
@@ -756,7 +763,7 @@ namespace ByteForge
 
         JPH::BodyInterface& bodies = m_Impl->System.GetBodyInterface();
         const JPH::BodyID id(rigidbody.m_RuntimeBodyId);
-        JPH::AABox bounds = bodies.GetTransformedShape(id).GetWorldSpaceBounds();
+        const JPH::AABox bounds = bodies.GetTransformedShape(id).GetWorldSpaceBounds();
         bodies.RemoveBody(id);
         bodies.DestroyBody(id);
 
@@ -771,9 +778,7 @@ namespace ByteForge
         rigidbody.m_RuntimeBodyId = Rigidbody3DComponent::InvalidBodyId;
         rigidbody.m_RuntimeWorld = nullptr;
 
-        constexpr f32 WakeMargin = 0.05f;
-        bounds.ExpandBy(JPH::Vec3::sReplicate(WakeMargin));
-        bodies.ActivateBodiesInAABox(bounds, {}, {});
+        WakeBodiesIn(bodies, bounds);
     }
 
     void Physics3DWorld::OnRigidbodyDestroyed(entt::registry& registry, const entt::entity handle)
@@ -871,15 +876,23 @@ namespace ByteForge
                                   const glm::vec3& position, const glm::quat& rotation) const
     {
         JPH::BodyInterface& bodies = m_Impl->System.GetBodyInterface();
+        const JPH::BodyID id(rigidbody.m_RuntimeBodyId);
         const JPH::Quat turn = ToJolt(glm::normalize(rotation));
 
-        bodies.SetPositionAndRotation(JPH::BodyID(rigidbody.m_RuntimeBodyId), ToJolt(position), turn,
-                                      JPH::EActivation::Activate);
+        JPH::RVec3 oldPosition;
+        JPH::Quat oldTurn;
+        bodies.GetPositionAndRotation(id, oldPosition, oldTurn);
+        const JPH::AABox oldBounds = bodies.GetTransformedShape(id).GetWorldSpaceBounds();
+
+        bodies.SetPositionAndRotation(id, ToJolt(position), turn, JPH::EActivation::Activate);
         if (rigidbody.m_RuntimeSensorId != Rigidbody3DComponent::InvalidBodyId)
         {
             bodies.SetPositionAndRotation(JPH::BodyID(rigidbody.m_RuntimeSensorId), ToJolt(position), turn,
                                           JPH::EActivation::Activate);
         }
+
+        if (!oldPosition.IsClose(ToJolt(position)) || !oldTurn.IsClose(turn))
+            WakeBodiesIn(bodies, oldBounds);
     }
 
     glm::vec3 Physics3DWorld::GetLinearVelocity(const Rigidbody3DComponent& rigidbody) const
