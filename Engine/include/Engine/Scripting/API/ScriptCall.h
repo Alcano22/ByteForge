@@ -38,6 +38,7 @@ namespace ByteForge
     using SceneHandle          = AssetHandle<AssetType::Scene>;
     using TilesetHandle        = AssetHandle<AssetType::Tileset>;
     using ParticleSystemHandle = AssetHandle<AssetType::ParticleSystem>;
+    using SpriteHandle         = AssetHandle<AssetType::Sprite>;
 
     struct BYTEFORGE_API ScriptCallContext
     {

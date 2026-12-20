@@ -1,13 +1,13 @@
 #include "Scripting/ScriptRuntime.h"
-
+#include "Engine/Scripting/ScriptEngine.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/Random.h"
+#include "Engine/Assets/AssetManager.h"
 #include "Engine/Input/Input.h"
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Scene.h"
 #include "Engine/UI/GameUI.h"
-#include "Engine/Scripting/ScriptEngine.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -25,6 +25,10 @@ namespace ByteForge
             {
                 const ScriptValue* stored = entry.FindField(field);
                 if (stored == nullptr || !IsCompatible(*stored, field)) continue;
+
+                if (const auto* asset = std::get_if<AssetRef>(stored);
+                    asset != nullptr && asset->Type == AssetType::Sprite && asset->IsSet())
+                    static_cast<void>(AssetManager::LoadSprite(asset->Handle));
 
                 if (!script.SetField(field.Name, *stored))
                     CORE_WARN("Could not set field '{}' of script '{}'", field.Name, className);

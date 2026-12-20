@@ -2,6 +2,7 @@
 #include "Scripting/API/TilemapAPI.h"
 #include "Scripting/API/ScriptQuaternion.h"
 
+#include "Engine/Assets/AssetManager.h"
 #include "Engine/Assets/AssetRegistry.h"
 #include "Engine/Assets/Prefab.h"
 #include "Engine/Audio/AudioEngine.h"
@@ -349,6 +350,59 @@ namespace ByteForge
             context.Require<SpriteRendererComponent>(entity).SortingLayer = layer;
         }
 
+        SpriteHandle SpriteRendererGetSprite(const ScriptCallContext& context, const EntityRef entity)
+        {
+            const Ref<Sprite>& sprite = context.Require<SpriteRendererComponent>(entity).Sprite;
+            return SpriteHandle{ sprite ? sprite->GetHandle() : UUID(0) };
+        }
+
+        void SpriteRendererSetSprite(const ScriptCallContext& context, const EntityRef entity,
+                                     const SpriteHandle sprite)
+        {
+            auto& spriteRenderer = context.Require<SpriteRendererComponent>(entity);
+            if (!sprite.IsSet())
+            {
+                spriteRenderer.Sprite = nullptr;
+                return;
+            }
+
+            AssetMetadata metadata;
+            if (!AssetRegistry::TryGetMetadata(sprite.Handle, metadata) || metadata.Type != AssetType::Sprite)
+                throw ScriptError("SpriteRenderer.SetSprite needs an existing sprite");
+
+            spriteRenderer.Sprite = AssetManager::LoadSprite(sprite.Handle);
+        }
+
+        glm::vec4 SpriteRendererGetColor(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return context.Require<SpriteRendererComponent>(entity).Color;
+        }
+
+        void SpriteRendererSetColor(const ScriptCallContext& context, const EntityRef entity, const glm::vec4& color)
+        {
+            context.Require<SpriteRendererComponent>(entity).Color = color;
+        }
+
+        bool SpriteRendererGetFlipX(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return context.Require<SpriteRendererComponent>(entity).FlipX;
+        }
+
+        void SpriteRendererSetFlipX(const ScriptCallContext& context, const EntityRef entity, const bool flip)
+        {
+            context.Require<SpriteRendererComponent>(entity).FlipX = flip;
+        }
+
+        bool SpriteRendererGetFlipY(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return context.Require<SpriteRendererComponent>(entity).FlipY;
+        }
+
+        void SpriteRendererSetFlipY(const ScriptCallContext& context, const EntityRef entity, const bool flip)
+        {
+            context.Require<SpriteRendererComponent>(entity).FlipY = flip;
+        }
+
         constexpr f32 SmallestFontSize = 1.0f;
 
         bool TextExists(const ScriptCallContext& context, const EntityRef entity)
@@ -601,6 +655,14 @@ namespace ByteForge
         api.Register<&SpriteRendererExists>("SpriteRenderer.Exists", "Has Sprite Renderer", Pure, { "Entity" });
         api.Register<&SpriteRendererGetSortingLayer>("SpriteRenderer.GetSortingLayer", "Get Sorting Layer", Pure, { "Entity" });
         api.Register<&SpriteRendererSetSortingLayer>("SpriteRenderer.SetSortingLayer", "Set Sorting Layer", Impure, { "Entity", "Layer" });
+        api.Register<&SpriteRendererGetSprite>("SpriteRenderer.GetSprite", "Get Sprite", Pure, { "Entity" });
+        api.Register<&SpriteRendererSetSprite>("SpriteRenderer.SetSprite", "Set Sprite", Impure, { "Entity", "Sprite" });
+        api.Register<&SpriteRendererGetColor>("SpriteRenderer.GetColor", "Get Sprite Color", Pure, { "Entity" });
+        api.Register<&SpriteRendererSetColor>("SpriteRenderer.SetColor", "Set Sprite Color", Impure, { "Entity", "Color" });
+        api.Register<&SpriteRendererGetFlipX>("SpriteRenderer.GetFlipX", "Get Flip X", Pure, { "Entity" });
+        api.Register<&SpriteRendererSetFlipX>("SpriteRenderer.SetFlipX", "Set Flip X", Impure, { "Entity", "Flip" });
+        api.Register<&SpriteRendererGetFlipY>("SpriteRenderer.GetFlipY", "Get Flip Y", Pure, { "Entity" });
+        api.Register<&SpriteRendererSetFlipY>("SpriteRenderer.SetFlipY", "Set Flip Y", Impure, { "Entity", "Flip" });
 
         api.Register<&TextExists>("Text.Exists", "Has Text", Pure, { "Entity" });
         api.Register<&TextGetValue>("Text.GetValue", "Get Text", Pure, { "Entity" });

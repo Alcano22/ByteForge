@@ -46,6 +46,14 @@ internal static unsafe class ScriptAPI
     private static uint s_SpriteRendererExists;
     private static uint s_SpriteRendererGetSortingLayer;
     private static uint s_SpriteRendererSetSortingLayer;
+    private static uint s_SpriteRendererGetSprite;
+    private static uint s_SpriteRendererSetSprite;
+    private static uint s_SpriteRendererGetColor;
+    private static uint s_SpriteRendererSetColor;
+    private static uint s_SpriteRendererGetFlipX;
+    private static uint s_SpriteRendererSetFlipX;
+    private static uint s_SpriteRendererGetFlipY;
+    private static uint s_SpriteRendererSetFlipY;
 
     private static uint s_TilemapExists;
     private static uint s_TilemapGetTileCount;
@@ -268,6 +276,14 @@ internal static unsafe class ScriptAPI
         s_SpriteRendererExists                     = Resolve("SpriteRenderer.Exists",                     "(Entity)->Bool",                                                   ref complete);
         s_SpriteRendererGetSortingLayer            = Resolve("SpriteRenderer.GetSortingLayer",            "(Entity)->Int",                                                    ref complete);
         s_SpriteRendererSetSortingLayer            = Resolve("SpriteRenderer.SetSortingLayer",            "(Entity,Int)->Void",                                               ref complete);
+        s_SpriteRendererGetSprite                  = Resolve("SpriteRenderer.GetSprite",                  "(Entity)->Asset:Sprite",                                           ref complete);
+        s_SpriteRendererSetSprite                  = Resolve("SpriteRenderer.SetSprite",                  "(Entity,Asset:Sprite)->Void",                                      ref complete);
+        s_SpriteRendererGetColor                   = Resolve("SpriteRenderer.GetColor",                   "(Entity)->Vector4",                                                ref complete);
+        s_SpriteRendererSetColor                   = Resolve("SpriteRenderer.SetColor",                   "(Entity,Vector4)->Void",                                           ref complete);
+        s_SpriteRendererGetFlipX                   = Resolve("SpriteRenderer.GetFlipX",                   "(Entity)->Bool",                                                   ref complete);
+        s_SpriteRendererSetFlipX                   = Resolve("SpriteRenderer.SetFlipX",                   "(Entity,Bool)->Void",                                              ref complete);
+        s_SpriteRendererGetFlipY                   = Resolve("SpriteRenderer.GetFlipY",                   "(Entity)->Bool",                                                   ref complete);
+        s_SpriteRendererSetFlipY                   = Resolve("SpriteRenderer.SetFlipY",                   "(Entity,Bool)->Void",                                              ref complete);
           
         s_TilemapExists                            = Resolve("Tilemap.Exists",                            "(Entity)->Bool",                                                   ref complete);
         s_TilemapGetTileCount                      = Resolve("Tilemap.GetTileCount",                      "(Entity)->Int",                                                    ref complete);
@@ -565,6 +581,34 @@ internal static unsafe class ScriptAPI
 
     public static void SpriteRenderer_SetSortingLayer(ulong entity, int layer) =>
         Call(s_SpriteRendererSetSortingLayer, new APIValue { Handle = entity }, new APIValue { Int = layer });
+
+    public static Sprite? SpriteRenderer_GetSprite(ulong entity)
+    {
+        ulong handle = Call(s_SpriteRendererGetSprite, new APIValue { Handle = entity }).Handle;
+        return handle != 0 ? new Sprite(handle) : null;
+    }
+
+    public static void SpriteRenderer_SetSprite(ulong entity, Sprite? sprite) =>
+        Call(s_SpriteRendererSetSprite, new APIValue { Handle = entity },
+             new APIValue { Handle = sprite?.Handle ?? 0, AssetType = (byte)AssetType.Sprite });
+
+    public static Vector4 SpriteRenderer_GetColor(ulong entity) =>
+        Call(s_SpriteRendererGetColor, new APIValue { Handle = entity }).Vector4;
+
+    public static void SpriteRenderer_SetColor(ulong entity, Vector4 color) =>
+        Call(s_SpriteRendererSetColor, new APIValue { Handle = entity }, new APIValue { Vector4 = color });
+
+    public static bool SpriteRenderer_GetFlipX(ulong entity) =>
+        Call(s_SpriteRendererGetFlipX, new APIValue { Handle = entity }).Bool != 0;
+
+    public static void SpriteRenderer_SetFlipX(ulong entity, bool flip) =>
+        Call(s_SpriteRendererSetFlipX, new APIValue { Handle = entity }, new APIValue { Bool = (byte)(flip ? 1 : 0) });
+
+    public static bool SpriteRenderer_GetFlipY(ulong entity) =>
+        Call(s_SpriteRendererGetFlipY, new APIValue { Handle = entity }).Bool != 0;
+
+    public static void SpriteRenderer_SetFlipY(ulong entity, bool flip) =>
+        Call(s_SpriteRendererSetFlipY, new APIValue { Handle = entity }, new APIValue { Bool = (byte)(flip ? 1 : 0) });
 
     // Tilemap
 
