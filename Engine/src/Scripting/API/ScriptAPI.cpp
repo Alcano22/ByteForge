@@ -14,6 +14,7 @@
 #include "Scripting/API/CameraAPI.h"
 #include "Scripting/API/LightAPI.h"
 #include "Scripting/API/MeshAPI.h"
+#include "Scripting/API/ColliderAPI.h"
 
 #include <format>
 #include <stdexcept>
@@ -101,6 +102,7 @@ namespace ByteForge
         RegisterCameraAPI(*this);
         RegisterLightAPI(*this);
         RegisterMeshAPI(*this);
+        RegisterColliderAPI(*this);
     }
 
     const ScriptAPI& ScriptAPI::Get()

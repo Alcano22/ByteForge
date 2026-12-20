@@ -1,6 +1,8 @@
 #include "Engine/Scripting/ComponentReference.h"
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/Entity.h"
+#include "Engine/Scene/Scene.h"
+#include "Engine/Scene/ScenePhysics.h"
 
 #include <algorithm>
 #include <array>
@@ -53,6 +55,30 @@ namespace ByteForge
             return { name, &Has<T>, &AddUI<T>, &Remove<T> };
         }
 
+        template<typename T>
+        void AddCollider(const Entity entity)
+        {
+            if (entity.HasComponent<T>()) return;
+
+            entity.AddComponent<T>();
+            entity.GetScene().GetPhysics().OnCollidersChanged(entity);
+        }
+
+        template<typename T>
+        void RemoveCollider(const Entity entity)
+        {
+            if (!entity.HasComponent<T>()) return;
+
+            entity.RemoveComponent<T>();
+            entity.GetScene().GetPhysics().OnCollidersChanged(entity);
+        }
+
+        template<typename T>
+        constexpr BuiltInComponentType DescribeCollider(const std::string_view name)
+        {
+            return { name, &Has<T>, &AddCollider<T>, &RemoveCollider<T> };
+        }
+
         constexpr std::array BuiltInTypes{
             BuiltInComponentType{ "ByteForge.Transform", &Has<TransformComponent> },
             BuiltInComponentType{ "ByteForge.RectTransform", &Has<RectTransformComponent>, &Add<RectTransformComponent> },
@@ -64,6 +90,13 @@ namespace ByteForge
             Describe<Rigidbody2DComponent>("ByteForge.Rigidbody2D"),
             Describe<Rigidbody3DComponent>("ByteForge.Rigidbody3D"),
             Describe<CharacterController3DComponent>("ByteForge.CharacterController3D"),
+            DescribeCollider<BoxCollider2DComponent>("ByteForge.BoxCollider2D"),
+            DescribeCollider<CircleCollider2DComponent>("ByteForge.CircleCollider2D"),
+            DescribeCollider<BoxCollider3DComponent>("ByteForge.BoxCollider3D"),
+            DescribeCollider<SphereCollider3DComponent>("ByteForge.SphereCollider3D"),
+            DescribeCollider<CapsuleCollider3DComponent>("ByteForge.CapsuleCollider3D"),
+            DescribeCollider<ConvexHullCollider3DComponent>("ByteForge.ConvexHullCollider3D"),
+            DescribeCollider<MeshCollider3DComponent>("ByteForge.MeshCollider3D"),
             Describe<AudioSourceComponent>("ByteForge.AudioSource"),
             Describe<AnimatorComponent>("ByteForge.Animator"),
             Describe<TilemapComponent>("ByteForge.Tilemap"),

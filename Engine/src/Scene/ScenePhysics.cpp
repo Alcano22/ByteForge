@@ -4,6 +4,7 @@
 #include "Engine/Scene/Components.h"
 #include "Engine/Scene/Physics2DWorld.h"
 #include "Engine/Scene/Physics3DWorld.h"
+#include "Engine/Scene/Collider3DQueries.h"
 
 namespace ByteForge
 {
@@ -133,6 +134,18 @@ namespace ByteForge
             m_World3D->RebuildBody(entity);
             m_World3D->RebuildCharacter(entity);
         }
+    }
+
+    void ScenePhysics::OnCollidersChanged(const Entity entity)
+    {
+        const auto* body2D = entity.TryGetComponent<Rigidbody2DComponent>();
+        const Entity owner3D = FindRigidbody3DOwner(entity);
+
+        const bool built = (body2D != nullptr && body2D->HasRuntimeBody()) ||
+                           (owner3D.IsValid() && owner3D.GetComponent<Rigidbody3DComponent>().HasRuntimeBody());
+
+        if (built || m_Scene.IsRunning())
+            RebuildRuntimeBody(entity);
     }
 
     void ScenePhysics::OnActiveChanged(const Entity root)

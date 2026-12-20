@@ -4,7 +4,7 @@ using System.Text;
 
 namespace ByteForge.Interop;
 
-internal static unsafe class ScriptAPI
+internal static unsafe partial class ScriptAPI
 {
     private const uint InvalidFunction = uint.MaxValue;
 
@@ -687,6 +687,8 @@ internal static unsafe class ScriptAPI
         s_GamepadSetTriggerFeedback                = Resolve("Gamepad.SetTriggerFeedback",                "(Int,Int,Int,Int)->Bool",                                          ref complete);
         s_GamepadSetTriggerWeapon                  = Resolve("Gamepad.SetTriggerWeapon",                  "(Int,Int,Int,Int,Int)->Bool",                                      ref complete);
         s_GamepadSetTriggerVibration               = Resolve("Gamepad.SetTriggerVibration",               "(Int,Int,Int,Int,Int)->Bool",                                      ref complete);
+
+        BindColliders(ref complete);
 
         return complete;
     }

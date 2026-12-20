@@ -43,6 +43,7 @@ namespace ByteForge
         void EnsureRuntimeBody(Entity entity);
         void SyncRuntimeBodies(Entity root);
         void RebuildRuntimeBody(Entity entity);
+        void OnCollidersChanged(Entity entity);
 
         void OnActiveChanged(Entity root);
 

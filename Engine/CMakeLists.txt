@@ -263,6 +263,7 @@ add_library(Engine SHARED
         src/Scripting/API/CameraAPI.cpp
         src/Scripting/API/LightAPI.cpp
         src/Scripting/API/MeshAPI.cpp
+        src/Scripting/API/ColliderAPI.cpp
         src/Scripting/CSharp/DotNetHost.cpp
         src/Scripting/CSharp/CSharpScriptBackend.cpp
         src/Scripting/CSharp/ScriptGlue.cpp

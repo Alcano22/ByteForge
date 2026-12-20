@@ -400,3 +400,22 @@ TEST_CASE_METHOD(RuntimeFixture, "Built-in components can be added and removed w
 
     CHECK_FALSE(Runtime().QueueRemoveComponent(entity, "ByteForge.Transform"));
 }
+
+TEST_CASE_METHOD(RuntimeFixture, "Colliders added while playing build the body at once", "[scene][runtime][physics3d]")
+{
+    const Entity crate = World.CreateEntity("Crate");
+    crate.AddComponent<Rigidbody3DComponent>();
+
+    World.OnRuntimeStart();
+    World.OnUpdateRuntime(Timestep(FrameTime));
+    CHECK_FALSE(crate.GetComponent<Rigidbody3DComponent>().HasRuntimeBody());
+
+    REQUIRE(Runtime().AddComponent(crate, "ByteForge.BoxCollider3D"));
+    CHECK(crate.GetComponent<Rigidbody3DComponent>().HasRuntimeBody());
+
+    REQUIRE(Runtime().QueueRemoveComponent(crate, "ByteForge.BoxCollider3D"));
+    CHECK(crate.GetComponent<Rigidbody3DComponent>().HasRuntimeBody());
+
+    World.OnUpdateRuntime(Timestep(FrameTime));
+    CHECK_FALSE(crate.GetComponent<Rigidbody3DComponent>().HasRuntimeBody());
+}
