@@ -142,6 +142,20 @@ namespace ByteForge
             return EntityRef{ children[static_cast<usize>(index)].GetUUID() };
         }
 
+        void EntityAddComponent(const ScriptCallContext& context, const EntityRef entity, const std::string& type)
+        {
+            const Entity target = context.Resolve(entity);
+            if (!RequireRuntime(context).AddComponent(target, type))
+                throw ScriptError("'{}' could not be added to '{}'", type, target.GetTag());
+        }
+
+        void EntityRemoveComponent(const ScriptCallContext& context, const EntityRef entity, const std::string& type)
+        {
+            const Entity target = context.Resolve(entity);
+            if (!RequireRuntime(context).QueueRemoveComponent(target, type))
+                throw ScriptError("'{}' cannot be removed from '{}'", type, target.GetTag());
+        }
+
         EntityRef SpawnPrefab(const ScriptCallContext& context, const PrefabHandle prefab, const Entity parent,
                               const std::optional<glm::vec2> position)
         {
@@ -637,6 +651,8 @@ namespace ByteForge
         api.Register<&EntitySetParent>("Entity.SetParent", "Set Parent", Impure, { "Entity", "Parent", "Keep World Transform" });
         api.Register<&EntityGetChildCount>("Entity.GetChildCount", "Get Child Count", Pure, { "Entity" });
         api.Register<&EntityGetChild>("Entity.GetChild", "Get Child", Pure, { "Entity", "Index" });
+        api.RegisterHidden<&EntityAddComponent>("Entity.AddComponent", Impure, { "Entity", "Type" });
+        api.RegisterHidden<&EntityRemoveComponent>("Entity.RemoveComponent", Impure, { "Entity", "Type" });
 
         api.Register<&TransformGetPosition>("Transform.GetPosition", "Get Position", Pure, { "Entity" });
         api.Register<&TransformSetPosition>("Transform.SetPosition", "Set Position", Impure, { "Entity", "Position" });

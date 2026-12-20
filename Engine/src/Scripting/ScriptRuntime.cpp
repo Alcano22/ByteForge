@@ -184,6 +184,36 @@ namespace ByteForge
             InvokeEvent(it->second, owner.GetTag());
     }
 
+    bool ScriptRuntime::AddScript(const Entity entity, const std::string& className)
+    {
+        if (!m_Running) return false;
+
+        auto& component = entity.HasComponent<ScriptComponent>() ? entity.GetComponent<ScriptComponent>()
+                                                                 : entity.AddComponent<ScriptComponent>();
+
+        const ScriptEntry entry = component.Add(className);
+        Create(entity.GetHandle(), entry);
+        if (FindInstance(entity.GetHandle(), entry.Id) == nullptr)
+            return false;
+
+        UpdateEnabled({ ScriptKey{ entity.GetHandle(), entry.Id } });
+        return true;
+    }
+
+    void ScriptRuntime::RemoveScript(const Entity entity, const UUID entry)
+    {
+        Release(entity.GetHandle(), entry);
+
+        if (auto* component = entity.TryGetComponent<ScriptComponent>())
+        {
+            std::erase_if(component->Scripts, [entry](const ScriptEntry& script) { return script.Id == entry; });
+            if (component->Scripts.empty())
+                entity.RemoveComponent<ScriptComponent>();
+        }
+
+        m_Released.clear();
+    }
+
     ScriptInstance* ScriptRuntime::FindInstance(const entt::entity handle, const UUID entry) const
     {
         const Instance* instance = const_cast<ScriptRuntime*>(this)->FindMutable(handle, entry);

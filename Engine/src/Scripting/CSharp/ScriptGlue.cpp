@@ -126,6 +126,15 @@ namespace ByteForge
                 CORE_ERROR("Could not invoke a script event: {}", e.what());
             } catch (...) {}
         }
+
+        void RemoveScript(const u64 entity, const u64 script)
+        {
+            try
+            {
+                if (SceneRuntime* runtime = s_Scene != nullptr ? s_Scene->GetRuntime() : nullptr)
+                    runtime->QueueRemoveScript(UUID(entity), UUID(script));
+            } catch (...) {}
+        }
     }
 
     namespace ScriptGlue
@@ -139,7 +148,8 @@ namespace ByteForge
                 .Api_FindFunction = &FindFunction,
                 .Api_Invoke       = &InvokeFunction,
                 .Api_GetLastError = &GetLastError,
-                .InvokeEvent      = &InvokeEvent
+                .InvokeEvent      = &InvokeEvent,
+                .RemoveScript     = &RemoveScript
             };
         }
 

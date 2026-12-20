@@ -13,26 +13,71 @@ namespace ByteForge
         {
             std::string_view Name;
             bool (*Has)(Entity);
+            void (*Add)(Entity) = nullptr;
+            void (*Remove)(Entity) = nullptr;
         };
 
         template<typename T>
         bool Has(const Entity entity) { return entity.HasComponent<T>(); }
 
+        template<typename T>
+        void Add(const Entity entity)
+        {
+            if (!entity.HasComponent<T>())
+                entity.AddComponent<T>();
+        }
+
+        template<typename T>
+        void AddUI(const Entity entity)
+        {
+            Add<RectTransformComponent>(entity);
+            Add<T>(entity);
+        }
+
+        template<typename T>
+        void Remove(const Entity entity)
+        {
+            if (entity.HasComponent<T>())
+                entity.RemoveComponent<T>();
+        }
+
+        template<typename T>
+        constexpr BuiltInComponentType Describe(const std::string_view name)
+        {
+            return { name, &Has<T>, &Add<T>, &Remove<T> };
+        }
+
+        template<typename T>
+        constexpr BuiltInComponentType DescribeUI(const std::string_view name)
+        {
+            return { name, &Has<T>, &AddUI<T>, &Remove<T> };
+        }
+
         constexpr std::array BuiltInTypes{
-            BuiltInComponentType{ "ByteForge.Transform",      &Has<TransformComponent>      },
-            BuiltInComponentType{ "ByteForge.Camera",         &Has<CameraComponent>         },
-            BuiltInComponentType{ "ByteForge.Light2D",        &Has<Light2DComponent>        },
-            BuiltInComponentType{ "ByteForge.Light3D",        &Has<Light3DComponent>        },
-            BuiltInComponentType{ "ByteForge.SpriteRenderer", &Has<SpriteRendererComponent> },
-            BuiltInComponentType{ "ByteForge.Rigidbody2D",    &Has<Rigidbody2DComponent>    },
-            BuiltInComponentType{ "ByteForge.AudioSource",    &Has<AudioSourceComponent>    },
-            BuiltInComponentType{ "ByteForge.Animator",       &Has<AnimatorComponent>       },
-            BuiltInComponentType{ "ByteForge.Text",           &Has<TextComponent>           },
-            BuiltInComponentType{ "ByteForge.Tilemap",        &Has<TilemapComponent>        },
-            BuiltInComponentType{ "ByteForge.RectTransform",  &Has<RectTransformComponent>  },
-            BuiltInComponentType{ "ByteForge.Button",         &Has<ButtonComponent>         },
-            BuiltInComponentType{ "ByteForge.Image",          &Has<ImageComponent>          }
+            BuiltInComponentType{ "ByteForge.Transform", &Has<TransformComponent> },
+            BuiltInComponentType{ "ByteForge.RectTransform", &Has<RectTransformComponent>, &Add<RectTransformComponent> },
+            Describe<CameraComponent>("ByteForge.Camera"),
+            Describe<Light2DComponent>("ByteForge.Light2D"),
+            Describe<Light3DComponent>("ByteForge.Light3D"),
+            Describe<SpriteRendererComponent>("ByteForge.SpriteRenderer"),
+            Describe<MeshRendererComponent>("ByteForge.MeshRenderer"),
+            Describe<Rigidbody2DComponent>("ByteForge.Rigidbody2D"),
+            Describe<Rigidbody3DComponent>("ByteForge.Rigidbody3D"),
+            Describe<CharacterController3DComponent>("ByteForge.CharacterController3D"),
+            Describe<AudioSourceComponent>("ByteForge.AudioSource"),
+            Describe<AnimatorComponent>("ByteForge.Animator"),
+            Describe<TilemapComponent>("ByteForge.Tilemap"),
+            Describe<ParticleEmitterComponent>("ByteForge.ParticleEmitter"),
+            DescribeUI<TextComponent>("ByteForge.Text"),
+            DescribeUI<ButtonComponent>("ByteForge.Button"),
+            DescribeUI<ImageComponent>("ByteForge.Image")
         };
+
+        const BuiltInComponentType* FindBuiltIn(const std::string_view name)
+        {
+            const auto it = std::ranges::find(BuiltInTypes, name, &BuiltInComponentType::Name);
+            return it != BuiltInTypes.end() ? &*it : nullptr;
+        }
     }
 
     bool HasComponentType(const Entity entity, const std::string_view typeName)
@@ -40,11 +85,8 @@ namespace ByteForge
         if (!entity.IsValid())
             return false;
 
-        for (const BuiltInComponentType& type : BuiltInTypes)
-        {
-            if (type.Name == typeName)
-                return type.Has(entity);
-        }
+        if (const BuiltInComponentType* type = FindBuiltIn(typeName))
+            return type->Has(entity);
 
         const auto* scripts = entity.TryGetComponent<ScriptComponent>();
         return scripts != nullptr && std::ranges::any_of(scripts->Scripts, [typeName](const ScriptEntry& script)
@@ -57,5 +99,30 @@ namespace ByteForge
     {
         const usize split = typeName.find_last_of(".+");
         return split == std::string_view::npos ? typeName : typeName.substr(split + 1);
+    }
+
+    bool IsBuiltInComponent(const std::string_view typeName) { return FindBuiltIn(typeName) != nullptr; }
+
+    bool IsRemovableComponent(const std::string_view typeName)
+    {
+        const BuiltInComponentType* type = FindBuiltIn(typeName);
+        return type != nullptr && type->Remove != nullptr;
+    }
+
+    bool AddBuiltInComponent(const Entity entity, const std::string_view typeName)
+    {
+        const BuiltInComponentType* type = FindBuiltIn(typeName);
+        if (type == nullptr || type->Add == nullptr)
+            return false;
+
+        type->Add(entity);
+        return true;
+    }
+
+    void RemoveBuiltInComponent(const Entity entity, const std::string_view typeName)
+    {
+        const BuiltInComponentType* type = FindBuiltIn(typeName);
+        if (type != nullptr && type->Remove != nullptr)
+            type->Remove(entity);
     }
 }

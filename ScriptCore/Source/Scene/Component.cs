@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using ByteForge.Interop;
 
 namespace ByteForge;
 
@@ -24,4 +25,16 @@ public abstract class Component
 
     /// <summary>All components of type T on the same entity (several scripts can share a type).</summary>
     public IReadOnlyList<T> GetComponents<T>() where T : Component => Entity.GetComponents<T>();
+
+    /// <summary>Adds a component to the same entity.</summary>
+    public T AddComponent<T>() where T : Component => Entity.AddComponent<T>();
+
+    /// <summary>Removes this component from its entity at the end of the frame.</summary>
+    public void Remove()
+    {
+        if (this is ScriptBehaviour script)
+            ScriptHost.RemoveScript(script);
+        else
+            ScriptAPI.Entity_RemoveComponent(Entity.ID, GetType().FullName!);
+    }
 }

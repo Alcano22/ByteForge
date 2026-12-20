@@ -351,3 +351,52 @@ TEST_CASE_METHOD(RuntimeFixture, "A script event calls its functions", "[scene][
     Runtime().InvokeScriptEvent(UUID(), scriptId, "OnDeath");
     CHECK(s_Plays == 1);
 }
+
+TEST_CASE_METHOD(RuntimeFixture, "Scripts added while playing start at once and leave at the end of the frame",
+                 "[scene][runtime][scripting]")
+{
+    using Calls = std::vector<std::string>;
+
+    NativeScripts::Register<LifecycleRecorder>("LifecycleRecorder");
+    const auto take = [] { return std::exchange(s_Calls, {}); };
+    take();
+
+    const Entity entity = World.CreateEntity("Recorder");
+    World.OnRuntimeStart();
+
+    REQUIRE(Runtime().AddComponent(entity, "LifecycleRecorder"));
+    CHECK(take() == Calls{ "Create", "Enable" });
+
+    const UUID script = entity.GetComponent<ScriptComponent>().Scripts.front().Id;
+    Runtime().QueueRemoveScript(entity.GetUUID(), script);
+    CHECK(take().empty());
+
+    World.OnUpdateRuntime(Timestep(FrameTime));
+    CHECK(take() == Calls{ "Update", "Disable", "Destroy" });
+    CHECK_FALSE(entity.HasComponent<ScriptComponent>());
+
+    CHECK_FALSE(Runtime().AddComponent(entity, "Unknown"));
+}
+
+TEST_CASE_METHOD(RuntimeFixture, "Built-in components can be added and removed while playing", "[scene][runtime]")
+{
+    const Entity entity = World.CreateEntity("Entity");
+    World.OnRuntimeStart();
+
+    REQUIRE(Runtime().AddComponent(entity, "ByteForge.Button"));
+    CHECK(entity.HasComponent<ButtonComponent>());
+    CHECK(entity.HasComponent<RectTransformComponent>());
+
+    REQUIRE(Runtime().QueueRemoveComponent(entity, "ByteForge.Button"));
+    CHECK(entity.HasComponent<ButtonComponent>());
+    World.OnUpdateRuntime(Timestep(FrameTime));
+    CHECK_FALSE(entity.HasComponent<ButtonComponent>());
+
+    REQUIRE(Runtime().AddComponent(entity, "ByteForge.Rigidbody3D"));
+    REQUIRE(Runtime().QueueRemoveComponent(entity, "ByteForge.Rigidbody3D"));
+    REQUIRE(Runtime().AddComponent(entity, "ByteForge.Rigidbody3D"));
+    World.OnUpdateRuntime(Timestep(FrameTime));
+    CHECK(entity.HasComponent<Rigidbody3DComponent>());
+
+    CHECK_FALSE(Runtime().QueueRemoveComponent(entity, "ByteForge.Transform"));
+}

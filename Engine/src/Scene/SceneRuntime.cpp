@@ -9,6 +9,7 @@
 #include "Engine/Input/Input.h"
 #include "Engine/Audio/AudioSystem.h"
 #include "Engine/Animation/AnimationSystem.h"
+#include "Engine/Scripting/ComponentReference.h"
 #include "Scripting/ScriptRuntime.h"
 
 #include <utility>
@@ -52,6 +53,7 @@ namespace ByteForge
             m_Audio.reset();
         }
 
+        m_PendingRemovals.clear();
         m_PendingDestroy.clear();
         m_PendingSceneLoad.reset();
 
@@ -78,6 +80,7 @@ namespace ByteForge
 
         m_Audio->Update(ts.GetSeconds());
 
+        FlushPendingRemovals();
         FlushPendingDestroy();
     }
 
@@ -89,6 +92,33 @@ namespace ByteForge
     }
 
     void SceneRuntime::QueueDestroyEntity(const UUID uuid) { m_PendingDestroy.push_back(uuid); }
+
+    bool SceneRuntime::AddComponent(const Entity entity, const std::string& type)
+    {
+        if (!IsBuiltInComponent(type))
+            return m_Scripts && m_Scripts->AddScript(entity, type);
+
+        const UUID id = entity.GetUUID();
+        std::erase_if(m_PendingRemovals, [&](const PendingRemoval& removal)
+        {
+            return removal.Entity == id && removal.Type == type;
+        });
+        return AddBuiltInComponent(entity, type);
+    }
+
+    bool SceneRuntime::QueueRemoveComponent(const Entity entity, const std::string& type)
+    {
+        if (!IsRemovableComponent(type))
+            return false;
+
+        m_PendingRemovals.push_back({ .Entity = entity.GetUUID(), .Type = type });
+        return true;
+    }
+
+    void SceneRuntime::QueueRemoveScript(const UUID entity, const UUID script)
+    {
+        m_PendingRemovals.push_back({ .Entity = entity, .Script = script });
+    }
 
     void SceneRuntime::RequestSceneLoad(const UUID sceneAsset) { m_PendingSceneLoad = sceneAsset; }
 
@@ -191,6 +221,21 @@ namespace ByteForge
                 controller->m_CurrentHit = hit;
                 m_Scripts->DispatchContact(handle, ContactEvent::ControllerHit, other);
             }
+        }
+    }
+
+    void SceneRuntime::FlushPendingRemovals()
+    {
+        const std::vector<PendingRemoval> pending = std::exchange(m_PendingRemovals, {});
+        for (const PendingRemoval& removal : pending)
+        {
+            const Entity entity = m_Scene.FindEntityByUUID(removal.Entity);
+            if (!entity.IsValid()) continue;
+
+            if (removal.Script.IsSet())
+                m_Scripts->RemoveScript(entity, removal.Script);
+            else
+                RemoveBuiltInComponent(entity, removal.Type);
         }
     }
 

@@ -9,6 +9,7 @@
 #include <glm/glm.hpp>
 
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -35,6 +36,11 @@ namespace ByteForge
 
         void QueueDestroyEntity(UUID uuid);
 
+        bool AddComponent(Entity entity, const std::string& type);
+
+        bool QueueRemoveComponent(Entity entity, const std::string& type);
+        void QueueRemoveScript(UUID entity, UUID script);
+
         void RequestSceneLoad(UUID sceneAsset);
         [[nodiscard]] std::optional<UUID> TakePendingSceneLoad();
 
@@ -52,6 +58,7 @@ namespace ByteForge
         void SyncActiveState(Entity entity);
 
         void DispatchControllerHits();
+        void FlushPendingRemovals();
         void FlushPendingDestroy();
 
     private:
@@ -60,6 +67,14 @@ namespace ByteForge
 
         Scope<AudioSystem> m_Audio;
         Scope<ScriptRuntime> m_Scripts;
+
+        struct PendingRemoval
+        {
+            UUID Entity{ 0 };
+            std::string Type;
+            UUID Script{ 0 };
+        };
+        std::vector<PendingRemoval> m_PendingRemovals;
 
         std::vector<UUID> m_PendingDestroy;
         std::optional<UUID> m_PendingSceneLoad;

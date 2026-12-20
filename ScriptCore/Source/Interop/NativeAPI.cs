@@ -14,6 +14,8 @@ internal unsafe struct NativeAPI
     public delegate* unmanaged<byte*> Api_GetLastError;
 
     public delegate* unmanaged<ulong, ulong, byte*, void> InvokeEvent;
+
+    public delegate* unmanaged<ulong, ulong, void> RemoveScript;
 }
 
 #pragma warning restore CS0649

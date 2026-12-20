@@ -109,6 +109,33 @@ public sealed class Entity : IEquatable<Entity>
         return ScriptHost.FindScripts<T>(ID);
     }
 
+    /// <summary>
+    /// Adds a component. Scripts run OnCreate and OnEnable before this returns, so values you set afterwards
+    /// are first seen by OnUpdate. A built-in component that already exists is returned as it is.
+    /// </summary>
+    public T AddComponent<T>() where T : Component
+    {
+        Type type = typeof(T);
+        if (type.IsAbstract)
+            throw new ArgumentException($"{type.Name} is abstract and cannot be added");
+
+        ScriptAPI.Entity_AddComponent(ID, type.FullName!);
+
+        Component? added = BuiltInComponents.Contains(type) ? GetBuiltIn(type) : ScriptHost.FindNewestScript(ID, type);
+        return added as T ?? throw new InvalidOperationException($"{type.Name} could not be added");
+    }
+
+    /// <summary>Removes the first component of type T at the end of the frame. False if there is none.</summary>
+    public bool RemoveComponent<T>() where T : Component
+    {
+        T? component = GetComponent<T>();
+        if (component == null)
+            return false;
+
+        component.Remove();
+        return true;
+    }
+
     private Component? GetBuiltIn(Type type)
     {
         if (!BuiltInComponents.Exists(type, ID))

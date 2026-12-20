@@ -2,6 +2,8 @@ namespace ByteForge;
 
 public abstract class ScriptBehaviour : Component
 {
+    internal ulong ScriptID { get; set; }
+
     protected virtual void OnCreate() {}
     protected virtual void OnDestroy() {}
 

@@ -39,6 +39,9 @@ namespace ByteForge
         void InvokeEvent(const ScriptEvent& event, const std::string& source);
         void InvokeScriptEvent(UUID entity, UUID script, std::string_view event);
 
+        bool AddScript(Entity entity, const std::string& className);
+        void RemoveScript(Entity entity, UUID entry);
+
         [[nodiscard]] ScriptInstance* FindInstance(entt::entity handle, UUID entry) const;
 
     private:

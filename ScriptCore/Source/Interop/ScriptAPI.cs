@@ -21,6 +21,8 @@ internal static unsafe class ScriptAPI
     private static uint s_EntitySetParent;
     private static uint s_EntityGetChildCount;
     private static uint s_EntityGetChild;
+    private static uint s_EntityAddComponent;
+    private static uint s_EntityRemoveComponent;
 
     private static uint s_TransformGetPosition;
     private static uint s_TransformSetPosition;
@@ -341,6 +343,8 @@ internal static unsafe class ScriptAPI
         s_EntitySetParent                          = Resolve("Entity.SetParent",                          "(Entity,Entity,Bool)->Void",                                       ref complete);
         s_EntityGetChildCount                      = Resolve("Entity.GetChildCount",                      "(Entity)->Int",                                                    ref complete);
         s_EntityGetChild                           = Resolve("Entity.GetChild",                           "(Entity,Int)->Entity",                                             ref complete);
+        s_EntityAddComponent                       = Resolve("Entity.AddComponent",                       "(Entity,String)->Void",                                            ref complete);
+        s_EntityRemoveComponent                    = Resolve("Entity.RemoveComponent",                    "(Entity,String)->Void",                                            ref complete);
           
         s_TransformGetPosition                     = Resolve("Transform.GetPosition",                     "(Entity)->Vector3",                                                ref complete);
         s_TransformSetPosition                     = Resolve("Transform.SetPosition",                     "(Entity,Vector3)->Void",                                           ref complete);
@@ -688,6 +692,12 @@ internal static unsafe class ScriptAPI
 
     public static ulong Entity_GetChild(ulong entity, int index) =>
         Call(s_EntityGetChild, new APIValue { Handle = entity }, new APIValue { Int = index }).Handle;
+
+    public static void Entity_AddComponent(ulong entity, string type) =>
+        CallWithEntityAndText(s_EntityAddComponent, entity, type);
+
+    public static void Entity_RemoveComponent(ulong entity, string type) =>
+        CallWithEntityAndText(s_EntityRemoveComponent, entity, type);
 
     // Transform
 
@@ -1613,6 +1623,15 @@ internal static unsafe class ScriptAPI
         fixed (byte* data = text)
         {
             return Call(function, new APIValue{ Text = data, TextLength = text.Length });
+        }
+    }
+
+    private static void CallWithEntityAndText(uint function, ulong entity, string text)
+    {
+        byte[] bytes = System.Text.Encoding.UTF8.GetBytes(text);
+        fixed (byte* data = bytes)
+        {
+            Call(function, new APIValue { Handle = entity }, new APIValue { Text = data, TextLength = bytes.Length });
         }
     }
 }

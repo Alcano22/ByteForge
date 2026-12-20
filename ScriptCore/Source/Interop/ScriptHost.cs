@@ -69,6 +69,14 @@ internal static unsafe class ScriptHost
         return result;
     }
 
+    /// <summary>The script of exactly this type that was added last.</summary>
+    internal static ScriptBehaviour? FindNewestScript(ulong entity, Type type) =>
+        s_ScriptsByEntity.TryGetValue(entity, out List<ScriptBehaviour>? scripts)
+            ? scripts.FindLast(script => script.GetType() == type) : null;
+
+    internal static void RemoveScript(ScriptBehaviour script) =>
+        Native.Api.RemoveScript(script.Entity.ID, script.ScriptID);
+
     private static void Register(ScriptBehaviour script)
     {
         ulong entity = script.Entity.ID;
@@ -225,6 +233,7 @@ internal static unsafe class ScriptHost
         try
         {
             ScriptBehaviour script = GetScript(instance);
+            script.ScriptID = scriptId;
             if (!s_Classes.TryGetValue(script.GetType().FullName!, out ScriptClass? scriptClass))
                 return 0;
 

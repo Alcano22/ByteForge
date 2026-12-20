@@ -16,5 +16,7 @@ namespace ByteForge
         const char* (*Api_GetLastError)();
 
         void (*InvokeEvent)(u64 entity, u64 script, const char* event);
+
+        void (*RemoveScript)(u64 entity, u64 script);
     };
 }
