@@ -4,6 +4,7 @@
 #include "Engine/Core/Timestep.h"
 #include "Engine/Scene/UUID.h"
 #include "Engine/Scripting/ScriptBackend.h"
+#include "Engine/Scripting/ScriptEvent.h"
 
 #include <entt/entt.hpp>
 
@@ -34,6 +35,9 @@ namespace ByteForge
 
         void DispatchContact(entt::entity self, ContactEvent event, Entity other);
         void DispatchUIEvent(entt::entity self, UIEvent event);
+
+        void ClickButton(Entity button);
+        void InvokeEvent(const ScriptEvent& event, const std::string& source);
 
         [[nodiscard]] ScriptInstance* FindInstance(entt::entity handle, UUID entry) const;
 
@@ -69,6 +73,7 @@ namespace ByteForge
         void CollectTree(Entity root, std::vector<ScriptKey>& keys) const;
 
         [[nodiscard]] Instance* FindMutable(entt::entity handle, UUID entry);
+        [[nodiscard]] const Instance* FindByClass(entt::entity handle, const std::string& className) const;
         [[nodiscard]] std::vector<ScriptKey> CollectKeys() const;
         [[nodiscard]] std::vector<UUID> CollectEntries(entt::entity handle) const;
 

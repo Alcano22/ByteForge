@@ -102,6 +102,14 @@ namespace ByteForge
         m_Audio->PlayClipAtPoint(clip, position, volume);
     }
 
+    void SceneRuntime::ClickButton(const Entity button)
+    {
+        if (!m_Scripts)
+            throw LogicError("SceneRuntime::ClickButton: the runtime has not started");
+
+        m_Scripts->ClickButton(button);
+    }
+
     ScriptInstance* SceneRuntime::FindScriptInstance(const Entity entity, const UUID entry) const
     {
         return m_Scripts ? m_Scripts->FindInstance(entity.GetHandle(), entry) : nullptr;

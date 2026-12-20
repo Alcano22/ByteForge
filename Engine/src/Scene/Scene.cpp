@@ -27,19 +27,28 @@ namespace ByteForge
     {
         void RemapSubtreeReferences(const Scene& scene, const Entity root, const std::unordered_map<UUID, UUID>& remap)
         {
+            const auto remapReference = [&remap](EntityRef& reference)
+            {
+                if (const auto it = remap.find(reference.Id); it != remap.end())
+                    reference.Id = it->second;
+            };
+
             if (auto* component = root.TryGetComponent<ScriptComponent>())
             {
                 for (ScriptEntry& script : component->Scripts)
                 {
                     for (auto& [name, value] : script.Fields)
                     {
-                        auto* reference = std::get_if<EntityRef>(&value);
-                        if (reference == nullptr) continue;
-
-                        if (const auto it = remap.find(reference->Id); it != remap.end())
-                            reference->Id = it->second;
+                        if (auto* reference = std::get_if<EntityRef>(&value))
+                            remapReference(*reference);
                     }
                 }
+            }
+
+            if (auto* button = root.TryGetComponent<ButtonComponent>())
+            {
+                for (ScriptEventCall& call : button->OnClick.Calls)
+                    remapReference(call.Target);
             }
 
             for (const Entity child : scene.GetChildren(root))

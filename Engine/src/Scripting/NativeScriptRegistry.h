@@ -8,7 +8,13 @@
 
 namespace ByteForge
 {
-    using NativeScriptFactories = std::map<std::string, NativeScripts::Factory, std::less<>>;
+    struct NativeScriptClass
+    {
+        NativeScripts::Factory Create;
+        NativeScripts::Functions Callable;
+    };
+
+    using NativeScriptFactories = std::map<std::string, NativeScriptClass, std::less<>>;
 
     [[nodiscard]] NativeScriptFactories& GetNativeScriptFactories();
 }

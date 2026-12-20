@@ -34,6 +34,7 @@ namespace ByteForge
         virtual void OnFixedUpdate(Timestep ts) = 0;
         virtual void OnContact(ContactEvent event, Entity other) = 0;
         virtual void OnUIEvent(UIEvent event) = 0;
+        virtual bool CallFunction(std::string_view) { return false; }
 
         [[nodiscard]] virtual std::optional<ScriptValue> GetField(std::string_view) const { return std::nullopt; }
         virtual bool SetField(std::string_view, const ScriptValue&) { return false; }

@@ -39,6 +39,8 @@ namespace ByteForge
 
         void PlayClipAtPoint(UUID clip, const glm::vec3& position, f32 volume = 1.0f);
 
+        void ClickButton(Entity button);
+
         [[nodiscard]] ScriptInstance* FindScriptInstance(Entity entity, UUID entry) const;
 
         static void DispatchSensorEvent(Entity self, Entity other, bool entered);

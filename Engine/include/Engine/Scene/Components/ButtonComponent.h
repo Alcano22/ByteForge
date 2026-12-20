@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Engine/Core/Core.h"
+#include "Engine/Scripting/ScriptEvent.h"
 
 #include <glm/glm.hpp>
 #include <nlohmann/json_fwd.hpp>
@@ -15,6 +16,7 @@ namespace ByteForge
         glm::vec4 HoveredColor{ 0.96f, 0.96f, 0.96f, 1.0f };
         glm::vec4 PressedColor{ 0.78f, 0.78f, 0.78f, 1.0f };
         glm::vec4 DisabledColor{ 0.78f, 0.78f, 0.78f, 0.5f };
+        ScriptEvent OnClick;
 
         bool Hovered = false;
         bool Pressed = false;

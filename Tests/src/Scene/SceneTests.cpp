@@ -608,3 +608,47 @@ TEST_CASE("A sleeping body falls when its floor is teleported away", "[scene][ph
     step(30);
     CHECK(crate.GetWorldTransform().Position.y < 0.5f);
 }
+
+TEST_CASE("Button events survive the round trip", "[scene][serializer][ui]")
+{
+    Scene scene;
+    const Entity menu = scene.CreateEntity("Menu");
+    const Entity button = scene.CreateEntity("Button");
+    button.AddComponent<ButtonComponent>().OnClick.Calls = {
+        { .Target = EntityRef{ menu.GetUUID() }, .Script = "MainMenu", .Function = "Play" }
+    };
+
+    Scene loaded;
+    SceneSerializer::Deserialize(loaded, SceneSerializer::Serialize(scene));
+
+    const Entity read = loaded.FindEntityByUUID(button.GetUUID());
+    REQUIRE(read.IsValid());
+
+    const std::vector<ScriptEventCall>& calls = read.GetComponent<ButtonComponent>().OnClick.Calls;
+    REQUIRE(calls.size() == 1);
+    CHECK(calls.front().Target.Id == menu.GetUUID());
+    CHECK(calls.front().Script == "MainMenu");
+    CHECK(calls.front().Function == "Play");
+}
+
+TEST_CASE("Duplicated buttons call the copy of their target", "[scene][ui]")
+{
+    Scene scene;
+    const Entity outside = scene.CreateEntity("Outside");
+    const Entity menu = scene.CreateEntity("Menu");
+    const Entity button = scene.CreateEntity("Button");
+    button.SetParent(menu, false);
+    button.AddComponent<ButtonComponent>().OnClick.Calls = {
+        { .Target = EntityRef{ menu.GetUUID() },    .Script = "MainMenu", .Function = "Play"  },
+        { .Target = EntityRef{ outside.GetUUID() }, .Script = "Audio",    .Function = "Click" }
+    };
+
+    const Entity copy = scene.DuplicateEntity(menu);
+    const std::vector<Entity> children = copy.GetChildren();
+    REQUIRE(children.size() == 1);
+
+    const std::vector<ScriptEventCall>& calls = children.front().GetComponent<ButtonComponent>().OnClick.Calls;
+    REQUIRE(calls.size() == 2);
+    CHECK(calls[0].Target.Id == copy.GetUUID());
+    CHECK(calls[1].Target.Id == outside.GetUUID());
+}

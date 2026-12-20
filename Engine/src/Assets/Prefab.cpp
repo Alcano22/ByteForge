@@ -52,6 +52,11 @@ namespace ByteForge
             return ComponentRegistry::FindByType(ComponentTypeId<ScriptComponent>())->Key;
         }
 
+        const char* ButtonKey()
+        {
+            return ComponentRegistry::FindByType(ComponentTypeId<ButtonComponent>())->Key;
+        }
+
         void SetLink(const Entity entity, PrefabInstanceComponent link)
         {
             if (auto* existing = entity.TryGetComponent<PrefabInstanceComponent>())
@@ -201,11 +206,38 @@ namespace ByteForge
             }
         }
 
+        template<typename Fn>
+        void ForEachEventTarget(nlohmann::json& entity, Fn&& fn)
+        {
+            const auto button = entity.find(ButtonKey());
+            if (button == entity.end() || !button->is_object()) return;
+
+            const auto calls = button->find("onClick");
+            if (calls == button->end() || !calls->is_array()) return;
+
+            for (nlohmann::json& call : *calls)
+            {
+                if (!call.is_object()) continue;
+
+                if (const auto target = call.find("entity"); target != call.end() && target->is_number_unsigned())
+                    fn(*target);
+            }
+        }
+
         nlohmann::json MakeComparable(nlohmann::json entity, const std::unordered_map<UUID, UUID>* toSource)
         {
             entity.erase("uuid");
             entity.erase("parent");
             entity.erase(InstanceKey());
+
+            if (toSource != nullptr)
+            {
+                ForEachEventTarget(entity, [&](nlohmann::json& target)
+                {
+                    if (const auto it = toSource->find(UUID(target.get<u64>())); it != toSource->end())
+                        target = static_cast<u64>(it->second);
+                });
+            }
 
             const auto scripts = entity.find(ScriptKey());
             if (scripts != entity.end() && scripts->is_array())
@@ -491,6 +523,15 @@ namespace ByteForge
                     });
                 }
             }
+
+            ForEachEventTarget(comparable, [&](nlohmann::json& target)
+            {
+                const u64 value = target.get<u64>();
+                if (value == 0 || prefabIds.contains(value)) return;
+
+                CORE_WARN("Prefab '{}': an event targets an entity outside the prefab and is cleared", prefabName);
+                target = u64{ 0 };
+            });
 
             nlohmann::json result = MakeEntityJson(std::move(comparable));
             result["uuid"] = fileEntity.at("uuid");

@@ -14,11 +14,13 @@ namespace ByteForge
         json["hoveredColor"]  = ToJson(component.HoveredColor);
         json["pressedColor"]  = ToJson(component.PressedColor);
         json["disabledColor"] = ToJson(component.DisabledColor);
+
+        ScriptEvent::Write(component.OnClick, json["onClick"]);
     }
 
     void ButtonComponent::Read(ButtonComponent& component, const nlohmann::json& json)
     {
-        constexpr ButtonComponent defaults;
+        const ButtonComponent defaults;
 
         const auto readColor = [&](const char* key, const glm::vec4& fallback)
         {
@@ -32,5 +34,9 @@ namespace ByteForge
         component.DisabledColor = readColor("disabledColor", defaults.DisabledColor);
         component.Hovered       = false;
         component.Pressed       = false;
+
+        component.OnClick = {};
+        if (const auto it = json.find("onClick"); it != json.end())
+            ScriptEvent::Read(component.OnClick, *it);
     }
 }

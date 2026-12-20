@@ -14,14 +14,15 @@
 #include <nlohmann/json.hpp>
 
 #include <string>
+#include <vector>
 
 using namespace ByteForge;
 using Catch::Matchers::ContainsSubstring;
 
 namespace
 {
-    const glm::vec4 Red{ 1.0f, 0.0f, 0.0f, 1.0f };
-    const glm::vec4 Blue{ 0.0f, 0.0f, 1.0f, 1.0f };
+    constexpr glm::vec4 Red{ 1.0f, 0.0f, 0.0f, 1.0f };
+    constexpr glm::vec4 Blue{ 0.0f, 0.0f, 1.0f, 1.0f };
 
     std::string ColorPath()
     {
@@ -211,4 +212,26 @@ TEST_CASE_METHOD(PrefabFixture, "The active state can be overridden in both dire
     Prefab::RecordOverrides(Level);
     EditPrefab(9);
     CHECK(second.IsActiveSelf());
+}
+
+TEST_CASE_METHOD(PrefabFixture, "Button events inside a prefab are no override", "[assets][prefab][ui]")
+{
+    const std::vector<Entity> parts = Source.GetChildren();
+    REQUIRE(parts.size() == 1);
+
+    Source.AddComponent<ButtonComponent>().OnClick.Calls = {
+        { .Target = EntityRef{ parts.front().GetUUID() }, .Script = "Weapon", .Function = "Fire" }
+    };
+    Tests::RequireSuccess(Prefab::Save(Handle, Source));
+
+    const Entity instance = Instantiate();
+    const std::vector<Entity> children = instance.GetChildren();
+    REQUIRE(children.size() == 1);
+
+    const std::vector<ScriptEventCall>& calls = instance.GetComponent<ButtonComponent>().OnClick.Calls;
+    REQUIRE(calls.size() == 1);
+    CHECK(calls.front().Target.Id == children.front().GetUUID());
+
+    const std::string path = Prefab::ComponentOverridePath(ComponentTypeId<ButtonComponent>());
+    CHECK_FALSE(Prefab::IsOverridden(Prefab::GetOverrides(instance), path));
 }

@@ -103,6 +103,14 @@ namespace
             s_FixedDelta = GetEntity().GetScene().GetTime().GetDeltaTime();
         }
     };
+
+    i32 s_Plays = 0;
+
+    class MenuScript final : public ScriptableEntity
+    {
+    public:
+        void Play() { ++s_Plays; }
+    };
 }
 
 TEST_CASE_METHOD(RuntimeFixture, "A scene has a runtime exactly while it is playing", "[scene][runtime]")
@@ -275,4 +283,42 @@ TEST_CASE_METHOD(RuntimeFixture, "OnFixedUpdate does not depend on the frame rat
     World.GetTime().SetTimeScale(0.0f);
     frame(3.0f);
     CHECK(s_FixedSteps == 4);
+}
+
+TEST_CASE_METHOD(RuntimeFixture, "A button calls functions on other entities", "[scene][runtime][ui]")
+{
+    NativeScripts::Register<MenuScript>("MenuScript", { { "Play", &MenuScript::Play } });
+    s_Plays = 0;
+
+    const Entity menu = World.CreateEntity("Menu");
+    menu.AddComponent<ScriptComponent>().Add("MenuScript");
+
+    const Entity button = World.CreateEntity("Button");
+    std::vector<ScriptEventCall>& calls = button.AddComponent<ButtonComponent>().OnClick.Calls;
+    const ScriptEventCall play{ .Target = EntityRef{ menu.GetUUID() }, .Script = "MenuScript", .Function = "Play" };
+
+    SECTION("an active target") { calls.push_back(play); }
+
+    SECTION("an inactive target, so that a button can show a hidden menu")
+    {
+        calls.push_back(play);
+        menu.SetActive(false);
+    }
+
+    SECTION("broken calls do not stop the others")
+    {
+        ScriptEventCall missingFunction = play;
+        missingFunction.Function = "Missing";
+        ScriptEventCall missingScript = play;
+        missingScript.Script = "Other";
+
+        calls.emplace_back();
+        calls.push_back(missingFunction);
+        calls.push_back(missingScript);
+        calls.push_back(play);
+    }
+
+    World.OnRuntimeStart();
+    CHECK_NOTHROW(Runtime().ClickButton(button));
+    CHECK(s_Plays == 1);
 }

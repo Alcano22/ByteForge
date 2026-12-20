@@ -13,8 +13,8 @@ namespace ByteForge
     class NativeScriptInstance final : public ScriptInstance
     {
     public:
-        NativeScriptInstance(Scope<ScriptableEntity> script, const Entity entity)
-            : m_Script(std::move(script))
+        NativeScriptInstance(Scope<ScriptableEntity> script, NativeScripts::Functions functions, const Entity entity)
+            : m_Script(std::move(script)), m_Functions(std::move(functions))
         {
             m_Script->m_Entity = entity;
         }
@@ -48,8 +48,19 @@ namespace ByteForge
             }
         }
 
+        bool CallFunction(const std::string_view name) override
+        {
+            const auto it = m_Functions.find(name);
+            if (it == m_Functions.end())
+                return false;
+
+            it->second(*m_Script);
+            return true;
+        }
+
     private:
         Scope<ScriptableEntity> m_Script;
+        NativeScripts::Functions m_Functions;
     };
 
     std::vector<std::string> NativeScriptBackend::GetClassNames() const
@@ -72,10 +83,11 @@ namespace ByteForge
         if (it == factories.end())
             throw Error("Native script '{}' is not registered", className);
 
-        Scope<ScriptableEntity> script = it->second();
+        const NativeScriptClass& scriptClass = it->second;
+        Scope<ScriptableEntity> script = scriptClass.Create();
         if (!script)
             throw LogicError("The factory of native script '{}' returned null", className);
 
-        return MakeScope<NativeScriptInstance>(std::move(script), entity);
+        return MakeScope<NativeScriptInstance>(std::move(script), scriptClass.Callable, entity);
     }
 }

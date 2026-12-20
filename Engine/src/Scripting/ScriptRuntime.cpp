@@ -90,7 +90,7 @@ namespace ByteForge
         for (const Entity button : GameUI::UpdatePointer(m_Scene))
         {
             if (button.IsValid())
-                DispatchUIEvent(button.GetHandle(), UIEvent::Click);
+                ClickButton(button);
         }
 
         for (const auto& [handle, entry] : CollectKeys())
@@ -145,6 +145,41 @@ namespace ByteForge
         }
     }
 
+    void ScriptRuntime::ClickButton(const Entity button)
+    {
+        const std::string name = button.GetTag();
+        DispatchUIEvent(button.GetHandle(), UIEvent::Click);
+
+        if (const auto* component = button.TryGetComponent<ButtonComponent>())
+            InvokeEvent(component->OnClick, name);
+    }
+
+    void ScriptRuntime::InvokeEvent(const ScriptEvent& event, const std::string& source)
+    {
+        const std::vector<ScriptEventCall> calls = event.Calls;
+        for (const ScriptEventCall& call : calls)
+        {
+            if (!call.IsComplete()) continue;
+
+            const Entity target = m_Scene.FindEntityByUUID(call.Target.Id);
+            const Instance* instance = target.IsValid() ? FindByClass(target.GetHandle(), call.Script) : nullptr;
+            if (instance == nullptr)
+            {
+                CORE_WARN("Event of '{}': the target of '{}.{}' does not exist", source, call.Script, call.Function);
+                continue;
+            }
+
+            bool found = true;
+            Invoke(target.GetHandle(), instance->EntryId, call.Function.c_str(), [&](ScriptInstance& script)
+            {
+                found = script.CallFunction(call.Function);
+            });
+
+            if (!found)
+                CORE_WARN("Event of '{}': '{}' has no function '{}'", source, call.Script, call.Function);
+        }
+    }
+
     ScriptInstance* ScriptRuntime::FindInstance(const entt::entity handle, const UUID entry) const
     {
         const Instance* instance = const_cast<ScriptRuntime*>(this)->FindMutable(handle, entry);
@@ -161,6 +196,17 @@ namespace ByteForge
             return nullptr;
 
         const auto found = std::ranges::find(it->second, entry, &Instance::EntryId);
+        return found != it->second.end() ? &*found : nullptr;
+    }
+
+    const ScriptRuntime::Instance* ScriptRuntime::FindByClass(const entt::entity handle,
+                                                              const std::string& className) const
+    {
+        const auto it = m_Instances.find(handle);
+        if (it == m_Instances.end())
+            return nullptr;
+
+        const auto found = std::ranges::find(it->second, className, &Instance::ClassName);
         return found != it->second.end() ? &*found : nullptr;
     }
 
