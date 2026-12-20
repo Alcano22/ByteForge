@@ -593,7 +593,7 @@ namespace ByteForge
 
             const CameraComponent& settings = hasCamera ? cameraEntity.GetComponent<CameraComponent>()
                                                         : DefaultCamera;
-            const TransformComponent transform = hasCamera ? cameraEntity.GetWorldTransform()
+            const TransformComponent transform = hasCamera ? cameraEntity.GetRenderTransform()
                                                            : DefaultTransform;
 
             const glm::vec2 viewportSize = Input::GetViewportSize();

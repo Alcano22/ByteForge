@@ -52,7 +52,7 @@ namespace ByteForge
             const Entity cameraEntity = scene.GetPrimaryCamera();
             const CameraComponent& settings = cameraEntity.IsValid() ? cameraEntity.GetComponent<CameraComponent>()
                                                                      : DefaultCamera;
-            const TransformComponent transform = cameraEntity.IsValid() ? cameraEntity.GetWorldTransform()
+            const TransformComponent transform = cameraEntity.IsValid() ? cameraEntity.GetRenderTransform()
                                                                         : DefaultTransform;
 
             const glm::vec2 screen = glm::max(gameViewSize, glm::vec2(1.0f));

@@ -663,7 +663,7 @@ namespace ByteForge
         {
             if (selectedActive && !entity.IsActiveInHierarchy()) return;
 
-            const TransformComponent world = entity.GetWorldTransform();
+            const TransformComponent world = entity.GetRenderTransform();
 
             if (const auto* meshRenderer = entity.TryGetComponent<MeshRendererComponent>())
             {
@@ -687,12 +687,12 @@ namespace ByteForge
 
         if (collected)
         {
-            scene.Each<MeshRendererComponent>([&](const Entity entity, MeshRendererComponent& component)
+            scene.Each<MeshRendererComponent>([&](const Entity entity, const MeshRendererComponent& component)
             {
                 if (!entity.IsActiveInHierarchy()) return;
 
                 if (const Ref<Mesh> mesh = SceneRenderer::ResolveMesh(component, meshes))
-                    m_Outline.AddOccluder(mesh, entity.GetWorldTransform().GetMatrix());
+                    m_Outline.AddOccluder(mesh, entity.GetRenderTransform().GetMatrix());
             });
         }
 

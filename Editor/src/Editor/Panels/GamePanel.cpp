@@ -53,7 +53,7 @@ namespace ByteForge
         const Entity cameraEntity = scene->GetPrimaryCamera();
         const CameraComponent& settings = cameraEntity.IsValid() ? cameraEntity.GetComponent<CameraComponent>()
                                                                  : DefaultCamera;
-        const TransformComponent transform = cameraEntity.IsValid() ? cameraEntity.GetWorldTransform()
+        const TransformComponent transform = cameraEntity.IsValid() ? cameraEntity.GetRenderTransform()
                                                                     : DefaultTransform;
 
         const RenderPipelineData pipeline = GetContext().GetRenderPipeline();

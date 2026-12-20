@@ -139,7 +139,7 @@ namespace ByteForge
             if (!emitter->Simulation || emitter->Simulation->GetCapacity() != data.MaxParticles)
                 emitter->Simulation = MakeScope<ParticleSimulation>(data.MaxParticles, emitter->Seed);
 
-            const glm::mat4 world = m_Scene.GetWorldTransform(Entity(handle, &m_Scene)).GetMatrix();
+            const glm::mat4 world = m_Scene.GetRenderTransform(Entity(handle, &m_Scene)).GetMatrix();
             emitter->Simulation->Dispatch(data, world, emitter->PendingDelta, emitter->PendingEmit);
 
             emitter->PendingDelta = 0.0f;

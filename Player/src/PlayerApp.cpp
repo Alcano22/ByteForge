@@ -157,7 +157,7 @@ namespace ByteForge
 
             const CameraComponent& settings = hasCamera ? cameraEntity.GetComponent<CameraComponent>()
                                                         : DefaultCamera;
-            const TransformComponent transform = hasCamera ? cameraEntity.GetWorldTransform()
+            const TransformComponent transform = hasCamera ? cameraEntity.GetRenderTransform()
                                                            : DefaultTransform;
 
             const GameView view = ComputeGameView(settings, width, height);
