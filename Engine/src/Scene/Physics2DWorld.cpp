@@ -4,6 +4,7 @@
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Scene.h"
 #include "Engine/Scene/SceneRuntime.h"
+#include "Engine/Scene/ScenePhysics.h"
 #include "Engine/Scene/RaycastHit2D.h"
 #include "Engine/Scene/TilemapCollision.h"
 
@@ -15,8 +16,6 @@
 #include <span>
 #include <utility>
 #include <vector>
-
-#include "Engine/Scene/SceneRuntime.h"
 
 namespace ByteForge
 {
@@ -359,7 +358,11 @@ namespace ByteForge
             world.Position.x = position.x;
             world.Position.y = position.y;
             world.SetRotation2D(b2Rot_GetAngle(b2Body_GetRotation(body)));
+
+            const auto& local = entity.GetComponent<TransformComponent>();
+            const TransformComponent previous = local;
             scene.SetWorldTransform(entity, world);
+            scene.GetPhysics().GetInterpolation().Record(entity.GetHandle(), previous, local);
         }
     }
 

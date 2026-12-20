@@ -93,6 +93,12 @@ namespace ByteForge
             m_Scene->SetWorldTransform(*this, world);
         }
 
+        [[nodiscard]] TransformComponent GetRenderTransform() const
+        {
+            RequireValid("GetRenderTransform");
+            return m_Scene->GetRenderTransform(*this);
+        }
+
         void SetActive(const bool active) const
         {
             RequireValid("SetActive");

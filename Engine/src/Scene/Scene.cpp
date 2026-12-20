@@ -365,21 +365,31 @@ namespace ByteForge
         local = parent.IsValid() ? MakeLocalTransform(GetWorldTransform(parent), world) : world;
     }
 
+    TransformComponent Scene::GetRenderTransform(const Entity entity) const
+    {
+        const TransformComponent local = std::as_const(*m_Physics).GetInterpolation().Apply(
+            entity.m_Handle, m_Registry.get<TransformComponent>(entity.m_Handle));
+
+        const Entity parent = GetParent(entity);
+        return parent.IsValid() ? ComposeTransforms(GetRenderTransform(parent), local) : local;
+    }
+
     u32 Scene::ToPickingId(const entt::entity handle)
     {
         return static_cast<u32>(entt::to_integral(handle)) + 1u;
     }
 
-    const TransformComponent& Scene::GetCachedWorldTransform(const entt::entity handle, WorldCache& cache) const
+    const TransformComponent& Scene::GetCachedRenderTransform(const entt::entity handle, WorldCache& cache) const
     {
         if (const auto it = cache.find(handle); it != cache.end())
             return it->second;
 
-        const auto& local = m_Registry.get<TransformComponent>(handle);
+        const TransformComponent local = std::as_const(*m_Physics).GetInterpolation().Apply(
+            handle, m_Registry.get<TransformComponent>(handle));
         const Entity parent = GetParent(Entity(handle, const_cast<Scene*>(this)));
 
         const TransformComponent world = parent.IsValid()
-            ? ComposeTransforms(GetCachedWorldTransform(parent.m_Handle, cache), local)
+            ? ComposeTransforms(GetCachedRenderTransform(parent.m_Handle, cache), local)
             : local;
         return cache.emplace(handle, world).first->second;
     }
@@ -397,6 +407,7 @@ namespace ByteForge
     void Scene::OnStepRuntime()
     {
         OnUpdateRuntime(Timestep(ScenePhysics::FixedTimestep));
+        m_Physics->GetInterpolation().Reset();
     }
 
     void Scene::OnRuntimeStart()

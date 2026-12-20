@@ -119,6 +119,7 @@ add_library(Engine SHARED
         src/Scene/TilemapCollision.cpp
         src/Scene/ComponentRegistry.cpp
         src/Scene/SceneParticles.cpp
+        src/Scene/PhysicsInterpolation.cpp
         src/Scene/Components/TransformComponent.cpp
         src/Scene/Components/SpriteRendererComponent.cpp
         src/Scene/Components/CameraComponent.cpp

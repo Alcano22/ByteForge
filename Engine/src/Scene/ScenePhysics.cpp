@@ -25,6 +25,7 @@ namespace ByteForge
         Release3D();
 
         m_Accumulator = 0.0f;
+        m_Interpolation.Reset();
 
         m_World2D = MakeScope<Physics2DWorld>();
         m_Registry.on_destroy<Rigidbody2DComponent>().connect<&Physics2DWorld::OnRigidbodyDestroyed>(*m_World2D);
@@ -44,8 +45,9 @@ namespace ByteForge
         i32 steps = 0;
         while (m_Accumulator >= FixedTimestep && steps < MaxStepsPerFrame)
         {
+            m_Interpolation.BeginStep();
             if (onFixedStep)
-                onFixedStep(FixedTimestep);
+                RunFixedStep(onFixedStep);
 
             m_World2D->Step(FixedTimestep, m_Scene);
             if (m_World3D)
@@ -57,6 +59,36 @@ namespace ByteForge
 
         if (m_Accumulator >= FixedTimestep)
             m_Accumulator = 0.0f;
+
+        m_Interpolation.SetAlpha(m_Accumulator / FixedTimestep);
+    }
+
+    void ScenePhysics::RunFixedStep(const std::function<void(f32)>& onFixedStep)
+    {
+        std::vector<std::pair<Entity, TransformComponent>> before;
+        const auto remember = [&before](const Entity entity)
+        {
+            before.emplace_back(entity, entity.GetComponent<TransformComponent>());
+        };
+
+        m_Scene.Each<CharacterController3DComponent>(
+            [&remember](const Entity entity, const CharacterController3DComponent&) { remember(entity); });
+        m_Scene.Each<Rigidbody3DComponent>([&remember](const Entity entity, const Rigidbody3DComponent& rigidbody)
+        {
+            if (rigidbody.Type == Rigidbody3DComponent::BodyType::Kinematic)
+                remember(entity);
+        });
+
+        onFixedStep(FixedTimestep);
+
+        for (const auto& [entity, previous] : before)
+        {
+            if (!entity.IsValid()) continue;
+
+            const auto& current = entity.GetComponent<TransformComponent>();
+            if (current != previous)
+                m_Interpolation.Record(entity.GetHandle(), previous, current);
+        }
     }
 
     void ScenePhysics::EnsureRuntimeBody(const Entity entity)

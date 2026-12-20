@@ -1143,7 +1143,11 @@ namespace ByteForge
             TransformComponent world = entity.GetWorldTransform();
             world.Position = ToGlm(position);
             world.Rotation = ToGlm(rotation);
+
+            const auto& local = entity.GetComponent<TransformComponent>();
+            const TransformComponent previous = local;
             scene.SetWorldTransform(entity, world);
+            scene.GetPhysics().GetInterpolation().Record(entity.GetHandle(), previous, local);
         }
     }
 

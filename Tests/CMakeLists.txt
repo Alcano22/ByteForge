@@ -27,6 +27,7 @@ add_executable(ByteForgeTests
         src/Scene/MeshRendererTests.cpp
         src/Scene/ParticleEmitterComponentTests.cpp
         src/Scene/ParticleEmissionTests.cpp
+        src/Scene/PhysicsInterpolationTests.cpp
         src/Audio/AudioSpatialTests.cpp
         src/Audio/AudioWaveformTests.cpp
         src/Renderer/Light2DPreparationTests.cpp

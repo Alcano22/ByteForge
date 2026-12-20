@@ -94,6 +94,7 @@ namespace ByteForge
                     break;
                 case GraphEvent::OnFixedUpdate:
                     signature.Pins.push_back(Out("DeltaTime", PinType::Of(ScriptFieldType::Float)));
+                    break;
                 case GraphEvent::OnSensorEnter:
                 case GraphEvent::OnSensorExit:
                 case GraphEvent::OnCollisionEnter:

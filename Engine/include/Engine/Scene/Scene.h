@@ -61,8 +61,10 @@ namespace ByteForge
         [[nodiscard]] TransformComponent GetWorldTransform(Entity entity) const;
         void SetWorldTransform(Entity entity, const TransformComponent& world);
 
+        [[nodiscard]] TransformComponent GetRenderTransform(Entity entity) const;
+
         using WorldCache = std::unordered_map<entt::entity, TransformComponent>;
-        [[nodiscard]] const TransformComponent& GetCachedWorldTransform(entt::entity handle, WorldCache& cache) const;
+        [[nodiscard]] const TransformComponent& GetCachedRenderTransform(entt::entity handle, WorldCache& cache) const;
 
         [[nodiscard]] const entt::registry& GetRegistry() const { return m_Registry; }
 

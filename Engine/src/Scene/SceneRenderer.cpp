@@ -182,7 +182,7 @@ namespace ByteForge
                 if (!scene.IsActiveInHierarchy(handle)) continue;
 
                 const auto& light = registry.get<Light3DComponent>(handle);
-                const TransformComponent& world = scene.GetCachedWorldTransform(handle, worlds);
+                const TransformComponent& world = scene.GetCachedRenderTransform(handle, worlds);
 
                 lights.push_back({
                     .Id               = static_cast<u64>(registry.get<UUIDComponent>(handle).ID),
@@ -239,7 +239,7 @@ namespace ByteForge
             const Ref<Mesh> mesh = ResolveMesh(meshRenderer, meshes);
             if (!mesh) continue;
 
-            const glm::mat4 model = scene.GetCachedWorldTransform(handle, worlds).GetMatrix();
+            const glm::mat4 model = scene.GetCachedRenderTransform(handle, worlds).GetMatrix();
             const AABB bounds = TransformBounds({ .Min = mesh->GetBoundsMin(), .Max = mesh->GetBoundsMax() }, model);
             const std::span<const UUID> modelMaterials = GetModelMaterials(meshRenderer);
 
@@ -286,7 +286,7 @@ namespace ByteForge
             const Ref<Mesh> mesh = ResolveMesh(meshRenderer, meshes);
             if (!mesh) continue;
 
-            const glm::mat4 model = scene.GetCachedWorldTransform(handle, worlds).GetMatrix();
+            const glm::mat4 model = scene.GetCachedRenderTransform(handle, worlds).GetMatrix();
             const glm::mat4& previous = TrackMeshMotion(handle, model, frame);
 
             const AABB bounds{ .Min = mesh->GetBoundsMin(), .Max = mesh->GetBoundsMax() };
@@ -323,7 +323,7 @@ namespace ByteForge
             if (!scene.IsActiveInHierarchy(handle)) continue;
 
             const auto& light = lightView.get<const Light2DComponent>(handle);
-            const TransformComponent& world = scene.GetCachedWorldTransform(handle, worlds);
+            const TransformComponent& world = scene.GetCachedRenderTransform(handle, worlds);
             const bool spot = light.Type == Light2DType::Spot;
             const f32 angle = world.GetRotation2D();
 
@@ -356,7 +356,7 @@ namespace ByteForge
             if (!scene.IsActiveInHierarchy(handle)) continue;
 
             const auto& spriteRenderer = view.get<const SpriteRendererComponent>(handle);
-            const TransformComponent& world = scene.GetCachedWorldTransform(handle, worlds);
+            const TransformComponent& world = scene.GetCachedRenderTransform(handle, worlds);
             queue.push_back({ handle, spriteRenderer.SortingLayer, world, depthOf(world) });
         }
 
@@ -365,7 +365,7 @@ namespace ByteForge
             if (!scene.IsActiveInHierarchy(handle)) continue;
 
             const auto& tilemap = tilemaps.get<const TilemapComponent>(handle);
-            const TransformComponent& world = scene.GetCachedWorldTransform(handle, worlds);
+            const TransformComponent& world = scene.GetCachedRenderTransform(handle, worlds);
             queue.push_back({ handle, tilemap.SortingLayer, world, depthOf(world), true });
         }
 
@@ -374,7 +374,7 @@ namespace ByteForge
             if (particles.GetSimulation(handle) == nullptr || !scene.IsActiveInHierarchy(handle)) continue;
 
             const auto& emitter = emitters.get<const ParticleEmitterComponent>(handle);
-            const TransformComponent& world = scene.GetCachedWorldTransform(handle, worlds);
+            const TransformComponent& world = scene.GetCachedRenderTransform(handle, worlds);
             queue.push_back({ handle, emitter.SortingLayer, world, depthOf(world), false, true });
         }
 

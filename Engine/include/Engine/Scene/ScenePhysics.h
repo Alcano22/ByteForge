@@ -6,12 +6,14 @@
 #include "Engine/Scene/PhysicsQuery3D.h"
 #include "Engine/Scene/RaycastHit2D.h"
 #include "Engine/Scene/RaycastHit3D.h"
+#include "Engine/Scene/PhysicsInterpolation.h"
 
 #include <entt/entt.hpp>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
 #include <functional>
+#include <utility>
 #include <vector>
 
 namespace ByteForge
@@ -35,6 +37,9 @@ namespace ByteForge
         void EnsureBodiesCreated();
         void Step(f32 ts, const std::function<void(f32)>& onFixedStep = {});
 
+        [[nodiscard]] PhysicsInterpolation& GetInterpolation() { return m_Interpolation; }
+        [[nodiscard]] const PhysicsInterpolation& GetInterpolation() const { return m_Interpolation; }
+
         void EnsureRuntimeBody(Entity entity);
         void SyncRuntimeBodies(Entity root);
         void RebuildRuntimeBody(Entity entity);
@@ -57,6 +62,8 @@ namespace ByteForge
                                                     const glm::quat& rotation, const QueryFilter3D& filter = {}) const;
 
     private:
+        void RunFixedStep(const std::function<void(f32)>& onFixedStep);
+
         void SyncActiveState(Entity entity);
 
         Physics3DWorld* Use3D();
@@ -72,5 +79,6 @@ namespace ByteForge
         Scope<Physics3DWorld> m_World3D;
 
         f32 m_Accumulator = 0.0f;
+        PhysicsInterpolation m_Interpolation;
     };
 }
