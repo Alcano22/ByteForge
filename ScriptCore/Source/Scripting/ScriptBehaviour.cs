@@ -18,8 +18,6 @@ public abstract class ScriptBehaviour : Component
 
     protected virtual void OnControllerHit(ControllerHit hit) {}
 
-    protected virtual void OnClick() {}
-
     internal void InvokeCreate() => OnCreate();
     internal void InvokeDestroy() => OnDestroy();
 
@@ -38,14 +36,6 @@ public abstract class ScriptBehaviour : Component
             case 2: OnCollisionEnter(other);                            break;
             case 3: OnCollisionExit(other);                             break;
             case 4: OnControllerHit(ControllerHit.Read(Entity, other)); break;
-        }
-    }
-
-    internal void InvokeUIEvent(int uiEvent)
-    {
-        switch (uiEvent)
-        {
-            case 0: OnClick(); break;
         }
     }
 }

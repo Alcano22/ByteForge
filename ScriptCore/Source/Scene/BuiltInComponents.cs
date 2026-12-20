@@ -20,6 +20,7 @@ internal static class BuiltInComponents
         [typeof(Text)]                  = new(ScriptAPI.Text_Exists,                  static entity => new Text(entity)),
         [typeof(Tilemap)]               = new(ScriptAPI.Tilemap_Exists,               static entity => new Tilemap(entity)),
         [typeof(ParticleEmitter)]       = new(ScriptAPI.ParticleEmitter_Exists,       static entity => new ParticleEmitter(entity)),
+        [typeof(RectTransform)]         = new(ScriptAPI.RectTransform_Exists,         static entity => new RectTransform(entity)),
         [typeof(Button)]                = new(ScriptAPI.Button_Exists,                static entity => new Button(entity)),
         [typeof(Image)]                 = new(ScriptAPI.Image_Exists,                 static entity => new Image(entity))
     };

@@ -40,14 +40,6 @@ namespace ByteForge
             }
         }
 
-        void OnUIEvent(const UIEvent event) override
-        {
-            switch (event)
-            {
-                case UIEvent::Click: m_Script->OnClick(); break;
-            }
-        }
-
         bool CallFunction(const std::string_view name) override
         {
             const auto it = m_Functions.find(name);

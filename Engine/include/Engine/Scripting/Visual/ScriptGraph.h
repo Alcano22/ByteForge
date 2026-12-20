@@ -77,10 +77,9 @@ namespace ByteForge
         OnSensorExit,
         OnCollisionEnter,
         OnCollisionExit,
-        OnControllerHit,
-        OnClick
+        OnControllerHit
     };
-    inline constexpr usize GraphEventCount = static_cast<usize>(GraphEvent::OnClick) + 1;
+    inline constexpr usize GraphEventCount = static_cast<usize>(GraphEvent::OnControllerHit) + 1;
 
     struct EventNode { GraphEvent Event = GraphEvent::OnUpdate; };
     struct CallNode { std::string Function; };

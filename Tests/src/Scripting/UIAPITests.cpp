@@ -3,6 +3,7 @@
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
+#include <Engine/UI/GameUI.h>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -45,4 +46,28 @@ TEST_CASE("A button can only be clicked by code while the scene runs", "[scripti
     entity.AddComponent<ButtonComponent>();
 
     CHECK_THROWS_AS(CallScript(context, "Button.Click", { EntityRef{ entity.GetUUID() } }), ScriptError);
+}
+
+TEST_CASE("Scripts can fill a bar with anchors", "[scripting][ui]")
+{
+    Scene scene;
+    const ScriptCallContext context{ .ActiveScene = &scene };
+    const Entity fill = scene.CreateEntity("Fill");
+    const EntityRef ref{ fill.GetUUID() };
+
+    CHECK_FALSE(CallScriptAs<bool>(context, "RectTransform.Exists", { ref }));
+    CHECK_THROWS_AS(CallScript(context, "RectTransform.SetSize", { ref, glm::vec2(0.0f) }), ScriptError);
+
+    const auto& transform = fill.AddComponent<RectTransformComponent>();
+    CallScript(context, "RectTransform.SetAnchorMin", { ref, glm::vec2(0.0f) });
+    CallScript(context, "RectTransform.SetAnchorMax", { ref, glm::vec2(0.25f, 1.0f) });
+    CallScript(context, "RectTransform.SetPosition", { ref, glm::vec2(0.0f) });
+    CallScript(context, "RectTransform.SetSize", { ref, glm::vec2(0.0f) });
+
+    CHECK(CallScriptAs<glm::vec2>(context, "RectTransform.GetAnchorMax", { ref }) == glm::vec2(0.25f, 1.0f));
+
+    const GameUI::Rect bar{ .Min = { 0.0f, 0.0f }, .Max = { 200.0f, 20.0f } };
+    const GameUI::Rect filled = GameUI::ComputeRect(transform, bar, 1.0f);
+    CHECK(filled.Min == glm::vec2(0.0f));
+    CHECK(filled.Max == glm::vec2(50.0f, 20.0f));
 }

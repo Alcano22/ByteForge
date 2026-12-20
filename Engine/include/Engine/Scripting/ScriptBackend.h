@@ -19,8 +19,6 @@ namespace ByteForge
 
     enum class ContactEvent { SensorEnter, SensorExit, CollisionEnter, CollisionExit, ControllerHit };
 
-    enum class UIEvent { Click };
-
     class BYTEFORGE_API ScriptInstance
     {
     public:
@@ -33,7 +31,6 @@ namespace ByteForge
         virtual void OnUpdate(Timestep ts) = 0;
         virtual void OnFixedUpdate(Timestep ts) = 0;
         virtual void OnContact(ContactEvent event, Entity other) = 0;
-        virtual void OnUIEvent(UIEvent event) = 0;
         virtual bool CallFunction(std::string_view) { return false; }
         virtual void SetScriptId(UUID) {}
 

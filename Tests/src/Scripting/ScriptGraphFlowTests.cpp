@@ -30,6 +30,13 @@ namespace
     {
         return builder.Add(EventNode{ event });
     }
+
+    UUID AddCustomEvent(GraphBuilder& builder, std::string name)
+    {
+        const Result<UUID> event = builder.Graph.AddEvent(std::move(name));
+        RequireSuccess(event);
+        return builder.Add(CustomEventNode{ *event });
+    }
 }
 
 TEST_CASE("A Sequence runs its outputs in order", "[scripting][graph][flow]")
@@ -162,7 +169,7 @@ TEST_CASE("Do Once lets one Exec through until it is reset", "[scripting][graph]
 
     const UUID once = builder.Add(DoOnceNode{});
     builder.Link(AddEvent(builder, GraphEvent::OnUpdate), GraphPin::Then, once, GraphPin::Exec);
-    builder.Link(AddEvent(builder, GraphEvent::OnClick), GraphPin::Then, once, GraphPin::Reset);
+    builder.Link(AddCustomEvent(builder, "Click"), GraphPin::Then, once, GraphPin::Reset);
     builder.AppendIncrement(counter, once, GraphPin::Completed);
 
     const Scope<ScriptInstance> instance = fixture.Instantiate(fixture.Import(builder.Graph, "DoOnce.bfgraph"));
@@ -172,7 +179,7 @@ TEST_CASE("Do Once lets one Exec through until it is reset", "[scripting][graph]
     instance->OnUpdate(0.016f);
     CHECK(Field<i32>(*instance, "Counter") == 1);
 
-    instance->OnUIEvent(UIEvent::Click);
+    CHECK(instance->CallFunction("Click"));
     instance->OnUpdate(0.016f);
     instance->OnUpdate(0.016f);
     CHECK(Field<i32>(*instance, "Counter") == 2);
@@ -194,18 +201,18 @@ TEST_CASE("Flip Flop alternates between A and B, starting with A", "[scripting][
 
     const UUID record = builder.Add(SetVariableNode{ lastWasA });
     builder.Link(flipFlop, GraphPin::IsA, record, GraphPin::Value);
-    builder.Link(AddEvent(builder, GraphEvent::OnClick), GraphPin::Then, record, GraphPin::Exec);
+    builder.Link(AddCustomEvent(builder, "Click"), GraphPin::Then, record, GraphPin::Exec);
 
     const Scope<ScriptInstance> instance = fixture.Instantiate(fixture.Import(builder.Graph, "FlipFlop.bfgraph"));
 
     instance->OnUpdate(0.016f);
-    instance->OnUIEvent(UIEvent::Click);
+    CHECK(instance->CallFunction("Click"));
     CHECK(Field<i32>(*instance, "CountA") == 1);
     CHECK(Field<i32>(*instance, "CountB") == 0);
     CHECK(Field<bool>(*instance, "LastWasA"));
 
     instance->OnUpdate(0.016f);
-    instance->OnUIEvent(UIEvent::Click);
+    CHECK(instance->CallFunction("Click"));
     CHECK(Field<i32>(*instance, "CountB") == 1);
     CHECK_FALSE(Field<bool>(*instance, "LastWasA"));
 
@@ -223,7 +230,7 @@ TEST_CASE("A Gate passes Enter on only while it is open", "[scripting][graph][fl
 
     const UUID gate = builder.Add(GateNode{});
     builder.Link(AddEvent(builder, GraphEvent::OnUpdate), GraphPin::Then, gate, GraphPin::Enter);
-    builder.Link(AddEvent(builder, GraphEvent::OnClick), GraphPin::Then, gate, GraphPin::Toggle);
+    builder.Link(AddCustomEvent(builder, "Click"), GraphPin::Then, gate, GraphPin::Toggle);
     builder.AppendIncrement(counter, gate, GraphPin::Exit);
 
     const Scope<ScriptInstance> instance = fixture.Instantiate(fixture.Import(builder.Graph, "Gate.bfgraph"));
@@ -231,11 +238,11 @@ TEST_CASE("A Gate passes Enter on only while it is open", "[scripting][graph][fl
     instance->OnUpdate(0.016f);
     CHECK(Field<i32>(*instance, "Counter") == 1);
 
-    instance->OnUIEvent(UIEvent::Click);
+    CHECK(instance->CallFunction("Click"));
     instance->OnUpdate(0.016f);
     CHECK(Field<i32>(*instance, "Counter") == 1);
 
-    instance->OnUIEvent(UIEvent::Click);
+    CHECK(instance->CallFunction("Click"));
     instance->OnUpdate(0.016f);
     CHECK(Field<i32>(*instance, "Counter") == 2);
 }
@@ -252,7 +259,7 @@ TEST_CASE("Open and Close set a Gate regardless of its state", "[scripting][grap
     builder.Link(AddEvent(builder, GraphEvent::OnCreate), GraphPin::Then, sequence, GraphPin::Exec);
     builder.Link(sequence, SequencePinName(0), gate, GraphPin::Close);
     builder.Link(sequence, SequencePinName(1), gate, GraphPin::Close);
-    builder.Link(AddEvent(builder, GraphEvent::OnClick), GraphPin::Then, gate, GraphPin::Open);
+    builder.Link(AddCustomEvent(builder, "Click"), GraphPin::Then, gate, GraphPin::Open);
     builder.Link(AddEvent(builder, GraphEvent::OnUpdate), GraphPin::Then, gate, GraphPin::Enter);
     builder.AppendIncrement(counter, gate, GraphPin::Exit);
 
@@ -262,8 +269,8 @@ TEST_CASE("Open and Close set a Gate regardless of its state", "[scripting][grap
     instance->OnUpdate(0.016f);
     CHECK(Field<i32>(*instance, "Counter") == 0);
 
-    instance->OnUIEvent(UIEvent::Click);
-    instance->OnUIEvent(UIEvent::Click);
+    CHECK(instance->CallFunction("Click"));
+    CHECK(instance->CallFunction("Click"));
     instance->OnUpdate(0.016f);
     CHECK(Field<i32>(*instance, "Counter") == 1);
 }

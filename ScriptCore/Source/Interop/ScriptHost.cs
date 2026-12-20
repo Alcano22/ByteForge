@@ -364,10 +364,6 @@ internal static unsafe class ScriptHost
     public static int OnContact(IntPtr instance, int contact, ulong other) =>
         Invoke(instance, (contact, other), static (script, args) => script.InvokeContact(args.contact, new Entity(args.other)));
 
-    [UnmanagedCallersOnly]
-    public static int OnUIEvent(IntPtr instance, int uiEvent) =>
-        Invoke(instance, uiEvent, static (script, e) => script.InvokeUIEvent(e));
-
     /// <summary>Returns 0 on success, 1 after an exception and 2 if there is no such function.</summary>
     [UnmanagedCallersOnly]
     public static int CallFunction(IntPtr instance, byte* name)

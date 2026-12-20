@@ -99,11 +99,6 @@ namespace ByteForge
                                             static_cast<u64>(other.GetUUID())));
             }
 
-            void OnUIEvent(const UIEvent event) override
-            {
-                Check(m_Functions.OnUIEvent(m_Handle, static_cast<i32>(event)));
-            }
-
             bool CallFunction(const std::string_view name) override
             {
                 constexpr i32 NotFound = 2;
@@ -184,7 +179,6 @@ namespace ByteForge
         resolve(m_Functions.OnUpdate,                   ScriptHostType, "OnUpdate");
         resolve(m_Functions.OnFixedUpdate,              ScriptHostType, "OnFixedUpdate");
         resolve(m_Functions.OnContact,                  ScriptHostType, "OnContact");
-        resolve(m_Functions.OnUIEvent,                  ScriptHostType, "OnUIEvent");
         resolve(m_Functions.CallFunction,               ScriptHostType, "CallFunction");
         resolve(m_Functions.ButtonClicked,              ScriptHostType, "ButtonClicked");
         resolve(m_Functions.RuntimeStopped,             ScriptHostType, "RuntimeStopped");

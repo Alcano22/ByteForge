@@ -81,6 +81,18 @@ internal static unsafe class ScriptAPI
     private static uint s_TextGetFontSize;
     private static uint s_TextSetFontSize;
 
+    private static uint s_RectTransformExists;
+    private static uint s_RectTransformGetPosition;
+    private static uint s_RectTransformSetPosition;
+    private static uint s_RectTransformGetSize;
+    private static uint s_RectTransformSetSize;
+    private static uint s_RectTransformGetAnchorMin;
+    private static uint s_RectTransformSetAnchorMin;
+    private static uint s_RectTransformGetAnchorMax;
+    private static uint s_RectTransformSetAnchorMax;
+    private static uint s_RectTransformGetPivot;
+    private static uint s_RectTransformSetPivot;
+
     private static uint s_ButtonExists;
     private static uint s_ButtonIsInteractable;
     private static uint s_ButtonSetInteractable;
@@ -345,6 +357,18 @@ internal static unsafe class ScriptAPI
         s_TextSetColor                             = Resolve("Text.SetColor",                             "(Entity,Vector4)->Void",                                           ref complete);
         s_TextGetFontSize                          = Resolve("Text.GetFontSize",                          "(Entity)->Float",                                                  ref complete);
         s_TextSetFontSize                          = Resolve("Text.SetFontSize",                          "(Entity,Float)->Void",                                             ref complete);
+
+        s_RectTransformExists                      = Resolve("RectTransform.Exists",                      "(Entity)->Bool",                                                   ref complete);
+        s_RectTransformGetPosition                 = Resolve("RectTransform.GetPosition",                 "(Entity)->Vector2",                                                ref complete);
+        s_RectTransformSetPosition                 = Resolve("RectTransform.SetPosition",                 "(Entity,Vector2)->Void",                                           ref complete);
+        s_RectTransformGetSize                     = Resolve("RectTransform.GetSize",                     "(Entity)->Vector2",                                                ref complete);
+        s_RectTransformSetSize                     = Resolve("RectTransform.SetSize",                     "(Entity,Vector2)->Void",                                           ref complete);
+        s_RectTransformGetAnchorMin                = Resolve("RectTransform.GetAnchorMin",                "(Entity)->Vector2",                                                ref complete);
+        s_RectTransformSetAnchorMin                = Resolve("RectTransform.SetAnchorMin",                "(Entity,Vector2)->Void",                                           ref complete);
+        s_RectTransformGetAnchorMax                = Resolve("RectTransform.GetAnchorMax",                "(Entity)->Vector2",                                                ref complete);
+        s_RectTransformSetAnchorMax                = Resolve("RectTransform.SetAnchorMax",                "(Entity,Vector2)->Void",                                           ref complete);
+        s_RectTransformGetPivot                    = Resolve("RectTransform.GetPivot",                    "(Entity)->Vector2",                                                ref complete);
+        s_RectTransformSetPivot                    = Resolve("RectTransform.SetPivot",                    "(Entity,Vector2)->Void",                                           ref complete);
 
         s_ButtonExists                             = Resolve("Button.Exists",                             "(Entity)->Bool",                                                   ref complete);
         s_ButtonIsInteractable                     = Resolve("Button.IsInteractable",                     "(Entity)->Bool",                                                   ref complete);
@@ -772,6 +796,41 @@ internal static unsafe class ScriptAPI
 
     public static void Text_SetFontSize(ulong entity, float size) =>
         Call(s_TextSetFontSize, new APIValue { Handle = entity }, new APIValue { Float = size });
+
+    // RectTransform
+
+    public static bool RectTransform_Exists(ulong entity) =>
+        Call(s_RectTransformExists, new APIValue { Handle = entity }).Bool != 0;
+
+    public static Vector2 RectTransform_GetPosition(ulong entity) =>
+        Call(s_RectTransformGetPosition, new APIValue { Handle = entity }).Vector2;
+
+    public static void RectTransform_SetPosition(ulong entity, Vector2 position) =>
+        Call(s_RectTransformSetPosition, new APIValue { Handle = entity }, new APIValue { Vector2 = position });
+
+    public static Vector2 RectTransform_GetSize(ulong entity) =>
+        Call(s_RectTransformGetSize, new APIValue { Handle = entity }).Vector2;
+
+    public static void RectTransform_SetSize(ulong entity, Vector2 size) =>
+        Call(s_RectTransformSetSize, new APIValue { Handle = entity }, new APIValue { Vector2 = size });
+
+    public static Vector2 RectTransform_GetAnchorMin(ulong entity) =>
+        Call(s_RectTransformGetAnchorMin, new APIValue { Handle = entity }).Vector2;
+
+    public static void RectTransform_SetAnchorMin(ulong entity, Vector2 anchor) =>
+        Call(s_RectTransformSetAnchorMin, new APIValue { Handle = entity }, new APIValue { Vector2 = anchor });
+
+    public static Vector2 RectTransform_GetAnchorMax(ulong entity) =>
+        Call(s_RectTransformGetAnchorMax, new APIValue { Handle = entity }).Vector2;
+
+    public static void RectTransform_SetAnchorMax(ulong entity, Vector2 anchor) =>
+        Call(s_RectTransformSetAnchorMax, new APIValue { Handle = entity }, new APIValue { Vector2 = anchor });
+
+    public static Vector2 RectTransform_GetPivot(ulong entity) =>
+        Call(s_RectTransformGetPivot, new APIValue { Handle = entity }).Vector2;
+
+    public static void RectTransform_SetPivot(ulong entity, Vector2 pivot) =>
+        Call(s_RectTransformSetPivot, new APIValue { Handle = entity }, new APIValue { Vector2 = pivot });
 
     // Button
 

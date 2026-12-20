@@ -136,19 +136,9 @@ namespace ByteForge
         }
     }
 
-    void ScriptRuntime::DispatchUIEvent(const entt::entity self, const UIEvent event)
-    {
-        for (const UUID entry : CollectEntries(self))
-        {
-            if (IsEnabled(self, entry))
-                Invoke(self, entry, "OnUIEvent", [event](ScriptInstance& script) { script.OnUIEvent(event); });
-        }
-    }
-
     void ScriptRuntime::ClickButton(const Entity button)
     {
         const std::string name = button.GetTag();
-        DispatchUIEvent(button.GetHandle(), UIEvent::Click);
 
         if (const auto* component = button.TryGetComponent<ButtonComponent>())
             InvokeEvent(component->OnClick, name);

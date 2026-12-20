@@ -71,14 +71,6 @@ namespace ByteForge
         Fire(ToGraphEvent(event), EntityRef{ other.GetUUID() });
     }
 
-    void GraphScriptInstance::OnUIEvent(const UIEvent event)
-    {
-        switch (event)
-        {
-            case UIEvent::Click: Fire(GraphEvent::OnClick, std::nullopt); break;
-        }
-    }
-
     bool GraphScriptInstance::CallFunction(const std::string_view name)
     {
         const auto it = m_Program->Functions.find(name);

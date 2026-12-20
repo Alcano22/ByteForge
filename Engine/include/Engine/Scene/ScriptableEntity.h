@@ -37,8 +37,6 @@ namespace ByteForge
 
         virtual void OnControllerHit(Entity) {}
 
-        virtual void OnClick() {}
-
     private:
         friend class NativeScriptInstance;
 

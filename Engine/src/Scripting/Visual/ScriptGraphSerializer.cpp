@@ -351,6 +351,28 @@ namespace ByteForge
                 .Pure    = json.value("pure", false)
             };
         }
+
+        constexpr std::string_view OldClickEvent = "OnClick";
+
+        bool IsOldClickNode(const nlohmann::json& json)
+        {
+            return json.value("kind", std::string()) == NodeKindName<EventNode> &&
+                   json.value("event", std::string()) == OldClickEvent;
+        }
+
+        GraphNode ReadOldClickNode(nlohmann::json json, std::vector<GraphCustomEvent>& events)
+        {
+            std::string name(OldClickEvent);
+            for (i32 i = 2; std::ranges::find(events, name, &GraphCustomEvent::Name) != events.end(); ++i)
+                name = std::format("{}{}", OldClickEvent, i);
+
+            const u64 id = json.at("id").get<u64>();
+            events.push_back({ .Id = UUID(id), .Name = std::move(name) });
+
+            json["kind"] = std::string(NodeKindName<CustomEventNode>);
+            json["event"] = id;
+            return ReadNode(json);
+        }
     }
 
     nlohmann::json SerializeScriptGraph(const ScriptGraph& graph)
@@ -415,7 +437,7 @@ namespace ByteForge
 
             std::vector<GraphNode> nodes;
             for (const auto& json : data.value("nodes", nlohmann::json::array()))
-                nodes.push_back(ReadNode(json));
+                nodes.push_back(IsOldClickNode(json) ? ReadOldClickNode(json, events) : ReadNode(json));
 
             std::vector<GraphLink> links;
             for (const auto& json : data.value("links", nlohmann::json::array()))

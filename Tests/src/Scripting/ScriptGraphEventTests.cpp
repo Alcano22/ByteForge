@@ -8,6 +8,7 @@
 #include <Engine/Scripting/Visual/ScriptGraphSerializer.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <string>
@@ -83,7 +84,6 @@ TEST_CASE("Calling a custom event runs it before the call continues", "[scriptin
     const UUID call = builder.Add(CallEventNode{ event });
     builder.Link(start, GraphPin::Then, call, GraphPin::Exec);
 
-    // Seen copies Ran after the call, so it is only 1 if the event already ran
     const UUID get = builder.Add(GetVariableNode{ ran });
     const UUID set = builder.Add(SetVariableNode{ seen });
     builder.Link(get, GraphPin::Value, set, GraphPin::Value);
@@ -280,4 +280,28 @@ TEST_CASE("Custom events and functions without inputs can be called from outside
     CHECK_FALSE(instance->CallFunction("Give"));
     CHECK_FALSE(instance->CallFunction("Missing"));
     CHECK(Field<i32>(*instance, "Shown") == 1);
+}
+
+TEST_CASE("The old click event becomes a custom event", "[scripting][graph][events][serializer]")
+{
+    GraphFixture fixture;
+    GraphBuilder builder;
+    const UUID clicks = builder.Variable("Clicks", 0);
+    const UUID start = builder.Add(EventNode{ GraphEvent::OnCreate });
+    builder.AppendIncrement(clicks, start, GraphPin::Then);
+
+    nlohmann::json data = SerializeScriptGraph(builder.Graph);
+    for (nlohmann::json& node : data.at("nodes"))
+    {
+        if (node.at("kind") == "Event")
+            node["event"] = "OnClick";
+    }
+
+    const Result<ScriptGraph> loaded = DeserializeScriptGraph(data);
+    RequireSuccess(loaded);
+    CHECK_FALSE(HasError(*loaded));
+
+    const Scope<ScriptInstance> instance = fixture.Instantiate(fixture.Import(*loaded, "OldClick.bfgraph"));
+    CHECK(instance->CallFunction("OnClick"));
+    CHECK(Field<i32>(*instance, "Clicks") == 1);
 }

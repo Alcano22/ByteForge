@@ -12,6 +12,23 @@ namespace ByteForge
 {
     namespace
     {
+        bool RectTransformExists(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return context.Resolve(entity).HasComponent<RectTransformComponent>();
+        }
+
+        template<glm::vec2 RectTransformComponent::* Value>
+        glm::vec2 RectTransformGet(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return context.Require<RectTransformComponent>(entity).*Value;
+        }
+
+        template<glm::vec2 RectTransformComponent::* Value>
+        void RectTransformSet(const ScriptCallContext& context, const EntityRef entity, const glm::vec2& value)
+        {
+            context.Require<RectTransformComponent>(entity).*Value = value;
+        }
+
         bool ButtonExists(const ScriptCallContext& context, const EntityRef entity)
         {
             return context.Resolve(entity).HasComponent<ButtonComponent>();
@@ -91,6 +108,18 @@ namespace ByteForge
     void RegisterUIAPI(ScriptAPI& api)
     {
         using enum ScriptPurity;
+
+        api.Register<&RectTransformExists>("RectTransform.Exists", "Has Rect Transform", Pure, { "Entity" });
+        api.Register<&RectTransformGet<&RectTransformComponent::Position>>("RectTransform.GetPosition", "Get UI Position", Pure, { "Entity" });
+        api.Register<&RectTransformSet<&RectTransformComponent::Position>>("RectTransform.SetPosition", "Set UI Position", Impure, { "Entity", "Position" });
+        api.Register<&RectTransformGet<&RectTransformComponent::Size>>("RectTransform.GetSize", "Get UI Size", Pure, { "Entity" });
+        api.Register<&RectTransformSet<&RectTransformComponent::Size>>("RectTransform.SetSize", "Set UI Size", Impure, { "Entity", "Size" });
+        api.Register<&RectTransformGet<&RectTransformComponent::AnchorMin>>("RectTransform.GetAnchorMin", "Get Anchor Min", Pure, { "Entity" });
+        api.Register<&RectTransformSet<&RectTransformComponent::AnchorMin>>("RectTransform.SetAnchorMin", "Set Anchor Min", Impure, { "Entity", "Anchor" });
+        api.Register<&RectTransformGet<&RectTransformComponent::AnchorMax>>("RectTransform.GetAnchorMax", "Get Anchor Max", Pure, { "Entity" });
+        api.Register<&RectTransformSet<&RectTransformComponent::AnchorMax>>("RectTransform.SetAnchorMax", "Set Anchor Max", Impure, { "Entity", "Anchor" });
+        api.Register<&RectTransformGet<&RectTransformComponent::Pivot>>("RectTransform.GetPivot", "Get Pivot", Pure, { "Entity" });
+        api.Register<&RectTransformSet<&RectTransformComponent::Pivot>>("RectTransform.SetPivot", "Set Pivot", Impure, { "Entity", "Pivot" });
 
         api.Register<&ButtonExists>("Button.Exists", "Has Button", Pure, { "Entity" });
         api.Register<&ButtonIsInteractable>("Button.IsInteractable", "Is Interactable", Pure, { "Entity" });

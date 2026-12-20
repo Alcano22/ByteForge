@@ -34,7 +34,6 @@ namespace ByteForge
         void OnActiveChanged(Entity root);
 
         void DispatchContact(entt::entity self, ContactEvent event, Entity other);
-        void DispatchUIEvent(entt::entity self, UIEvent event);
 
         void ClickButton(Entity button);
         void InvokeEvent(const ScriptEvent& event, const std::string& source);
