@@ -259,6 +259,7 @@ add_library(Engine SHARED
         src/Scripting/API/AudioAPI.cpp
         src/Scripting/API/ParticleAPI.cpp
         src/Scripting/API/WindowAPI.cpp
+        src/Scripting/API/UIAPI.cpp
         src/Scripting/CSharp/DotNetHost.cpp
         src/Scripting/CSharp/CSharpScriptBackend.cpp
         src/Scripting/CSharp/ScriptGlue.cpp

@@ -139,7 +139,7 @@ namespace ByteForge
                 .Api_FindFunction = &FindFunction,
                 .Api_Invoke       = &InvokeFunction,
                 .Api_GetLastError = &GetLastError,
-                .InvokeEvent      = &InvokeEvent;
+                .InvokeEvent      = &InvokeEvent
             };
         }
 

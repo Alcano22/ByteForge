@@ -69,5 +69,7 @@ namespace ByteForge
 
         virtual void OnRuntimeStart(Scene&) {}
         virtual void OnRuntimeStop(Scene&) {}
+
+        virtual void OnButtonClicked(Entity) {}
     };
 }

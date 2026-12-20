@@ -140,6 +140,12 @@ namespace ByteForge
         }
     }
 
+    void ScriptEngine::OnButtonClicked(const Entity button) const
+    {
+        for (const auto& backend : m_Backends)
+            backend->OnButtonClicked(button);
+    }
+
     void ScriptEngine::TryRegisterCSharpBackend()
     {
         const fs::path directory = RuntimePaths::GetDataDirectory() / "ScriptCore";

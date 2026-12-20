@@ -391,6 +391,21 @@ internal static unsafe class ScriptHost
         }
     }
 
+    [UnmanagedCallersOnly]
+    public static void ButtonClicked(ulong entity)
+    {
+        try
+        {
+            ButtonEvents.Raise(entity);
+        } catch (Exception e)
+        {
+            Log.Error($"A click handler failed: {e}");
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    public static void RuntimeStopped() => ButtonEvents.Clear();
+
     private static ScriptBehaviour GetScript(IntPtr instance) =>
         (ScriptBehaviour)GCHandle.FromIntPtr(instance).Target!;
 

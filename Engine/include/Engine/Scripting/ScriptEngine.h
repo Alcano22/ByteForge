@@ -39,6 +39,8 @@ namespace ByteForge
         void OnRuntimeStart(Scene& scene) const;
         void OnRuntimeStop(Scene& scene) const;
 
+        void OnButtonClicked(Entity button) const;
+
         [[nodiscard]] static ScriptEngine& Get();
 
     private:

@@ -40,6 +40,8 @@ namespace ByteForge
             i32 (CORECLR_DELEGATE_CALLTYPE* OnContact)(void* instance, i32 event, u64 other) = nullptr;
             i32 (CORECLR_DELEGATE_CALLTYPE* OnUIEvent)(void* instance, i32 event) = nullptr;
             i32 (CORECLR_DELEGATE_CALLTYPE* CallFunction)(void* instance, const char* name) = nullptr;
+            void (CORECLR_DELEGATE_CALLTYPE* ButtonClicked)(u64 entity) = nullptr;
+            void (CORECLR_DELEGATE_CALLTYPE* RuntimeStopped)() = nullptr;
         };
 
         CSharpScriptBackend(const DotNetInstallation& dotnet, const fs::path& scriptCoreDirectory);
@@ -58,6 +60,8 @@ namespace ByteForge
 
         void OnRuntimeStart(Scene& scene) override;
         void OnRuntimeStop(Scene& scene) override;
+
+        void OnButtonClicked(Entity button) override;
 
     private:
         void RefreshClasses();

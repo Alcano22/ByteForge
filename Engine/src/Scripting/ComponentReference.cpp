@@ -25,7 +25,9 @@ namespace ByteForge
             BuiltInComponentType{ "ByteForge.AudioSource",    &Has<AudioSourceComponent>    },
             BuiltInComponentType{ "ByteForge.Animator",       &Has<AnimatorComponent>       },
             BuiltInComponentType{ "ByteForge.Text",           &Has<TextComponent>           },
-            BuiltInComponentType{ "ByteForge.Tilemap",        &Has<TilemapComponent>        }
+            BuiltInComponentType{ "ByteForge.Tilemap",        &Has<TilemapComponent>        },
+            BuiltInComponentType{ "ByteForge.Button",         &Has<ButtonComponent>         },
+            BuiltInComponentType{ "ByteForge.Image",          &Has<ImageComponent>          }
         };
     }
 

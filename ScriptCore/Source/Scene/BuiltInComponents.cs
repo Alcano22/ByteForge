@@ -19,7 +19,9 @@ internal static class BuiltInComponents
         [typeof(Animator)]              = new(ScriptAPI.Animator_Exists,              static entity => new Animator(entity)),
         [typeof(Text)]                  = new(ScriptAPI.Text_Exists,                  static entity => new Text(entity)),
         [typeof(Tilemap)]               = new(ScriptAPI.Tilemap_Exists,               static entity => new Tilemap(entity)),
-        [typeof(ParticleEmitter)]       = new(ScriptAPI.ParticleEmitter_Exists,       static entity => new ParticleEmitter(entity))
+        [typeof(ParticleEmitter)]       = new(ScriptAPI.ParticleEmitter_Exists,       static entity => new ParticleEmitter(entity)),
+        [typeof(Button)]                = new(ScriptAPI.Button_Exists,                static entity => new Button(entity)),
+        [typeof(Image)]                 = new(ScriptAPI.Image_Exists,                 static entity => new Image(entity))
     };
 
     internal static bool Contains(Type type) => s_Types.ContainsKey(type);

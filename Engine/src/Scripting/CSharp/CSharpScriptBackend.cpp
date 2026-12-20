@@ -186,6 +186,8 @@ namespace ByteForge
         resolve(m_Functions.OnContact,                  ScriptHostType, "OnContact");
         resolve(m_Functions.OnUIEvent,                  ScriptHostType, "OnUIEvent");
         resolve(m_Functions.CallFunction,               ScriptHostType, "CallFunction");
+        resolve(m_Functions.ButtonClicked,              ScriptHostType, "ButtonClicked");
+        resolve(m_Functions.RuntimeStopped,             ScriptHostType, "RuntimeStopped");
 
         const NativeAPI api = ScriptGlue::CreateNativeAPI();
         if (const i32 result = initialize(&api); result != 0)
@@ -280,5 +282,15 @@ namespace ByteForge
     }
 
     void CSharpScriptBackend::OnRuntimeStart(Scene& scene) { ScriptGlue::SetScene(&scene); }
-    void CSharpScriptBackend::OnRuntimeStop(Scene&) { ScriptGlue::SetScene(nullptr); }
+
+    void CSharpScriptBackend::OnRuntimeStop(Scene&)
+    {
+        m_Functions.RuntimeStopped();
+        ScriptGlue::SetScene(nullptr);
+    }
+
+    void CSharpScriptBackend::OnButtonClicked(const Entity button)
+    {
+        m_Functions.ButtonClicked(static_cast<u64>(button.GetUUID()));
+    }
 }

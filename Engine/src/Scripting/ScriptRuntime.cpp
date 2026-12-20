@@ -152,6 +152,9 @@ namespace ByteForge
 
         if (const auto* component = button.TryGetComponent<ButtonComponent>())
             InvokeEvent(component->OnClick, name);
+
+        if (button.IsValid())
+            ScriptEngine::Get().OnButtonClicked(button);
     }
 
     void ScriptRuntime::InvokeEvent(const ScriptEvent& event, const std::string& source)

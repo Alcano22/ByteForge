@@ -81,6 +81,25 @@ internal static unsafe class ScriptAPI
     private static uint s_TextGetFontSize;
     private static uint s_TextSetFontSize;
 
+    private static uint s_ButtonExists;
+    private static uint s_ButtonIsInteractable;
+    private static uint s_ButtonSetInteractable;
+    private static uint s_ButtonClick;
+    private static uint s_ButtonGetNormalColor;
+    private static uint s_ButtonSetNormalColor;
+    private static uint s_ButtonGetHoveredColor;
+    private static uint s_ButtonSetHoveredColor;
+    private static uint s_ButtonGetPressedColor;
+    private static uint s_ButtonSetPressedColor;
+    private static uint s_ButtonGetDisabledColor;
+    private static uint s_ButtonSetDisabledColor;
+
+    private static uint s_ImageExists;
+    private static uint s_ImageGetColor;
+    private static uint s_ImageSetColor;
+    private static uint s_ImageGetSprite;
+    private static uint s_ImageSetSprite;
+
     private static uint s_Rigidbody2DExists;
     private static uint s_Rigidbody2DGetLinearVelocity;
     private static uint s_Rigidbody2DSetLinearVelocity;
@@ -326,6 +345,25 @@ internal static unsafe class ScriptAPI
         s_TextSetColor                             = Resolve("Text.SetColor",                             "(Entity,Vector4)->Void",                                           ref complete);
         s_TextGetFontSize                          = Resolve("Text.GetFontSize",                          "(Entity)->Float",                                                  ref complete);
         s_TextSetFontSize                          = Resolve("Text.SetFontSize",                          "(Entity,Float)->Void",                                             ref complete);
+
+        s_ButtonExists                             = Resolve("Button.Exists",                             "(Entity)->Bool",                                                   ref complete);
+        s_ButtonIsInteractable                     = Resolve("Button.IsInteractable",                     "(Entity)->Bool",                                                   ref complete);
+        s_ButtonSetInteractable                    = Resolve("Button.SetInteractable",                    "(Entity,Bool)->Void",                                              ref complete);
+        s_ButtonClick                              = Resolve("Button.Click",                              "(Entity)->Void",                                                   ref complete);
+        s_ButtonGetNormalColor                     = Resolve("Button.GetNormalColor",                     "(Entity)->Vector4",                                                ref complete);
+        s_ButtonSetNormalColor                     = Resolve("Button.SetNormalColor",                     "(Entity,Vector4)->Void",                                           ref complete);
+        s_ButtonGetHoveredColor                    = Resolve("Button.GetHoveredColor",                    "(Entity)->Vector4",                                                ref complete);
+        s_ButtonSetHoveredColor                    = Resolve("Button.SetHoveredColor",                    "(Entity,Vector4)->Void",                                           ref complete);
+        s_ButtonGetPressedColor                    = Resolve("Button.GetPressedColor",                    "(Entity)->Vector4",                                                ref complete);
+        s_ButtonSetPressedColor                    = Resolve("Button.SetPressedColor",                    "(Entity,Vector4)->Void",                                           ref complete);
+        s_ButtonGetDisabledColor                   = Resolve("Button.GetDisabledColor",                   "(Entity)->Vector4",                                                ref complete);
+        s_ButtonSetDisabledColor                   = Resolve("Button.SetDisabledColor",                   "(Entity,Vector4)->Void",                                           ref complete);
+
+        s_ImageExists                              = Resolve("Image.Exists",                              "(Entity)->Bool",                                                   ref complete);
+        s_ImageGetColor                            = Resolve("Image.GetColor",                            "(Entity)->Vector4",                                                ref complete);
+        s_ImageSetColor                            = Resolve("Image.SetColor",                            "(Entity,Vector4)->Void",                                           ref complete);
+        s_ImageGetSprite                           = Resolve("Image.GetSprite",                           "(Entity)->Asset:Sprite",                                           ref complete);
+        s_ImageSetSprite                           = Resolve("Image.SetSprite",                           "(Entity,Asset:Sprite)->Void",                                      ref complete);
           
         s_Rigidbody2DExists                        = Resolve("Rigidbody2D.Exists",                        "(Entity)->Bool",                                                   ref complete);
         s_Rigidbody2DGetLinearVelocity             = Resolve("Rigidbody2D.GetLinearVelocity",             "(Entity)->Vector2",                                                ref complete);
@@ -734,6 +772,65 @@ internal static unsafe class ScriptAPI
 
     public static void Text_SetFontSize(ulong entity, float size) =>
         Call(s_TextSetFontSize, new APIValue { Handle = entity }, new APIValue { Float = size });
+
+    // Button
+
+    public static bool Button_Exists(ulong entity) =>
+        Call(s_ButtonExists, new APIValue { Handle = entity }).Bool != 0;
+
+    public static bool Button_IsInteractable(ulong entity) =>
+        Call(s_ButtonIsInteractable, new APIValue { Handle = entity }).Bool != 0;
+
+    public static void Button_SetInteractable(ulong entity, bool interactable) =>
+        Call(s_ButtonSetInteractable, new APIValue { Handle = entity },
+             new APIValue { Bool = (byte)(interactable ? 1 : 0) });
+
+    public static void Button_Click(ulong entity) => Call(s_ButtonClick, new APIValue { Handle = entity });
+
+    public static Vector4 Button_GetNormalColor(ulong entity) =>
+        Call(s_ButtonGetNormalColor, new APIValue { Handle = entity }).Vector4;
+
+    public static void Button_SetNormalColor(ulong entity, Vector4 color) =>
+        Call(s_ButtonSetNormalColor, new APIValue { Handle = entity }, new APIValue { Vector4 = color });
+
+    public static Vector4 Button_GetHoveredColor(ulong entity) =>
+        Call(s_ButtonGetHoveredColor, new APIValue { Handle = entity }).Vector4;
+
+    public static void Button_SetHoveredColor(ulong entity, Vector4 color) =>
+        Call(s_ButtonSetHoveredColor, new APIValue { Handle = entity }, new APIValue { Vector4 = color });
+
+    public static Vector4 Button_GetPressedColor(ulong entity) =>
+        Call(s_ButtonGetPressedColor, new APIValue { Handle = entity }).Vector4;
+
+    public static void Button_SetPressedColor(ulong entity, Vector4 color) =>
+        Call(s_ButtonSetPressedColor, new APIValue { Handle = entity }, new APIValue { Vector4 = color });
+
+    public static Vector4 Button_GetDisabledColor(ulong entity) =>
+        Call(s_ButtonGetDisabledColor, new APIValue { Handle = entity }).Vector4;
+
+    public static void Button_SetDisabledColor(ulong entity, Vector4 color) =>
+        Call(s_ButtonSetDisabledColor, new APIValue { Handle = entity }, new APIValue { Vector4 = color });
+
+    // Image
+
+    public static bool Image_Exists(ulong entity) =>
+        Call(s_ImageExists, new APIValue { Handle = entity }).Bool != 0;
+
+    public static Vector4 Image_GetColor(ulong entity) =>
+        Call(s_ImageGetColor, new APIValue { Handle = entity }).Vector4;
+
+    public static void Image_SetColor(ulong entity, Vector4 color) =>
+        Call(s_ImageSetColor, new APIValue { Handle = entity }, new APIValue { Vector4 = color });
+
+    public static Sprite? Image_GetSprite(ulong entity)
+    {
+        ulong handle = Call(s_ImageGetSprite, new APIValue { Handle = entity }).Handle;
+        return handle != 0 ? new Sprite(handle) : null;
+    }
+
+    public static void Image_SetSprite(ulong entity, Sprite? sprite) =>
+        Call(s_ImageSetSprite, new APIValue { Handle = entity },
+             new APIValue { Handle = sprite?.Handle ?? 0, AssetType = (byte)AssetType.Sprite });
 
     // Rigidbody2D
 
