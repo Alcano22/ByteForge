@@ -10,6 +10,7 @@ add_executable(ByteForgeTests
         src/Core/RandomTests.cpp
         src/Core/DotNetLocatorTests.cpp
         src/Core/StringUtilsTests.cpp
+        src/Core/GameWindowTests.cpp
         src/Math/FrustumTests.cpp
         src/Math/KeyframeTests.cpp
         src/Scene/UUIDTests.cpp

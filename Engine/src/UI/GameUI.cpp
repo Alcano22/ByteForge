@@ -1,4 +1,5 @@
 #include "Engine/UI/GameUI.h"
+#include "Engine/Core/GameWindow.h"
 #include "Engine/Assets/AssetManager.h"
 #include "Engine/Input/Input.h"
 #include "Engine/Renderer/UIRenderer.h"
@@ -325,8 +326,9 @@ namespace ByteForge::GameUI
         const glm::vec2 viewSize = Input::GetViewportSize();
         const glm::vec2 screenSize = Input::GetViewportPixelSize();
 
-        const bool hasPointer = Input::HasViewport() && !Input::IsMouseBlocked()
-                             && viewSize.x >= 1.0f && viewSize.y >= 1.0f;
+        const bool hasPointer = Input::HasViewport() && !Input::IsMouseBlocked() &&
+                                GameWindow::GetCursorMode() != CursorMode::Locked &&
+                                viewSize.x >= 1.0f && viewSize.y >= 1.0f;
 
         Entity target;
         if (hasPointer)

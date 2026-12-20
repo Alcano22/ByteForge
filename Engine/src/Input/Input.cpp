@@ -61,7 +61,7 @@ namespace ByteForge
 
         State s_State;
 
-        const std::string s_EmptyGamepadName;
+        constexpr std::string s_EmptyGamepadName;
         GamepadBackend* s_GamepadBackend = nullptr;
 
         template<usize N>
@@ -385,6 +385,14 @@ namespace ByteForge
             case EventType::MouseMoved:
             {
                 const auto& moveEvent = static_cast<const MouseMovedEvent&>(event);
+
+                if (moveEvent.IsRelative())
+                {
+                    s_State.MouseDelta += glm::vec2(moveEvent.GetDeltaX(), moveEvent.GetDeltaY());
+                    s_State.HasMousePosition = false;
+                    break;
+                }
+
                 const glm::vec2 position{ moveEvent.GetX(), moveEvent.GetY() };
 
                 if (s_State.HasMousePosition)

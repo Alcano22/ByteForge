@@ -77,8 +77,15 @@ namespace ByteForge
         MouseMovedEvent(const f32 x, const f32 y)
             : m_MouseX(x), m_MouseY(y) {}
 
+        MouseMovedEvent(const f32 x, const f32 y, const f32 deltaX, const f32 deltaY)
+            : m_MouseX(x), m_MouseY(y), m_DeltaX(deltaX), m_DeltaY(deltaY), m_Relative(true) {}
+
         [[nodiscard]] f32 GetX() const { return m_MouseX; }
         [[nodiscard]] f32 GetY() const { return m_MouseY; }
+
+        [[nodiscard]] bool IsRelative() const { return m_Relative; }
+        [[nodiscard]] f32 GetDeltaX() const { return m_DeltaX; }
+        [[nodiscard]] f32 GetDeltaY() const { return m_DeltaY; }
 
         [[nodiscard]] std::string ToString() const override
         {
@@ -90,5 +97,7 @@ namespace ByteForge
 
     private:
         f32 m_MouseX, m_MouseY;
+        f32 m_DeltaX = 0.0f, m_DeltaY = 0.0f;
+        bool m_Relative = false;
     };
 }

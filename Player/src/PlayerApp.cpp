@@ -5,6 +5,7 @@
 #include <Engine/Core/Layer.h>
 #include <Engine/Core/Log.h>
 #include <Engine/Core/Platform.h>
+#include <Engine/Core/GameWindow.h>
 #include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Assets/Prefab.h>
@@ -147,6 +148,8 @@ namespace ByteForge
 
             m_Scene.OnUpdateRuntime(ts);
 
+            ApplyWindowRequests();
+
             if (!hasSurface) return;
 
             const Entity cameraEntity = m_Scene.GetPrimaryCamera();
@@ -191,6 +194,19 @@ namespace ByteForge
         }
 
     private:
+        static void ApplyWindowRequests()
+        {
+            Window& window = Application::Get().GetWindow();
+            window.SetCursorMode(GameWindow::GetCursorMode());
+
+            if (const std::optional<bool> fullscreen = GameWindow::TakeFullscreenRequest())
+                window.SetFullscreen(*fullscreen);
+            GameWindow::PublishFullscreen(window.IsFullscreen());
+
+            if (GameWindow::TakeQuitRequest())
+                Application::Get().Close();
+        }
+
         void LoadGame()
         {
             LoadInputActions();

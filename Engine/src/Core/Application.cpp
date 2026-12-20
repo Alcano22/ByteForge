@@ -10,6 +10,7 @@
 #include "Engine/Scripting/ScriptEngine.h"
 #include "Platform/SDL/SdlGamepads.h"
 
+#include <SDL3/SDL_events.h>
 #include <imgui.h>
 
 #include <algorithm>
@@ -27,6 +28,12 @@ namespace ByteForge
         }
 
         constexpr u32 MinimizedWaitMs = 100;
+
+        bool IsPointerInput(const SDL_Event& event)
+        {
+            return event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                   event.type == SDL_EVENT_MOUSE_WHEEL;
+        }
     }
 
     Application* Application::s_Instance = nullptr;

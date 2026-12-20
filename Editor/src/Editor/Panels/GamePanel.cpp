@@ -1,6 +1,8 @@
 #include "Editor/Panels/GamePanel.h"
 #include "Editor/EditorContext.h"
 
+#include <Engine/Core/Application.h>
+#include <Engine/Core/GameWindow.h>
 #include <Engine/Input/Input.h>
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/Entity.h>
@@ -107,7 +109,10 @@ namespace ByteForge
             m_Canvas.Draw();
 
             if (hasImage)
+            {
+                UpdateCursor();
                 PublishInput();
+            }
         }
 
         ImGui::End();
@@ -126,14 +131,37 @@ namespace ByteForge
         Input::SetViewport({
             .Size             = m_Canvas.GetSize(),
             .MousePosition    = m_Canvas.ToViewport(ImGui::GetIO().MousePos),
-            .CapturesMouse    = m_Canvas.IsHovered() || m_MouseCaptured,
-            .CapturesKeyboard = m_Canvas.IsActive()
+            .CapturesMouse    = m_Canvas.IsHovered() || m_MouseCaptured || m_CursorLocked,
+            .CapturesKeyboard = m_Canvas.IsActive() || m_CursorLocked
         });
     }
 
     void GamePanel::ReleaseInput()
     {
         m_MouseCaptured = false;
+        m_CursorLocked = false;
+        Application::Get().GetWindow().SetCursorMode(CursorMode::Normal);
         Input::ClearViewport();
+    }
+
+    void GamePanel::UpdateCursor()
+    {
+        const CursorMode wanted = GetContext().IsPlaying() ? GameWindow::GetCursorMode() : CursorMode::Normal;
+
+        if (wanted == CursorMode::Normal)
+            m_CursorReleased = false;
+        else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+            m_CursorReleased = true;
+        else if (m_Canvas.IsHovered() && IsAnyMouseButtonClicked())
+            m_CursorReleased = false;
+
+        const bool active = !m_CursorReleased && ImGui::IsWindowFocused() &&
+                            ImGui::GetWindowViewport() == ImGui::GetMainViewport();
+
+        m_CursorLocked = active && wanted == CursorMode::Locked;
+        Application::Get().GetWindow().SetCursorMode(m_CursorLocked ? CursorMode::Locked : CursorMode::Normal);
+
+        if (active && wanted == CursorMode::Hidden && m_Canvas.IsHovered())
+            ImGui::SetMouseCursor(ImGuiMouseCursor_None);
     }
 }

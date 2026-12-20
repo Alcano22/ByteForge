@@ -95,6 +95,7 @@ set_target_properties(mikktspace PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(Engine SHARED
         src/Core/Application.cpp
         src/Core/Window.cpp
+        src/Core/GameWindow.cpp
         src/Core/LayerStack.cpp
         src/Core/JobSystem.cpp
         src/Core/Random.cpp

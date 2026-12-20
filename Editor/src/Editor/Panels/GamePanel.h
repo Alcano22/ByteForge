@@ -21,10 +21,14 @@ namespace ByteForge
         void PublishInput();
         void ReleaseInput();
 
+        void UpdateCursor();
+
     private:
         ViewportCanvas m_Canvas;
         SceneRenderer m_SceneRenderer;
 
         bool m_MouseCaptured = false;
+        bool m_CursorLocked = false;
+        bool m_CursorReleased = false;
     };
 }

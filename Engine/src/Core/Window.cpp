@@ -245,6 +245,36 @@ namespace ByteForge
             CORE_DEBUG("The window system does not take window icons: {}", SDL_GetError());
     }
 
+    void Window::SetCursorMode(const CursorMode mode)
+    {
+        if (mode == m_CursorMode) return;
+        m_CursorMode = mode;
+
+        if (!SDL_SetWindowRelativeMouseMode(m_Window.get(), mode == CursorMode::Locked))
+            CORE_WARN("Cannot change the mouse lock: {}", SDL_GetError());
+
+        if (mode == CursorMode::Normal)
+            SDL_ShowCursor();
+        else
+            SDL_HideCursor();
+    }
+
+    bool Window::IsFullscreen() const
+    {
+        return (SDL_GetWindowFlags(m_Window.get()) & SDL_WINDOW_FULLSCREEN) != 0;
+    }
+
+    void Window::SetFullscreen(const bool fullscreen)
+    {
+        if (!SDL_SetWindowFullscreen(m_Window.get(), fullscreen))
+        {
+            CORE_WARN("Cannot change the fullscreen mode: {}", SDL_GetError());
+            return;
+        }
+
+        SDL_SyncWindow(m_Window.get());
+    }
+
     const char* Window::GetWindowSystemName()
     {
         const char* driver = SDL_GetCurrentVideoDriver();
@@ -347,6 +377,14 @@ namespace ByteForge
 
             case SDL_EVENT_MOUSE_MOTION:
             {
+                if (m_CursorMode == CursorMode::Locked)
+                {
+                    MouseMovedEvent event(nativeEvent.motion.x, nativeEvent.motion.y,
+                                          nativeEvent.motion.xrel, nativeEvent.motion.yrel);
+                    m_Data.EventCallback(event);
+                    break;
+                }
+
                 MouseMovedEvent event(nativeEvent.motion.x, nativeEvent.motion.y);
                 m_Data.EventCallback(event);
                 break;

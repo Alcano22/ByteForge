@@ -3,6 +3,7 @@
 #include "Editor/Panels/GamePanel.h"
 
 #include <Engine/Core/Log.h>
+#include <Engine/Core/GameWindow.h>
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Assets/Prefab.h>
@@ -68,6 +69,12 @@ namespace ByteForge
             InputActions.Update(RawInputSource{});
             ActiveScene->OnStepRuntime();
         }
+
+        if (GameWindow::TakeFullscreenRequest())
+            APP_INFO("Fullscreen only works in the exported game");
+
+        if (GameWindow::TakeQuitRequest())
+            OnSceneStop();
     }
 
     void EditorContext::OnScenePlay()
@@ -79,6 +86,7 @@ namespace ByteForge
         InputActions.SetActions(LoadProjectInputActions());
         ActiveScene->SetInputActions(&InputActions);
 
+        GameWindow::Reset();
         ActiveScene->OnRuntimeStart();
         SelectionContext.ClearEntity();
         State = SceneState::Play;
@@ -91,6 +99,7 @@ namespace ByteForge
         if (State == SceneState::Edit || ActiveScene == nullptr) return;
 
         ActiveScene->OnRuntimeStop();
+        GameWindow::Reset();
 
         ActiveScene->SetInputActions(nullptr);
         InputActions.SetActions(nullptr);
