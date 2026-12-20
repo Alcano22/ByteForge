@@ -176,6 +176,12 @@ internal static unsafe class ScriptAPI
     private static uint s_Rigidbody2DSetLinearVelocity;
     private static uint s_Rigidbody2DApplyForce;
     private static uint s_Rigidbody2DApplyImpulse;
+    private static uint s_Rigidbody2DGetBodyType;
+    private static uint s_Rigidbody2DSetBodyType;
+    private static uint s_Rigidbody2DGetGravityScale;
+    private static uint s_Rigidbody2DSetGravityScale;
+    private static uint s_Rigidbody2DGetFixedRotation;
+    private static uint s_Rigidbody2DSetFixedRotation;
 
     private static uint s_Rigidbody3DExists;
     private static uint s_Rigidbody3DGetLinearVelocity;
@@ -512,6 +518,12 @@ internal static unsafe class ScriptAPI
         s_Rigidbody2DSetLinearVelocity             = Resolve("Rigidbody2D.SetLinearVelocity",             "(Entity,Vector2)->Void",                                           ref complete);
         s_Rigidbody2DApplyForce                    = Resolve("Rigidbody2D.ApplyForce",                    "(Entity,Vector2)->Void",                                           ref complete);
         s_Rigidbody2DApplyImpulse                  = Resolve("Rigidbody2D.ApplyImpulse",                  "(Entity,Vector2)->Void",                                           ref complete);
+        s_Rigidbody2DGetBodyType                   = Resolve("Rigidbody2D.GetBodyType",                   "(Entity)->Int",                                                    ref complete);
+        s_Rigidbody2DSetBodyType                   = Resolve("Rigidbody2D.SetBodyType",                   "(Entity,Int)->Void",                                               ref complete);
+        s_Rigidbody2DGetGravityScale               = Resolve("Rigidbody2D.GetGravityScale",               "(Entity)->Float",                                                  ref complete);
+        s_Rigidbody2DSetGravityScale               = Resolve("Rigidbody2D.SetGravityScale",               "(Entity,Float)->Void",                                             ref complete);
+        s_Rigidbody2DGetFixedRotation              = Resolve("Rigidbody2D.GetFixedRotation",              "(Entity)->Bool",                                                   ref complete);
+        s_Rigidbody2DSetFixedRotation              = Resolve("Rigidbody2D.SetFixedRotation",              "(Entity,Bool)->Void",                                              ref complete);
           
         s_Rigidbody3DExists                        = Resolve("Rigidbody3D.Exists",                        "(Entity)->Bool",                                                   ref complete);
         s_Rigidbody3DGetLinearVelocity             = Resolve("Rigidbody3D.GetLinearVelocity",             "(Entity)->Vector3",                                                ref complete);
@@ -834,7 +846,7 @@ internal static unsafe class ScriptAPI
     public static void SpriteRenderer_SetFlipY(ulong entity, bool flip) =>
         Call(s_SpriteRendererSetFlipY, new APIValue { Handle = entity }, new APIValue { Bool = (byte)(flip ? 1 : 0) });
 
-    // MeshRenderer
+    // Mesh Renderer
 
     public static bool MeshRenderer_Exists(ulong entity) =>
         Call(s_MeshRendererExists, new APIValue { Handle = entity }).Bool != 0;
@@ -1209,6 +1221,25 @@ internal static unsafe class ScriptAPI
 
     public static void Rigidbody2D_ApplyImpulse(ulong entity, Vector2 impulse) =>
         Call(s_Rigidbody2DApplyImpulse, new APIValue { Handle = entity }, new APIValue { Vector2 = impulse });
+
+    public static int Rigidbody2D_GetBodyType(ulong entity) =>
+        Call(s_Rigidbody2DGetBodyType, new APIValue { Handle = entity }).Int;
+
+    public static void Rigidbody2D_SetBodyType(ulong entity, int type) =>
+        Call(s_Rigidbody2DSetBodyType, new APIValue { Handle = entity }, new APIValue { Int = type });
+
+    public static float Rigidbody2D_GetGravityScale(ulong entity) =>
+        Call(s_Rigidbody2DGetGravityScale, new APIValue { Handle = entity }).Float;
+
+    public static void Rigidbody2D_SetGravityScale(ulong entity, float scale) =>
+        Call(s_Rigidbody2DSetGravityScale, new APIValue { Handle = entity }, new APIValue { Float = scale });
+
+    public static bool Rigidbody2D_GetFixedRotation(ulong entity) =>
+        Call(s_Rigidbody2DGetFixedRotation, new APIValue { Handle = entity }).Bool != 0;
+
+    public static void Rigidbody2D_SetFixedRotation(ulong entity, bool value) =>
+        Call(s_Rigidbody2DSetFixedRotation, new APIValue { Handle = entity },
+             new APIValue { Bool = (byte)(value ? 1 : 0) });
 
     // Rigidbody3D
 

@@ -100,7 +100,7 @@ namespace ByteForge
         RegisterUIAPI(*this);
         RegisterCameraAPI(*this);
         RegisterLightAPI(*this);
-        RegisterMeshAPI(*this);v
+        RegisterMeshAPI(*this);
     }
 
     const ScriptAPI& ScriptAPI::Get()

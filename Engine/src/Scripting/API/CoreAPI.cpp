@@ -16,6 +16,7 @@
 #include "Engine/Scripting/API/ScriptAPI.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -23,6 +24,17 @@
 
 namespace ByteForge
 {
+    namespace Detail
+    {
+        inline constexpr auto Rigidbody2DTypeValues = ReflectScriptEnumValues<Rigidbody2DComponent::BodyType>();
+    }
+
+    template<>
+    struct ScriptEnumOf<Rigidbody2DComponent::BodyType>
+    {
+        static constexpr ScriptEnum Value{ "Body Type 2D", Detail::Rigidbody2DTypeValues };
+    };
+
     namespace
     {
         constexpr CameraComponent DefaultCamera;
@@ -502,6 +514,51 @@ namespace ByteForge
             RequireBody(context, entity).ApplyLinearImpulseToCenter(impulse);
         }
 
+        void ApplyBody2DSettings(const ScriptCallContext& context, const EntityRef entity)
+        {
+            const Entity target = context.Resolve(entity);
+            if (target.GetComponent<Rigidbody2DComponent>().HasRuntimeBody())
+                context.RequireScene().GetPhysics().RebuildRuntimeBody(target);
+        }
+
+        Rigidbody2DComponent::BodyType Rigidbody2DGetBodyType(const ScriptCallContext& context,
+                                                              const EntityRef entity)
+        {
+            return context.Require<Rigidbody2DComponent>(entity).Type;
+        }
+
+        void Rigidbody2DSetBodyType(const ScriptCallContext& context, const EntityRef entity,
+                                    const Rigidbody2DComponent::BodyType type)
+        {
+            context.Require<Rigidbody2DComponent>(entity).Type = type;
+            ApplyBody2DSettings(context, entity);
+        }
+
+        f32 Rigidbody2DGetGravityScale(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return context.Require<Rigidbody2DComponent>(entity).GravityScale;
+        }
+
+        void Rigidbody2DSetGravityScale(const ScriptCallContext& context, const EntityRef entity, const f32 scale)
+        {
+            if (!std::isfinite(scale))
+                throw ScriptError("The gravity scale must be a finite number");
+
+            context.Require<Rigidbody2DComponent>(entity).GravityScale = scale;
+            ApplyBody2DSettings(context, entity);
+        }
+
+        bool Rigidbody2DGetFixedRotation(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return context.Require<Rigidbody2DComponent>(entity).FixedRotation;
+        }
+
+        void Rigidbody2DSetFixedRotation(const ScriptCallContext& context, const EntityRef entity, const bool value)
+        {
+            context.Require<Rigidbody2DComponent>(entity).FixedRotation = value;
+            ApplyBody2DSettings(context, entity);
+        }
+
         RaycastHit2D CastRay(const ScriptCallContext& context, const glm::vec2& origin, const glm::vec2& direction,
                              const f32 maxDistance, const i32 layerMask)
         {
@@ -705,6 +762,12 @@ namespace ByteForge
         api.Register<&Rigidbody2DSetLinearVelocity>("Rigidbody2D.SetLinearVelocity", "Set Linear Velocity", Impure, { "Entity", "Velocity" });
         api.Register<&Rigidbody2DApplyForce>("Rigidbody2D.ApplyForce", "Apply Force", Impure, { "Entity", "Force" });
         api.Register<&Rigidbody2DApplyImpulse>("Rigidbody2D.ApplyImpulse", "Apply Impulse", Impure, { "Entity", "Impulse" });
+        api.Register<&Rigidbody2DGetBodyType>("Rigidbody2D.GetBodyType", "Get Body Type 2D", Pure, { "Entity" });
+        api.Register<&Rigidbody2DSetBodyType>("Rigidbody2D.SetBodyType", "Set Body Type 2D", Impure, { "Entity", "Type" });
+        api.Register<&Rigidbody2DGetGravityScale>("Rigidbody2D.GetGravityScale", "Get Gravity Scale 2D", Pure, { "Entity" });
+        api.Register<&Rigidbody2DSetGravityScale>("Rigidbody2D.SetGravityScale", "Set Gravity Scale 2D", Impure, { "Entity", "Scale" });
+        api.Register<&Rigidbody2DGetFixedRotation>("Rigidbody2D.GetFixedRotation", "Get Fixed Rotation 2D", Pure, { "Entity" });
+        api.Register<&Rigidbody2DSetFixedRotation>("Rigidbody2D.SetFixedRotation", "Set Fixed Rotation 2D", Impure, { "Entity", "Fixed" });
 
         api.Register<&PhysicsRaycast>("Physics.Raycast", "Raycast", Pure, { "Origin", "Direction", "Max Distance", "Layer Mask" });
         api.Register<&PhysicsRaycastPoint>("Physics.RaycastPoint", "Raycast Point", Pure, { "Origin", "Direction", "Max Distance", "Layer Mask" });
