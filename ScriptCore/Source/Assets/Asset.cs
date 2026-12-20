@@ -49,6 +49,8 @@ public abstract class Asset
             AssetType.AudioClip      => new AudioClip(handle),
             AssetType.Prefab         => new Prefab(handle),
             AssetType.Sprite         => new Sprite(handle),
+            AssetType.Mesh           => new Mesh(handle),
+            AssetType.Material       => new Material(handle),
             AssetType.Tileset        => new Tileset(handle),
             AssetType.ParticleSystem => new ParticleSystem(handle),
             _ => null

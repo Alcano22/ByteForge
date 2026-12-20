@@ -13,6 +13,7 @@
 #include "Scripting/API/UIAPI.h"
 #include "Scripting/API/CameraAPI.h"
 #include "Scripting/API/LightAPI.h"
+#include "Scripting/API/MeshAPI.h"
 
 #include <format>
 #include <stdexcept>
@@ -99,6 +100,7 @@ namespace ByteForge
         RegisterUIAPI(*this);
         RegisterCameraAPI(*this);
         RegisterLightAPI(*this);
+        RegisterMeshAPI(*this);v
     }
 
     const ScriptAPI& ScriptAPI::Get()

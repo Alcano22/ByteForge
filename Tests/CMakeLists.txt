@@ -69,6 +69,7 @@ add_executable(ByteForgeTests
         src/Scripting/SpriteRendererAPITests.cpp
         src/Scripting/UIAPITests.cpp
         src/Scripting/CameraLightAPITests.cpp
+        src/Scripting/MeshAPITests.cpp
         src/Input/InputGamepadTests.cpp
         src/Input/InputControlTests.cpp
         src/Input/InputActionSystemTests.cpp

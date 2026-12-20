@@ -59,6 +59,20 @@ internal static unsafe class ScriptAPI
     private static uint s_SpriteRendererGetFlipY;
     private static uint s_SpriteRendererSetFlipY;
 
+    private static uint s_MeshRendererExists;
+    private static uint s_MeshRendererGetShape;
+    private static uint s_MeshRendererSetShape;
+    private static uint s_MeshRendererGetMesh;
+    private static uint s_MeshRendererSetMesh;
+    private static uint s_MeshRendererGetMaterial;
+    private static uint s_MeshRendererSetMaterial;
+    private static uint s_MeshRendererGetColor;
+    private static uint s_MeshRendererSetColor;
+    private static uint s_MeshRendererGetCastShadows;
+    private static uint s_MeshRendererSetCastShadows;
+    private static uint s_MeshRendererGetReceiveShadows;
+    private static uint s_MeshRendererSetReceiveShadows;
+
     private static uint s_TilemapExists;
     private static uint s_TilemapGetTileCount;
     private static uint s_TilemapHasTile;
@@ -380,6 +394,20 @@ internal static unsafe class ScriptAPI
         s_SpriteRendererSetFlipX                   = Resolve("SpriteRenderer.SetFlipX",                   "(Entity,Bool)->Void",                                              ref complete);
         s_SpriteRendererGetFlipY                   = Resolve("SpriteRenderer.GetFlipY",                   "(Entity)->Bool",                                                   ref complete);
         s_SpriteRendererSetFlipY                   = Resolve("SpriteRenderer.SetFlipY",                   "(Entity,Bool)->Void",                                              ref complete);
+
+        s_MeshRendererExists                       = Resolve("MeshRenderer.Exists",                       "(Entity)->Bool",                                                   ref complete);
+        s_MeshRendererGetShape                     = Resolve("MeshRenderer.GetShape",                     "(Entity)->Int",                                                    ref complete);
+        s_MeshRendererSetShape                     = Resolve("MeshRenderer.SetShape",                     "(Entity,Int)->Void",                                               ref complete);
+        s_MeshRendererGetMesh                      = Resolve("MeshRenderer.GetMesh",                      "(Entity)->Asset:Mesh",                                             ref complete);
+        s_MeshRendererSetMesh                      = Resolve("MeshRenderer.SetMesh",                      "(Entity,Asset:Mesh)->Void",                                        ref complete);
+        s_MeshRendererGetMaterial                  = Resolve("MeshRenderer.GetMaterial",                  "(Entity,Int)->Asset:Material",                                     ref complete);
+        s_MeshRendererSetMaterial                  = Resolve("MeshRenderer.SetMaterial",                  "(Entity,Int,Asset:Material)->Void",                                ref complete);
+        s_MeshRendererGetColor                     = Resolve("MeshRenderer.GetColor",                     "(Entity)->Vector4",                                                ref complete);
+        s_MeshRendererSetColor                     = Resolve("MeshRenderer.SetColor",                     "(Entity,Vector4)->Void",                                           ref complete);
+        s_MeshRendererGetCastShadows               = Resolve("MeshRenderer.GetCastShadows",               "(Entity)->Bool",                                                   ref complete);
+        s_MeshRendererSetCastShadows               = Resolve("MeshRenderer.SetCastShadows",               "(Entity,Bool)->Void",                                              ref complete);
+        s_MeshRendererGetReceiveShadows            = Resolve("MeshRenderer.GetReceiveShadows",            "(Entity)->Bool",                                                   ref complete);
+        s_MeshRendererSetReceiveShadows            = Resolve("MeshRenderer.SetReceiveShadows",            "(Entity,Bool)->Void",                                              ref complete);
           
         s_TilemapExists                            = Resolve("Tilemap.Exists",                            "(Entity)->Bool",                                                   ref complete);
         s_TilemapGetTileCount                      = Resolve("Tilemap.GetTileCount",                      "(Entity)->Int",                                                    ref complete);
@@ -805,6 +833,58 @@ internal static unsafe class ScriptAPI
 
     public static void SpriteRenderer_SetFlipY(ulong entity, bool flip) =>
         Call(s_SpriteRendererSetFlipY, new APIValue { Handle = entity }, new APIValue { Bool = (byte)(flip ? 1 : 0) });
+
+    // MeshRenderer
+
+    public static bool MeshRenderer_Exists(ulong entity) =>
+        Call(s_MeshRendererExists, new APIValue { Handle = entity }).Bool != 0;
+
+    public static int MeshRenderer_GetShape(ulong entity) =>
+        Call(s_MeshRendererGetShape, new APIValue { Handle = entity }).Int;
+
+    public static void MeshRenderer_SetShape(ulong entity, int shape) =>
+        Call(s_MeshRendererSetShape, new APIValue { Handle = entity }, new APIValue { Int = shape });
+
+    public static Mesh? MeshRenderer_GetMesh(ulong entity)
+    {
+        ulong handle = Call(s_MeshRendererGetMesh, new APIValue { Handle = entity }).Handle;
+        return handle != 0 ? new Mesh(handle) : null;
+    }
+
+    public static void MeshRenderer_SetMesh(ulong entity, Mesh? mesh) =>
+        Call(s_MeshRendererSetMesh, new APIValue { Handle = entity },
+             new APIValue { Handle = mesh?.Handle ?? 0, AssetType = (byte)AssetType.Mesh });
+
+    public static Material? MeshRenderer_GetMaterial(ulong entity, int slot)
+    {
+        ulong handle = Call(s_MeshRendererGetMaterial, new APIValue { Handle = entity },
+                            new APIValue { Int = slot }).Handle;
+        return handle != 0 ? new Material(handle) : null;
+    }
+
+    public static void MeshRenderer_SetMaterial(ulong entity, int slot, Material? material) =>
+        Call(s_MeshRendererSetMaterial, new APIValue { Handle = entity }, new APIValue { Int = slot },
+             new APIValue { Handle = material?.Handle ?? 0, AssetType = (byte)AssetType.Material });
+
+    public static Vector4 MeshRenderer_GetColor(ulong entity) =>
+        Call(s_MeshRendererGetColor, new APIValue { Handle = entity }).Vector4;
+
+    public static void MeshRenderer_SetColor(ulong entity, Vector4 color) =>
+        Call(s_MeshRendererSetColor, new APIValue { Handle = entity }, new APIValue { Vector4 = color });
+
+    public static bool MeshRenderer_GetCastShadows(ulong entity) =>
+        Call(s_MeshRendererGetCastShadows, new APIValue { Handle = entity }).Bool != 0;
+
+    public static void MeshRenderer_SetCastShadows(ulong entity, bool value) =>
+        Call(s_MeshRendererSetCastShadows, new APIValue { Handle = entity },
+             new APIValue { Bool = (byte)(value ? 1 : 0) });
+
+    public static bool MeshRenderer_GetReceiveShadows(ulong entity) =>
+        Call(s_MeshRendererGetReceiveShadows, new APIValue { Handle = entity }).Bool != 0;
+
+    public static void MeshRenderer_SetReceiveShadows(ulong entity, bool value) =>
+        Call(s_MeshRendererSetReceiveShadows, new APIValue { Handle = entity },
+             new APIValue { Bool = (byte)(value ? 1 : 0) });
 
     // Tilemap
 

@@ -47,6 +47,8 @@ internal sealed unsafe class ScriptField(FieldInfo info, ScriptFieldType type, A
         [typeof(AudioClip)]      = AssetType.AudioClip,
         [typeof(Prefab)]         = AssetType.Prefab,
         [typeof(Sprite)]         = AssetType.Sprite,
+        [typeof(Mesh)]           = AssetType.Mesh,
+        [typeof(Material)]       = AssetType.Material,
         [typeof(Tileset)]        = AssetType.Tileset,
         [typeof(ParticleSystem)] = AssetType.ParticleSystem
     };
