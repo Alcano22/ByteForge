@@ -67,11 +67,13 @@ namespace ByteForge
 
         m_Scripts->Update(ts);
         DispatchControllerHits();
-        AnimationSystem::Update(m_Scene, ts.GetSeconds());
-        physics.Step(ts.GetSeconds());
+
+        const f32 deltaTime = m_Scene.GetTime().GetDeltaTime();
+        AnimationSystem::Update(m_Scene, deltaTime);
+        physics.Step(deltaTime);
 
         m_Scene.GetParticles().PlayNewEmitters();
-        m_Scene.GetParticles().Update(ts.GetSeconds());
+        m_Scene.GetParticles().Update(deltaTime);
 
         m_Audio->Update(ts.GetSeconds());
 

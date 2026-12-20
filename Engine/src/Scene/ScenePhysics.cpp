@@ -97,7 +97,7 @@ namespace ByteForge
     void ScenePhysics::MoveCharacter3D(const Entity entity, const glm::vec3& displacement)
     {
         EnsureRuntimeBody(entity);
-        if (!m_World3D) return;
+        if (!m_World3D || m_Scene.GetTime().GetTimeScale() <= 0.0f) return;
 
         const f32 dt = m_Scene.GetTime().GetDeltaTime();
         m_World3D->MoveCharacter(entity, displacement, dt > 0.0f ? dt : Physics3DWorld::FixedTimestep);

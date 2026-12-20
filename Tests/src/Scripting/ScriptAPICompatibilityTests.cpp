@@ -164,6 +164,17 @@ namespace
         return contracts;
     }
 
+    const std::vector<FunctionContract>& ContractsV0100()
+    {
+        static const std::vector<FunctionContract> contracts{
+            { "Time.UnscaledDeltaTime", "()->Float",     {} },
+            { "Time.UnscaledElapsed",   "()->Float",     {} },
+            { "Time.GetTimeScale",      "()->Float",     {} },
+            { "Time.SetTimeScale",      "(Float)->Void", { "Scale" }, false },
+        };
+        return contracts;
+    }
+
     constexpr std::array<std::string_view, 5> PinnedCategories{ "Math", "Logic", "String", "Time", "Random" };
 
     std::vector<std::string_view> GetPinNames(const ScriptFunction& function)
@@ -201,13 +212,19 @@ TEST_CASE("Functions released in v0.5.0 keep their contract", "[scripting][compa
     CheckContracts(ContractsV050());
 }
 
+TEST_CASE("Functions released in v0.10.0 keep their contract", "[scripting][compatibility]")
+{
+    CheckContracts(ContractsV0100());
+}
+
 TEST_CASE("Every function in a pinned category has a contract", "[scripting][compatibility]")
 {
     std::set<std::string_view> pinned;
-    for (const FunctionContract& contract : ContractsV040())
-        pinned.insert(contract.Id);
-    for (const FunctionContract& contract : ContractsV050())
-        pinned.insert(contract.Id);
+    for (const auto* contracts : { &ContractsV040(), &ContractsV050(), &ContractsV0100() })
+    {
+        for (const FunctionContract& contract : *contracts)
+            pinned.insert(contract.Id);
+    }
 
     for (const ScriptFunction& function : ScriptAPI::Get().GetFunctions())
     {
@@ -222,7 +239,7 @@ TEST_CASE("Every function in a pinned category has a contract", "[scripting][com
 TEST_CASE("Every contract is listed once", "[scripting][compatibility]")
 {
     std::set<std::string_view> seen;
-    for (const auto* contracts : { &ContractsV040(), &ContractsV050() })
+    for (const auto* contracts : { &ContractsV040(), &ContractsV050(), &ContractsV0100() })
     {
         for (const FunctionContract& contract : *contracts)
         {

@@ -81,7 +81,9 @@ namespace ByteForge
 
     void ScriptRuntime::Update(const Timestep ts)
     {
-        m_Scene.GetTime().Advance(ts);
+        SceneTime& time = m_Scene.GetTime();
+        time.Advance(ts);
+        const Timestep scaled(time.GetDeltaTime());
 
         Sync();
 
@@ -94,7 +96,7 @@ namespace ByteForge
         for (const auto& [handle, entry] : CollectKeys())
         {
             if (IsEnabled(handle, entry))
-                Invoke(handle, entry, "OnUpdate", [ts](ScriptInstance& script) { script.OnUpdate(ts); });
+                Invoke(handle, entry, "OnUpdate", [scaled](ScriptInstance& script) { script.OnUpdate(scaled); });
         }
 
         m_Released.clear();

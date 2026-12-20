@@ -70,3 +70,32 @@ TEST_CASE("Time needs a scene", "[scripting][time]")
 {
     CHECK_THROWS_AS(CallPure<f32>("Time.DeltaTime", {}), ScriptError);
 }
+
+TEST_CASE("The time scale slows down and stops the scaled time only", "[scripting][time]")
+{
+    Scene scene;
+    const ScriptCallContext context{ .ActiveScene = &scene };
+
+    CallScript(context, "Time.SetTimeScale", { 0.5f });
+    scene.GetTime().Advance(Timestep(0.5f));
+    CHECK(CallScriptAs<f32>(context, "Time.DeltaTime", {}) == 0.25f);
+    CHECK(CallScriptAs<f32>(context, "Time.UnscaledDeltaTime", {}) == 0.5f);
+
+    CallScript(context, "Time.SetTimeScale", { 0.0f });
+    scene.GetTime().Advance(Timestep(0.5f));
+    CHECK(CallScriptAs<f32>(context, "Time.DeltaTime", {}) == 0.0f);
+    CHECK(CallScriptAs<f32>(context, "Time.Elapsed", {}) == 0.25f);
+    CHECK(CallScriptAs<f32>(context, "Time.UnscaledElapsed", {}) == 1.0f);
+
+    scene.GetTime().Reset();
+    CHECK(CallScriptAs<f32>(context, "Time.GetTimeScale", {}) == 1.0f);
+}
+
+TEST_CASE("Invalid time scales are script errors", "[scripting][time]")
+{
+    Scene scene;
+    const ScriptCallContext context{ .ActiveScene = &scene };
+
+    CHECK_THROWS_AS(CallScript(context, "Time.SetTimeScale", { -1.0f }), ScriptError);
+    CHECK_THROWS_AS(CallScript(context, "Time.SetTimeScale", { std::numeric_limits<f32>::quiet_NaN() }), ScriptError);
+}
