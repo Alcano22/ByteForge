@@ -95,6 +95,34 @@ internal static unsafe class ScriptAPI
     private static uint s_CameraGetRayOrigin;
     private static uint s_CameraGetRayDirection;
 
+    private static uint s_Light2DExists;
+    private static uint s_Light2DGetColor;
+    private static uint s_Light2DSetColor;
+    private static uint s_Light2DGetIntensity;
+    private static uint s_Light2DSetIntensity;
+    private static uint s_Light2DGetRadius;
+    private static uint s_Light2DSetRadius;
+    private static uint s_Light2DGetInnerRadius;
+    private static uint s_Light2DSetInnerRadius;
+    private static uint s_Light2DGetInnerAngle;
+    private static uint s_Light2DSetInnerAngle;
+    private static uint s_Light2DGetOuterAngle;
+    private static uint s_Light2DSetOuterAngle;
+
+    private static uint s_Light3DExists;
+    private static uint s_Light3DGetColor;
+    private static uint s_Light3DSetColor;
+    private static uint s_Light3DGetIntensity;
+    private static uint s_Light3DSetIntensity;
+    private static uint s_Light3DGetRange;
+    private static uint s_Light3DSetRange;
+    private static uint s_Light3DGetCastShadows;
+    private static uint s_Light3DSetCastShadows;
+    private static uint s_Light3DGetInnerAngle;
+    private static uint s_Light3DSetInnerAngle;
+    private static uint s_Light3DGetOuterAngle;
+    private static uint s_Light3DSetOuterAngle;
+
     private static uint s_RectTransformExists;
     private static uint s_RectTransformGetPosition;
     private static uint s_RectTransformSetPosition;
@@ -386,6 +414,34 @@ internal static unsafe class ScriptAPI
         s_CameraScreenToWorld                      = Resolve("Camera.ScreenToWorld",                      "(Entity,Vector2,Float)->Vector2",                                  ref complete);
         s_CameraGetRayOrigin                       = Resolve("Camera.GetRayOrigin",                       "(Entity,Vector2)->Vector3",                                        ref complete);
         s_CameraGetRayDirection                    = Resolve("Camera.GetRayDirection",                    "(Entity,Vector2)->Vector3",                                        ref complete);
+
+        s_Light2DExists                            = Resolve("Light2D.Exists",                            "(Entity)->Bool",                                                   ref complete);
+        s_Light2DGetColor                          = Resolve("Light2D.GetColor",                          "(Entity)->Vector3",                                                ref complete);
+        s_Light2DSetColor                          = Resolve("Light2D.SetColor",                          "(Entity,Vector3)->Void",                                           ref complete);
+        s_Light2DGetIntensity                      = Resolve("Light2D.GetIntensity",                      "(Entity)->Float",                                                  ref complete);
+        s_Light2DSetIntensity                      = Resolve("Light2D.SetIntensity",                      "(Entity,Float)->Void",                                             ref complete);
+        s_Light2DGetRadius                         = Resolve("Light2D.GetRadius",                         "(Entity)->Float",                                                  ref complete);
+        s_Light2DSetRadius                         = Resolve("Light2D.SetRadius",                         "(Entity,Float)->Void",                                             ref complete);
+        s_Light2DGetInnerRadius                    = Resolve("Light2D.GetInnerRadius",                    "(Entity)->Float",                                                  ref complete);
+        s_Light2DSetInnerRadius                    = Resolve("Light2D.SetInnerRadius",                    "(Entity,Float)->Void",                                             ref complete);
+        s_Light2DGetInnerAngle                     = Resolve("Light2D.GetInnerAngle",                     "(Entity)->Float",                                                  ref complete);
+        s_Light2DSetInnerAngle                     = Resolve("Light2D.SetInnerAngle",                     "(Entity,Float)->Void",                                             ref complete);
+        s_Light2DGetOuterAngle                     = Resolve("Light2D.GetOuterAngle",                     "(Entity)->Float",                                                  ref complete);
+        s_Light2DSetOuterAngle                     = Resolve("Light2D.SetOuterAngle",                     "(Entity,Float)->Void",                                             ref complete);
+
+        s_Light3DExists                            = Resolve("Light3D.Exists",                            "(Entity)->Bool",                                                   ref complete);
+        s_Light3DGetColor                          = Resolve("Light3D.GetColor",                          "(Entity)->Vector3",                                                ref complete);
+        s_Light3DSetColor                          = Resolve("Light3D.SetColor",                          "(Entity,Vector3)->Void",                                           ref complete);
+        s_Light3DGetIntensity                      = Resolve("Light3D.GetIntensity",                      "(Entity)->Float",                                                  ref complete);
+        s_Light3DSetIntensity                      = Resolve("Light3D.SetIntensity",                      "(Entity,Float)->Void",                                             ref complete);
+        s_Light3DGetRange                          = Resolve("Light3D.GetRange",                          "(Entity)->Float",                                                  ref complete);
+        s_Light3DSetRange                          = Resolve("Light3D.SetRange",                          "(Entity,Float)->Void",                                             ref complete);
+        s_Light3DGetCastShadows                    = Resolve("Light3D.GetCastShadows",                    "(Entity)->Bool",                                                   ref complete);
+        s_Light3DSetCastShadows                    = Resolve("Light3D.SetCastShadows",                    "(Entity,Bool)->Void",                                              ref complete);
+        s_Light3DGetInnerAngle                     = Resolve("Light3D.GetInnerAngle",                     "(Entity)->Float",                                                  ref complete);
+        s_Light3DSetInnerAngle                     = Resolve("Light3D.SetInnerAngle",                     "(Entity,Float)->Void",                                             ref complete);
+        s_Light3DGetOuterAngle                     = Resolve("Light3D.GetOuterAngle",                     "(Entity)->Float",                                                  ref complete);
+        s_Light3DSetOuterAngle                     = Resolve("Light3D.SetOuterAngle",                     "(Entity,Float)->Void",                                             ref complete);
 
         s_RectTransformExists                      = Resolve("RectTransform.Exists",                      "(Entity)->Bool",                                                   ref complete);
         s_RectTransformGetPosition                 = Resolve("RectTransform.GetPosition",                 "(Entity)->Vector2",                                                ref complete);
@@ -866,6 +922,89 @@ internal static unsafe class ScriptAPI
 
     public static Vector3 Camera_GetRayDirection(ulong entity, Vector2 point) =>
         Call(s_CameraGetRayDirection, new APIValue { Handle = entity }, new APIValue { Vector2 = point }).Vector3;
+
+    // Light2D
+
+    public static bool Light2D_Exists(ulong entity) =>
+        Call(s_Light2DExists, new APIValue { Handle = entity }).Bool != 0;
+
+    public static Vector3 Light2D_GetColor(ulong entity) =>
+        Call(s_Light2DGetColor, new APIValue { Handle = entity }).Vector3;
+
+    public static void Light2D_SetColor(ulong entity, Vector3 color) =>
+        Call(s_Light2DSetColor, new APIValue { Handle = entity }, new APIValue { Vector3 = color });
+
+    public static float Light2D_GetIntensity(ulong entity) =>
+        Call(s_Light2DGetIntensity, new APIValue { Handle = entity }).Float;
+
+    public static void Light2D_SetIntensity(ulong entity, float intensity) =>
+        Call(s_Light2DSetIntensity, new APIValue { Handle = entity }, new APIValue { Float = intensity });
+
+    public static float Light2D_GetRadius(ulong entity) =>
+        Call(s_Light2DGetRadius, new APIValue { Handle = entity }).Float;
+
+    public static void Light2D_SetRadius(ulong entity, float radius) =>
+        Call(s_Light2DSetRadius, new APIValue { Handle = entity }, new APIValue { Float = radius });
+
+    public static float Light2D_GetInnerRadius(ulong entity) =>
+        Call(s_Light2DGetInnerRadius, new APIValue { Handle = entity }).Float;
+
+    public static void Light2D_SetInnerRadius(ulong entity, float radius) =>
+        Call(s_Light2DSetInnerRadius, new APIValue { Handle = entity }, new APIValue { Float = radius });
+
+    public static float Light2D_GetInnerAngle(ulong entity) =>
+        Call(s_Light2DGetInnerAngle, new APIValue { Handle = entity }).Float;
+
+    public static void Light2D_SetInnerAngle(ulong entity, float degrees) =>
+        Call(s_Light2DSetInnerAngle, new APIValue { Handle = entity }, new APIValue { Float = degrees });
+
+    public static float Light2D_GetOuterAngle(ulong entity) =>
+        Call(s_Light2DGetOuterAngle, new APIValue { Handle = entity }).Float;
+
+    public static void Light2D_SetOuterAngle(ulong entity, float degrees) =>
+        Call(s_Light2DSetOuterAngle, new APIValue { Handle = entity }, new APIValue { Float = degrees });
+
+    // Light3D
+
+    public static bool Light3D_Exists(ulong entity) =>
+        Call(s_Light3DExists, new APIValue { Handle = entity }).Bool != 0;
+
+    public static Vector3 Light3D_GetColor(ulong entity) =>
+        Call(s_Light3DGetColor, new APIValue { Handle = entity }).Vector3;
+
+    public static void Light3D_SetColor(ulong entity, Vector3 color) =>
+        Call(s_Light3DSetColor, new APIValue { Handle = entity }, new APIValue { Vector3 = color });
+
+    public static float Light3D_GetIntensity(ulong entity) =>
+        Call(s_Light3DGetIntensity, new APIValue { Handle = entity }).Float;
+
+    public static void Light3D_SetIntensity(ulong entity, float intensity) =>
+        Call(s_Light3DSetIntensity, new APIValue { Handle = entity }, new APIValue { Float = intensity });
+
+    public static float Light3D_GetRange(ulong entity) =>
+        Call(s_Light3DGetRange, new APIValue { Handle = entity }).Float;
+
+    public static void Light3D_SetRange(ulong entity, float range) =>
+        Call(s_Light3DSetRange, new APIValue { Handle = entity }, new APIValue { Float = range });
+
+    public static bool Light3D_GetCastShadows(ulong entity) =>
+        Call(s_Light3DGetCastShadows, new APIValue { Handle = entity }).Bool != 0;
+
+    public static void Light3D_SetCastShadows(ulong entity, bool castShadows) =>
+        Call(s_Light3DSetCastShadows, new APIValue { Handle = entity },
+             new APIValue { Bool = (byte)(castShadows ? 1 : 0) });
+
+    public static float Light3D_GetInnerAngle(ulong entity) =>
+        Call(s_Light3DGetInnerAngle, new APIValue { Handle = entity }).Float;
+
+    public static void Light3D_SetInnerAngle(ulong entity, float degrees) =>
+        Call(s_Light3DSetInnerAngle, new APIValue { Handle = entity }, new APIValue { Float = degrees });
+
+    public static float Light3D_GetOuterAngle(ulong entity) =>
+        Call(s_Light3DGetOuterAngle, new APIValue { Handle = entity }).Float;
+
+    public static void Light3D_SetOuterAngle(ulong entity, float degrees) =>
+        Call(s_Light3DSetOuterAngle, new APIValue { Handle = entity }, new APIValue { Float = degrees });
 
     // RectTransform
 

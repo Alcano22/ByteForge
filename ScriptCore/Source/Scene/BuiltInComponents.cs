@@ -12,6 +12,8 @@ internal static class BuiltInComponents
     {
         [typeof(Transform)]             = new(static _ => true,                       static entity => new Transform(entity)),
         [typeof(Camera)]                = new(ScriptAPI.Camera_Exists,                static entity => new Camera(entity)),
+        [typeof(Light2D)]               = new(ScriptAPI.Light2D_Exists,               static entity => new Light2D(entity)),
+        [typeof(Light3D)]               = new(ScriptAPI.Light3D_Exists,               static entity => new Light3D(entity)),
         [typeof(SpriteRenderer)]        = new(ScriptAPI.SpriteRenderer_Exists,        static entity => new SpriteRenderer(entity)),
         [typeof(Rigidbody2D)]           = new(ScriptAPI.Rigidbody2D_Exists,           static entity => new Rigidbody2D(entity)),
         [typeof(Rigidbody3D)]           = new(ScriptAPI.Rigidbody3D_Exists,           static entity => new Rigidbody3D(entity)),

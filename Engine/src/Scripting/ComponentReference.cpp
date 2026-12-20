@@ -21,6 +21,8 @@ namespace ByteForge
         constexpr std::array BuiltInTypes{
             BuiltInComponentType{ "ByteForge.Transform",      &Has<TransformComponent>      },
             BuiltInComponentType{ "ByteForge.Camera",         &Has<CameraComponent>         },
+            BuiltInComponentType{ "ByteForge.Light2D",        &Has<Light2DComponent>        },
+            BuiltInComponentType{ "ByteForge.Light3D",        &Has<Light3DComponent>        },
             BuiltInComponentType{ "ByteForge.SpriteRenderer", &Has<SpriteRendererComponent> },
             BuiltInComponentType{ "ByteForge.Rigidbody2D",    &Has<Rigidbody2DComponent>    },
             BuiltInComponentType{ "ByteForge.AudioSource",    &Has<AudioSourceComponent>    },

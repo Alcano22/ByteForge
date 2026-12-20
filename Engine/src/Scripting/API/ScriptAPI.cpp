@@ -12,6 +12,7 @@
 #include "Scripting/API/WindowAPI.h"
 #include "Scripting/API/UIAPI.h"
 #include "Scripting/API/CameraAPI.h"
+#include "Scripting/API/LightAPI.h"
 
 #include <format>
 #include <stdexcept>
@@ -97,6 +98,7 @@ namespace ByteForge
         RegisterWindowAPI(*this);
         RegisterUIAPI(*this);
         RegisterCameraAPI(*this);
+        RegisterLightAPI(*this);
     }
 
     const ScriptAPI& ScriptAPI::Get()
