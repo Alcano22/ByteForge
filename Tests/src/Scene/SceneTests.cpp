@@ -247,7 +247,7 @@ TEST_CASE("A dynamic sphere falls and comes to rest on a static box", "[scene][p
     Physics3DWorld world;
     world.EnsureBodiesCreated(scene);
     for (i32 i = 0; i < 180; ++i)
-        world.Step(Physics3DWorld::FixedTimestep, scene);
+        world.Step(ScenePhysics::FixedTimestep, scene);
 
     CHECK_THAT(ball.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.0, 0.05));
 }
@@ -273,7 +273,7 @@ TEST_CASE("Colliders on children become part of their parent's body", "[scene][p
     REQUIRE(body.GetComponent<Rigidbody3DComponent>().HasRuntimeBody());
 
     for (i32 i = 0; i < 180; ++i)
-        world.Step(Physics3DWorld::FixedTimestep, scene);
+        world.Step(ScenePhysics::FixedTimestep, scene);
 
     CHECK_THAT(body.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.0, 0.05));
     CHECK_THAT(shape.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.0, 0.05));
@@ -323,7 +323,7 @@ TEST_CASE("3D sensors overlap without blocking and follow their body", "[scene][
     world.EnsureBodiesCreated(scene);
 
     for (i32 i = 0; i < 240; ++i)
-        world.Step(Physics3DWorld::FixedTimestep, scene);
+        world.Step(ScenePhysics::FixedTimestep, scene);
 
     CHECK_THAT(ball.GetWorldTransform().Position.y, Catch::Matchers::WithinAbs(1.0, 0.05));
 
@@ -404,7 +404,7 @@ TEST_CASE("Character controller 3D stands on the floor and stops at walls", "[sc
     scene.GetPhysics().EnsureRuntimeBody(floor);
     scene.GetPhysics().EnsureRuntimeBody(wall);
 
-    constexpr f32 dt = Physics3DWorld::FixedTimestep;
+    constexpr f32 dt = ScenePhysics::FixedTimestep;
     f32 fall = 0.0f;
     const auto step = [&](const glm::vec3& walk)
     {
@@ -557,7 +557,7 @@ TEST_CASE("A sleeping 3D body falls when its floor is switched off", "[scene][ac
     const auto step = [&physics](const i32 count)
     {
         for (i32 i = 0; i < count; ++i)
-            physics.Step(Physics3DWorld::FixedTimestep);
+            physics.Step(ScenePhysics::FixedTimestep);
     };
 
     step(240);

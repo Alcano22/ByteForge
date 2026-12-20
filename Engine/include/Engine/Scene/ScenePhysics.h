@@ -11,6 +11,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include <functional>
 #include <vector>
 
 namespace ByteForge
@@ -23,13 +24,16 @@ namespace ByteForge
     class BYTEFORGE_API ScenePhysics : NonCopyable
     {
     public:
+        static constexpr f32 FixedTimestep    = 1.0f / 60.0f;
+        static constexpr i32 MaxStepsPerFrame = 8;
+
         ScenePhysics(Scene& scene, entt::registry& registry);
         ~ScenePhysics();
 
         void Reset();
 
         void EnsureBodiesCreated();
-        void Step(f32 ts);
+        void Step(f32 ts, const std::function<void(f32)>& onFixedStep = {});
 
         void EnsureRuntimeBody(Entity entity);
         void SyncRuntimeBodies(Entity root);
@@ -66,5 +70,7 @@ namespace ByteForge
 
         Scope<Physics2DWorld> m_World2D;
         Scope<Physics3DWorld> m_World3D;
+
+        f32 m_Accumulator = 0.0f;
     };
 }

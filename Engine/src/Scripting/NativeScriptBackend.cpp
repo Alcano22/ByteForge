@@ -26,6 +26,7 @@ namespace ByteForge
         void OnDisable() override { m_Script->OnDisable(); }
 
         void OnUpdate(const Timestep ts) override { m_Script->OnUpdate(ts); }
+        void OnFixedUpdate(const Timestep ts) override { m_Script->OnFixedUpdate(ts); }
 
         void OnContact(const ContactEvent event, const Entity other) override
         {

@@ -396,7 +396,7 @@ namespace ByteForge
 
     void Scene::OnStepRuntime()
     {
-        OnUpdateRuntime(Timestep(Physics2DWorld::FixedTimestep));
+        OnUpdateRuntime(Timestep(ScenePhysics::FixedTimestep));
     }
 
     void Scene::OnRuntimeStart()

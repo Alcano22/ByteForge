@@ -72,6 +72,7 @@ namespace ByteForge
         OnEnable,
         OnDisable,
         OnUpdate,
+        OnFixedUpdate,
         OnSensorEnter,
         OnSensorExit,
         OnCollisionEnter,

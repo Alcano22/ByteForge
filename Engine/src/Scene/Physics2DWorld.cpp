@@ -322,23 +322,11 @@ namespace ByteForge
         ApplyScaleChanges(scene);
         ApplyTilemapChanges(scene);
 
-        m_Accumulator += ts;
+        b2World_Step(m_World, ts, 4);
 
-        i32 steps = 0;
-        while (m_Accumulator >= FixedTimestep && steps < MaxStepsPerFrame)
-        {
-            b2World_Step(m_World, FixedTimestep, 4);
-
-            SyncTransforms(scene);
-            DispatchSensorEvents(scene);
-            DispatchContactEvents(scene);
-
-            m_Accumulator -= FixedTimestep;
-            ++steps;
-        }
-
-        if (m_Accumulator >= FixedTimestep)
-            m_Accumulator = 0.0f;
+        SyncTransforms(scene);
+        DispatchSensorEvents(scene);
+        DispatchContactEvents(scene);
     }
 
     void Physics2DWorld::SyncTransforms(Scene& scene) const

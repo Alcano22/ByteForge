@@ -83,6 +83,7 @@ namespace ByteForge
             void OnDisable() override { Check(m_Functions.OnDisable(m_Handle)); }
 
             void OnUpdate(const Timestep ts) override { Check(m_Functions.OnUpdate(m_Handle, ts.GetSeconds())); }
+            void OnFixedUpdate(const Timestep ts) override { Check(m_Functions.OnFixedUpdate(m_Handle, ts.GetSeconds())); }
 
             void OnContact(const ContactEvent event, const Entity other) override
             {
@@ -155,6 +156,7 @@ namespace ByteForge
         resolve(m_Functions.OnEnable,                   ScriptHostType, "OnEnable");
         resolve(m_Functions.OnDisable,                  ScriptHostType, "OnDisable");
         resolve(m_Functions.OnUpdate,                   ScriptHostType, "OnUpdate");
+        resolve(m_Functions.OnFixedUpdate,              ScriptHostType, "OnFixedUpdate");
         resolve(m_Functions.OnContact,                  ScriptHostType, "OnContact");
         resolve(m_Functions.OnUIEvent,                  ScriptHostType, "OnUIEvent");
 

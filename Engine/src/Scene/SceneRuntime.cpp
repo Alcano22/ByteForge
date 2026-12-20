@@ -70,7 +70,8 @@ namespace ByteForge
 
         const f32 deltaTime = m_Scene.GetTime().GetDeltaTime();
         AnimationSystem::Update(m_Scene, deltaTime);
-        physics.Step(deltaTime);
+
+        physics.Step(deltaTime, [this](const f32 step) { m_Scripts->FixedUpdate(Timestep(step)); });
 
         m_Scene.GetParticles().PlayNewEmitters();
         m_Scene.GetParticles().Update(deltaTime);

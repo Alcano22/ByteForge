@@ -31,6 +31,7 @@ namespace ByteForge
         virtual void OnEnable() = 0;
         virtual void OnDisable() = 0;
         virtual void OnUpdate(Timestep ts) = 0;
+        virtual void OnFixedUpdate(Timestep ts) = 0;
         virtual void OnContact(ContactEvent event, Entity other) = 0;
         virtual void OnUIEvent(UIEvent event) = 0;
 

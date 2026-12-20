@@ -20,6 +20,7 @@ namespace ByteForge
         void OnEnable() override;
         void OnDisable() override;
         void OnUpdate(Timestep ts) override;
+        void OnFixedUpdate(Timestep ts) override;
         void OnContact(ContactEvent event, Entity other) override;
         void OnUIEvent(UIEvent event) override;
 

@@ -65,10 +65,6 @@ namespace ByteForge
                                                   const glm::quat& rotation, const Scene& scene,
                                                   const QueryFilter3D& filter = {}) const;
 
-    public:
-        static constexpr f32 FixedTimestep = 1.0f / 60.0f;
-        static constexpr i32 MaxStepsPerFrame = 8;
-
     private:
         void CreateBody(Entity entity);
         void DestroyBody(Rigidbody3DComponent& rigidbody) const;
@@ -76,7 +72,7 @@ namespace ByteForge
         void CreateCharacter(Entity entity);
 
         void ApplyScaleChanges(Scene& scene);
-        void MoveKinematicBodies(Scene& scene) const;
+        void MoveKinematicBodies(Scene& scene, f32 ts) const;
         void SyncTransforms(Scene& scene) const;
         void SyncSensorBodies(Scene& scene) const;
         void DispatchContactEvents(const Scene& scene);
@@ -84,6 +80,5 @@ namespace ByteForge
     private:
         struct Impl;
         Scope<Impl> m_Impl;
-        f32 m_Accumulator = 0.0f;
     };
 }

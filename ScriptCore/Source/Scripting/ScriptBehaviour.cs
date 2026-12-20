@@ -9,6 +9,7 @@ public abstract class ScriptBehaviour : Component
     protected virtual void OnDisable() {}
 
     protected virtual void OnUpdate(float deltaTime) {}
+    protected virtual void OnFixedUpdate(float deltaTime) {}
 
     protected virtual void OnSensorEnter(Entity other) {}
     protected virtual void OnSensorExit(Entity other) {}
@@ -26,6 +27,7 @@ public abstract class ScriptBehaviour : Component
     internal void InvokeDisable() => OnDisable();
 
     internal void InvokeUpdate(float deltaTime) => OnUpdate(deltaTime);
+    internal void InvokeFixedUpdate(float deltaTime) => OnFixedUpdate(deltaTime);
 
     internal void InvokeContact(int contact, Entity other)
     {

@@ -24,6 +24,8 @@ namespace ByteForge
         Release2D();
         Release3D();
 
+        m_Accumulator = 0.0f;
+
         m_World2D = MakeScope<Physics2DWorld>();
         m_Registry.on_destroy<Rigidbody2DComponent>().connect<&Physics2DWorld::OnRigidbodyDestroyed>(*m_World2D);
     }
@@ -35,11 +37,26 @@ namespace ByteForge
             world->EnsureBodiesCreated(m_Scene);
     }
 
-    void ScenePhysics::Step(const f32 ts)
+    void ScenePhysics::Step(const f32 ts, const std::function<void(f32)>& onFixedStep)
     {
-        m_World2D->Step(ts, m_Scene);
-        if (m_World3D)
-            m_World3D->Step(ts, m_Scene);
+        m_Accumulator += ts;
+
+        i32 steps = 0;
+        while (m_Accumulator >= FixedTimestep && steps < MaxStepsPerFrame)
+        {
+            if (onFixedStep)
+                onFixedStep(FixedTimestep);
+
+            m_World2D->Step(FixedTimestep, m_Scene);
+            if (m_World3D)
+                m_World3D->Step(FixedTimestep, m_Scene);
+
+            m_Accumulator -= FixedTimestep;
+            ++steps;
+        }
+
+        if (m_Accumulator >= FixedTimestep)
+            m_Accumulator = 0.0f;
     }
 
     void ScenePhysics::EnsureRuntimeBody(const Entity entity)
@@ -100,7 +117,7 @@ namespace ByteForge
         if (!m_World3D || m_Scene.GetTime().GetTimeScale() <= 0.0f) return;
 
         const f32 dt = m_Scene.GetTime().GetDeltaTime();
-        m_World3D->MoveCharacter(entity, displacement, dt > 0.0f ? dt : Physics3DWorld::FixedTimestep);
+        m_World3D->MoveCharacter(entity, displacement, dt > 0.0f ? dt : ScenePhysics::FixedTimestep);
     }
 
     RaycastHit2D ScenePhysics::Raycast2D(const glm::vec2& origin, const glm::vec2& direction,

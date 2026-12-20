@@ -5,6 +5,7 @@
 #include "Engine/Scene/Entity.h"
 #include "Engine/Scene/Scene.h"
 #include "Engine/Scene/SceneRuntime.h"
+#include "Engine/Scene/ScenePhysics.h"
 #include "Engine/Scene/RaycastHit3D.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Assets/AssetManager.h"
@@ -989,7 +990,7 @@ namespace ByteForge
 
         JPH::CharacterVirtual& character = *it->second;
         auto& controller = entity.GetComponent<CharacterController3DComponent>();
-        const f32 dt = deltaTime > 0.0f ? deltaTime : FixedTimestep;
+        const f32 dt = deltaTime > 0.0f ? deltaTime : ScenePhysics::FixedTimestep;
 
         glm::vec3 move = displacement;
         f32 turn = 0.0f;
@@ -1102,17 +1103,17 @@ namespace ByteForge
             RebuildBody(entity);
     }
 
-    void Physics3DWorld::MoveKinematicBodies(Scene& scene) const
+    void Physics3DWorld::MoveKinematicBodies(Scene& scene, const f32 ts) const
     {
         JPH::BodyInterface& bodies = m_Impl->System.GetBodyInterface();
 
-        scene.Each<Rigidbody3DComponent>([&bodies](const Entity entity, const Rigidbody3DComponent& rigidbody)
+        scene.Each<Rigidbody3DComponent>([&bodies, ts](const Entity entity, const Rigidbody3DComponent& rigidbody)
         {
             if (!rigidbody.HasRuntimeBody() || rigidbody.Type != Rigidbody3DComponent::BodyType::Kinematic) return;
 
             const TransformComponent world = entity.GetWorldTransform();
             bodies.MoveKinematic(JPH::BodyID(rigidbody.m_RuntimeBodyId), ToJolt(world.Position),
-                                 ToJolt(glm::normalize(world.Rotation)), FixedTimestep);
+                                 ToJolt(glm::normalize(world.Rotation)), ts);
         });
     }
 
@@ -1261,24 +1262,11 @@ namespace ByteForge
     {
         ApplyScaleChanges(scene);
 
-        m_Accumulator += ts;
-
-        i32 steps = 0;
-        while (m_Accumulator >= FixedTimestep && steps < MaxStepsPerFrame)
-        {
-            MoveKinematicBodies(scene);
-            m_Impl->System.Update(FixedTimestep, 1, &m_Impl->Runtime.GetTempAllocator(),
-                                  &m_Impl->Runtime.GetJobSystem());
-            SyncTransforms(scene);
-            SyncSensorBodies(scene);
-            DispatchContactEvents(scene);
-
-            m_Accumulator -= FixedTimestep;
-            ++steps;
-        }
-
-        if (m_Accumulator >= FixedTimestep)
-            m_Accumulator = 0.0f;
+        MoveKinematicBodies(scene, ts);
+        m_Impl->System.Update(ts, 1, &m_Impl->Runtime.GetTempAllocator(), &m_Impl->Runtime.GetJobSystem());
+        SyncTransforms(scene);
+        SyncSensorBodies(scene);
+        DispatchContactEvents(scene);
     }
 
     RaycastHit3D Physics3DWorld::Raycast(const glm::vec3& origin, const glm::vec3& direction, const f32 maxDistance,

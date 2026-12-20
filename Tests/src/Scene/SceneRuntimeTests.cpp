@@ -6,6 +6,7 @@
 #include <Engine/Scene/Entity.h>
 #include <Engine/Scene/Scene.h>
 #include <Engine/Scene/SceneRuntime.h>
+#include <Engine/Scene/ScenePhysics.h>
 #include <Engine/Scene/SceneSerializer.h>
 #include <Engine/Scene/Components.h>
 #include <Engine/Scripting/ScriptEngine.h>
@@ -88,6 +89,19 @@ namespace
     protected:
         void OnCollisionEnter(Entity) override { ++s_Enters; }
         void OnCollisionExit(Entity) override { ++s_Exits; }
+    };
+
+    i32 s_FixedSteps = 0;
+    f32 s_FixedDelta = 0.0f;
+
+    class FixedStepCounter final : public ScriptableEntity
+    {
+    protected:
+        void OnFixedUpdate(Timestep) override
+        {
+            ++s_FixedSteps;
+            s_FixedDelta = GetEntity().GetScene().GetTime().GetDeltaTime();
+        }
     };
 }
 
@@ -231,4 +245,34 @@ TEST_CASE_METHOD(RuntimeFixture, "A 3D body that falls asleep keeps its contacts
 
     CHECK(s_Enters == 1);
     CHECK(s_Exits == 1);
+}
+
+TEST_CASE_METHOD(RuntimeFixture, "OnFixedUpdate does not depend on the frame rate", "[scene][runtime]")
+{
+    NativeScripts::Register<FixedStepCounter>("FixedStepCounter");
+    s_FixedSteps = 0;
+    s_FixedDelta = 0.0f;
+    World.CreateEntity("Counter").AddComponent<ScriptComponent>().Add("FixedStepCounter");
+
+    const auto frame = [this](const f32 steps)
+    {
+        World.OnUpdateRuntime(Timestep(ScenePhysics::FixedTimestep * steps));
+    };
+
+    World.OnRuntimeStart();
+
+    frame(1.5f);
+    CHECK(s_FixedSteps == 1);
+    CHECK(s_FixedDelta == ScenePhysics::FixedTimestep);
+    CHECK(World.GetTime().GetDeltaTime() > ScenePhysics::FixedTimestep);
+
+    frame(0.25f);
+    CHECK(s_FixedSteps == 1);
+
+    frame(2.5f);
+    CHECK(s_FixedSteps == 4);
+
+    World.GetTime().SetTimeScale(0.0f);
+    frame(3.0f);
+    CHECK(s_FixedSteps == 4);
 }

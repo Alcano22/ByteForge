@@ -102,6 +102,20 @@ namespace ByteForge
         m_Released.clear();
     }
 
+    void ScriptRuntime::FixedUpdate(const Timestep ts)
+    {
+        SceneTime& time = m_Scene.GetTime();
+        time.BeginFixedStep(ts.GetSeconds());
+
+        for (const auto& [handle, entry] : CollectKeys())
+        {
+            if (IsEnabled(handle, entry))
+                Invoke(handle, entry, "OnFixedUpdate", [ts](ScriptInstance& script) { script.OnFixedUpdate(ts); });
+        }
+
+        time.EndFixedStep();
+    }
+
     void ScriptRuntime::OnActiveChanged(const Entity root)
     {
         if (!m_Running) return;

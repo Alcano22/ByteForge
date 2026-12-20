@@ -23,13 +23,16 @@ namespace ByteForge
             ++m_FrameCount;
         }
 
+        void BeginFixedStep(const f32 seconds) { m_FixedDeltaTime = seconds; }
+        void EndFixedStep() { m_FixedDeltaTime = 0.0f; }
+
         [[nodiscard]] f32 GetTimeScale() const { return m_TimeScale; }
         void SetTimeScale(const f32 scale)
         {
             m_TimeScale = scale > 0.0f ? (scale < MaxTimeScale ? scale : MaxTimeScale) : 0.0f;
         }
 
-        [[nodiscard]] f32 GetDeltaTime() const { return m_DeltaTime; }
+        [[nodiscard]] f32 GetDeltaTime() const { return m_FixedDeltaTime > 0.0f ? m_FixedDeltaTime : m_DeltaTime; }
         [[nodiscard]] f64 GetElapsed() const { return m_Elapsed; }
         [[nodiscard]] f32 GetUnscaledDeltaTime() const { return m_UnscaledDeltaTime; }
         [[nodiscard]] f64 GetUnscaledElapsed() const { return m_UnscaledElapsed; }
@@ -37,6 +40,7 @@ namespace ByteForge
 
     private:
         f32 m_DeltaTime = 0.0f;
+        f32 m_FixedDeltaTime = 0.0f;
         f64 m_Elapsed = 0.0f;
         f32 m_TimeScale = 1.0f;
         f32 m_UnscaledDeltaTime = 0.0f;

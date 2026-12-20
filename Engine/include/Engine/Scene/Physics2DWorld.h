@@ -49,12 +49,7 @@ namespace ByteForge
         void DispatchSensorEvents(const Scene& scene) const;
         void DispatchContactEvents(const Scene& scene) const;
 
-    public:
-        static constexpr f32 FixedTimestep = 1.0f / 60.0f;
-        static constexpr i32 MaxStepsPerFrame = 8;
-
     private:
         b2WorldId m_World;
-        f32 m_Accumulator = 0.0f;
     };
 }
