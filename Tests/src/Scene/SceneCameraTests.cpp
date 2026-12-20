@@ -196,3 +196,33 @@ TEST_CASE("The camera anti-aliasing mode survives the round trip", "[scene][came
     CHECK(loaded.FindEntityByUUID(entity.GetUUID()).GetComponent<CameraComponent>().Tonemap.AntiAliasing ==
           AntiAliasingMode::None);
 }
+
+TEST_CASE("World points and viewport points are converted both ways", "[scene][camera]")
+{
+    CameraComponent settings;
+    settings.OrthographicSize = 5.0f;
+
+    SECTION("orthographic")
+    {
+        const SceneCamera camera = MakeSceneCamera(settings, At({ 3.0f, 4.0f, 0.0f }), Viewport.x / Viewport.y);
+        const glm::vec3 top = WorldToViewportPoint(camera, { 3.0f, 9.0f, 0.0f }, Viewport);
+
+        CheckNear(glm::vec2(top), { 100.0f, 0.0f });
+        CHECK(top.z > 0.0f);
+    }
+
+    SECTION("perspective")
+    {
+        settings.Projection = CameraProjection::Perspective;
+        const SceneCamera camera = MakeSceneCamera(settings, At({ 0.0f, 0.0f, 10.0f }), Viewport.x / Viewport.y);
+
+        const glm::vec3 point = WorldToViewportPoint(camera, { 2.0f, -1.0f, 0.0f }, Viewport);
+        CHECK_THAT(point.z, WithinAbs(10.0, 0.001));
+
+        const glm::vec2 world = ViewportPointToWorld(camera, glm::vec2(point), Viewport);
+        CHECK_THAT(world.x, WithinAbs(2.0, 0.001));
+        CHECK_THAT(world.y, WithinAbs(-1.0, 0.001));
+
+        CHECK(WorldToViewportPoint(camera, { 0.0f, 0.0f, 20.0f }, Viewport).z < 0.0f);
+    }
+}

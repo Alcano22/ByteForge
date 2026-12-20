@@ -7,6 +7,8 @@
 #include "Engine/Scene/Scene.h"
 #include "Engine/Scene/SceneRuntime.h"
 #include "Engine/Scripting/API/ScriptAPI.h"
+#include "Engine/Input/Input.h"
+#include "Engine/UI/GameUI.h"
 
 namespace ByteForge
 {
@@ -27,6 +29,19 @@ namespace ByteForge
         void RectTransformSet(const ScriptCallContext& context, const EntityRef entity, const glm::vec2& value)
         {
             context.Require<RectTransformComponent>(entity).*Value = value;
+        }
+
+        void RectTransformMoveToScreen(const ScriptCallContext& context,
+                                       const EntityRef entity, const glm::vec2& point)
+        {
+            static_cast<void>(context.Require<RectTransformComponent>(entity));
+
+            const glm::vec2 viewSize = Input::GetViewportSize();
+            if (viewSize.x < 1.0f || viewSize.y < 1.0f) return;
+
+            const Entity element = context.Resolve(entity);
+            if (!GameUI::MoveToPoint(element, point, viewSize, Input::GetViewportPixelSize()))
+                throw ScriptError("'{}' is not inside a canvas", element.GetTag());
         }
 
         bool ButtonExists(const ScriptCallContext& context, const EntityRef entity)
@@ -120,6 +135,7 @@ namespace ByteForge
         api.Register<&RectTransformSet<&RectTransformComponent::AnchorMax>>("RectTransform.SetAnchorMax", "Set Anchor Max", Impure, { "Entity", "Anchor" });
         api.Register<&RectTransformGet<&RectTransformComponent::Pivot>>("RectTransform.GetPivot", "Get Pivot", Pure, { "Entity" });
         api.Register<&RectTransformSet<&RectTransformComponent::Pivot>>("RectTransform.SetPivot", "Set Pivot", Impure, { "Entity", "Pivot" });
+        api.Register<&RectTransformMoveToScreen>("RectTransform.MoveToScreen", "Move To Screen", Impure, { "Entity", "Point" });
 
         api.Register<&ButtonExists>("Button.Exists", "Has Button", Pure, { "Entity" });
         api.Register<&ButtonIsInteractable>("Button.IsInteractable", "Is Interactable", Pure, { "Entity" });

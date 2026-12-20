@@ -47,4 +47,10 @@ public sealed class RectTransform : Component
         get => ScriptAPI.RectTransform_GetPivot(Entity.ID);
         set => ScriptAPI.RectTransform_SetPivot(Entity.ID, value);
     }
+
+    /// <summary>
+    /// Moves the pivot to a screen point, as Input.MousePosition and Camera.WorldToScreen return it.
+    /// The element must be inside a canvas.
+    /// </summary>
+    public void MoveToScreen(Vector2 point) => ScriptAPI.RectTransform_MoveToScreen(Entity.ID, point);
 }

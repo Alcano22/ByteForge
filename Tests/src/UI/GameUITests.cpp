@@ -6,6 +6,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <vector>
 
 using namespace ByteForge;
@@ -357,4 +358,31 @@ TEST_CASE("Inactive elements and canvases are left out of the layout", "[ui][act
 
     canvas.SetActive(false);
     CHECK(ComputeLayout(scene, screen).empty());
+}
+
+TEST_CASE("An element can be moved to a point of the viewport", "[ui]")
+{
+    const glm::vec2 view{ 960.0f, 540.0f };
+    const glm::vec2 screen{ 1920.0f, 1080.0f };
+
+    Scene scene;
+    const Entity panel = AddElement(scene, AddCanvas(scene), { .Position = { 100.0f, 50.0f }, .Size = { 400.0f, 300.0f } });
+    const Entity bar = AddElement(scene, panel, {
+        .AnchorMin = { 0.0f, 1.0f },
+        .AnchorMax = { 0.0f, 1.0f },
+        .Size      = { 80.0f, 10.0f }
+    });
+
+    REQUIRE(MoveToPoint(bar, { 240.0f, 135.0f }, view, screen));
+
+    const std::vector<CanvasLayout> layouts = ComputeLayout(scene, screen);
+    REQUIRE(layouts.size() == 1);
+    const auto element = std::ranges::find(layouts.front().Elements, bar, &Element::Handle);
+    REQUIRE(element != layouts.front().Elements.end());
+    CHECK(element->Bounds.GetCenter().x == Approx(480.0f));
+    CHECK(element->Bounds.GetCenter().y == Approx(810.0f));
+
+    const Entity outside = scene.CreateEntity("Outside");
+    outside.AddComponent<RectTransformComponent>();
+    CHECK_FALSE(MoveToPoint(outside, { 0.0f, 0.0f }, view, screen));
 }

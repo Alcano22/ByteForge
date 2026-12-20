@@ -81,6 +81,20 @@ internal static unsafe class ScriptAPI
     private static uint s_TextGetFontSize;
     private static uint s_TextSetFontSize;
 
+    private static uint s_CameraExists;
+    private static uint s_CameraGetPrimary;
+    private static uint s_CameraMakePrimary;
+    private static uint s_CameraGetSize;
+    private static uint s_CameraSetSize;
+    private static uint s_CameraGetFieldOfView;
+    private static uint s_CameraSetFieldOfView;
+    private static uint s_CameraGetBackgroundColor;
+    private static uint s_CameraSetBackgroundColor;
+    private static uint s_CameraWorldToScreen;
+    private static uint s_CameraScreenToWorld;
+    private static uint s_CameraGetRayOrigin;
+    private static uint s_CameraGetRayDirection;
+
     private static uint s_RectTransformExists;
     private static uint s_RectTransformGetPosition;
     private static uint s_RectTransformSetPosition;
@@ -92,6 +106,7 @@ internal static unsafe class ScriptAPI
     private static uint s_RectTransformSetAnchorMax;
     private static uint s_RectTransformGetPivot;
     private static uint s_RectTransformSetPivot;
+    private static uint s_RectTransformMoveToScreen;
 
     private static uint s_ButtonExists;
     private static uint s_ButtonIsInteractable;
@@ -358,6 +373,20 @@ internal static unsafe class ScriptAPI
         s_TextGetFontSize                          = Resolve("Text.GetFontSize",                          "(Entity)->Float",                                                  ref complete);
         s_TextSetFontSize                          = Resolve("Text.SetFontSize",                          "(Entity,Float)->Void",                                             ref complete);
 
+        s_CameraExists                             = Resolve("Camera.Exists",                             "(Entity)->Bool",                                                   ref complete);
+        s_CameraGetPrimary                         = Resolve("Camera.GetPrimary",                         "()->Entity",                                                       ref complete);
+        s_CameraMakePrimary                        = Resolve("Camera.MakePrimary",                        "(Entity)->Void",                                                   ref complete);
+        s_CameraGetSize                            = Resolve("Camera.GetSize",                            "(Entity)->Float",                                                  ref complete);
+        s_CameraSetSize                            = Resolve("Camera.SetSize",                            "(Entity,Float)->Void",                                             ref complete);
+        s_CameraGetFieldOfView                     = Resolve("Camera.GetFieldOfView",                     "(Entity)->Float",                                                  ref complete);
+        s_CameraSetFieldOfView                     = Resolve("Camera.SetFieldOfView",                     "(Entity,Float)->Void",                                             ref complete);
+        s_CameraGetBackgroundColor                 = Resolve("Camera.GetBackgroundColor",                 "(Entity)->Vector4",                                                ref complete);
+        s_CameraSetBackgroundColor                 = Resolve("Camera.SetBackgroundColor",                 "(Entity,Vector4)->Void",                                           ref complete);
+        s_CameraWorldToScreen                      = Resolve("Camera.WorldToScreen",                      "(Entity,Vector3)->Vector3",                                        ref complete);
+        s_CameraScreenToWorld                      = Resolve("Camera.ScreenToWorld",                      "(Entity,Vector2,Float)->Vector2",                                  ref complete);
+        s_CameraGetRayOrigin                       = Resolve("Camera.GetRayOrigin",                       "(Entity,Vector2)->Vector3",                                        ref complete);
+        s_CameraGetRayDirection                    = Resolve("Camera.GetRayDirection",                    "(Entity,Vector2)->Vector3",                                        ref complete);
+
         s_RectTransformExists                      = Resolve("RectTransform.Exists",                      "(Entity)->Bool",                                                   ref complete);
         s_RectTransformGetPosition                 = Resolve("RectTransform.GetPosition",                 "(Entity)->Vector2",                                                ref complete);
         s_RectTransformSetPosition                 = Resolve("RectTransform.SetPosition",                 "(Entity,Vector2)->Void",                                           ref complete);
@@ -369,6 +398,7 @@ internal static unsafe class ScriptAPI
         s_RectTransformSetAnchorMax                = Resolve("RectTransform.SetAnchorMax",                "(Entity,Vector2)->Void",                                           ref complete);
         s_RectTransformGetPivot                    = Resolve("RectTransform.GetPivot",                    "(Entity)->Vector2",                                                ref complete);
         s_RectTransformSetPivot                    = Resolve("RectTransform.SetPivot",                    "(Entity,Vector2)->Void",                                           ref complete);
+        s_RectTransformMoveToScreen                = Resolve("RectTransform.MoveToScreen",                "(Entity,Vector2)->Void",                                           ref complete);
 
         s_ButtonExists                             = Resolve("Button.Exists",                             "(Entity)->Bool",                                                   ref complete);
         s_ButtonIsInteractable                     = Resolve("Button.IsInteractable",                     "(Entity)->Bool",                                                   ref complete);
@@ -671,7 +701,7 @@ internal static unsafe class ScriptAPI
     public static Quaternion Transform_GetRenderRotation(ulong entity) =>
         Call(s_TransformGetRenderRotation, new APIValue { Handle = entity }).Quaternion;
 
-    // SpriteRenderer
+    // Sprite Renderer
 
     public static bool SpriteRenderer_Exists(ulong entity) =>
         Call(s_SpriteRendererExists, new APIValue { Handle = entity }).Bool != 0;
@@ -797,6 +827,46 @@ internal static unsafe class ScriptAPI
     public static void Text_SetFontSize(ulong entity, float size) =>
         Call(s_TextSetFontSize, new APIValue { Handle = entity }, new APIValue { Float = size });
 
+    // Camera
+
+    public static bool Camera_Exists(ulong entity) =>
+        Call(s_CameraExists, new APIValue { Handle = entity }).Bool != 0;
+
+    public static ulong Camera_GetPrimary() => Call(s_CameraGetPrimary).Handle;
+
+    public static void Camera_MakePrimary(ulong entity) => Call(s_CameraMakePrimary, new APIValue { Handle = entity });
+
+    public static float Camera_GetSize(ulong entity) =>
+        Call(s_CameraGetSize, new APIValue { Handle = entity }).Float;
+
+    public static void Camera_SetSize(ulong entity, float size) =>
+        Call(s_CameraSetSize, new APIValue { Handle = entity }, new APIValue { Float = size });
+
+    public static float Camera_GetFieldOfView(ulong entity) =>
+        Call(s_CameraGetFieldOfView, new APIValue { Handle = entity }).Float;
+
+    public static void Camera_SetFieldOfView(ulong entity, float degrees) =>
+        Call(s_CameraSetFieldOfView, new APIValue { Handle = entity }, new APIValue { Float = degrees });
+
+    public static Vector4 Camera_GetBackgroundColor(ulong entity) =>
+        Call(s_CameraGetBackgroundColor, new APIValue { Handle = entity }).Vector4;
+
+    public static void Camera_SetBackgroundColor(ulong entity, Vector4 color) =>
+        Call(s_CameraSetBackgroundColor, new APIValue { Handle = entity }, new APIValue { Vector4 = color });
+
+    public static Vector3 Camera_WorldToScreen(ulong entity, Vector3 world) =>
+        Call(s_CameraWorldToScreen, new APIValue { Handle = entity }, new APIValue { Vector3 = world }).Vector3;
+
+    public static Vector2 Camera_ScreenToWorld(ulong entity, Vector2 point, float planeZ) =>
+        Call(s_CameraScreenToWorld, new APIValue { Handle = entity }, new APIValue { Vector2 = point },
+             new APIValue { Float = planeZ }).Vector2;
+
+    public static Vector3 Camera_GetRayOrigin(ulong entity, Vector2 point) =>
+        Call(s_CameraGetRayOrigin, new APIValue { Handle = entity }, new APIValue { Vector2 = point }).Vector3;
+
+    public static Vector3 Camera_GetRayDirection(ulong entity, Vector2 point) =>
+        Call(s_CameraGetRayDirection, new APIValue { Handle = entity }, new APIValue { Vector2 = point }).Vector3;
+
     // RectTransform
 
     public static bool RectTransform_Exists(ulong entity) =>
@@ -831,6 +901,9 @@ internal static unsafe class ScriptAPI
 
     public static void RectTransform_SetPivot(ulong entity, Vector2 pivot) =>
         Call(s_RectTransformSetPivot, new APIValue { Handle = entity }, new APIValue { Vector2 = pivot });
+
+    public static void RectTransform_MoveToScreen(ulong entity, Vector2 point) =>
+        Call(s_RectTransformMoveToScreen, new APIValue { Handle = entity }, new APIValue { Vector2 = point });
 
     // Button
 

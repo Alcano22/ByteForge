@@ -60,6 +60,9 @@ namespace ByteForge::GameUI
 
     BYTEFORGE_API void SetRect(RectTransformComponent& transform, const Rect& parent, f32 scale, const Rect& rect);
 
+    BYTEFORGE_API bool MoveToPoint(Entity element, const glm::vec2& point,
+                                   const glm::vec2& viewSize, const glm::vec2& screenSize);
+
     [[nodiscard]] BYTEFORGE_API Entity FindPointerTarget(const std::vector<CanvasLayout>& layouts,
                                                          const glm::vec2& point);
 

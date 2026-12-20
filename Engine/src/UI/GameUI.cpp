@@ -272,6 +272,45 @@ namespace ByteForge::GameUI
         transform.Position = (pivot - glm::mix(anchorMin, anchorMax, transform.Pivot)) / safeScale;
     }
 
+    bool MoveToPoint(const Entity element, const glm::vec2& point,
+                     const glm::vec2& viewSize, const glm::vec2& screenSize)
+    {
+        auto* transform = element.TryGetComponent<RectTransformComponent>();
+        if (transform == nullptr || viewSize.x < 1.0f || viewSize.y < 1.0f)
+            return false;
+
+        Entity canvas;
+        for (Entity parent = element.GetParent(); parent.IsValid(); parent = parent.GetParent())
+        {
+            if (parent.HasComponent<CanvasComponent>())
+                canvas = parent;
+        }
+        if (!canvas.IsValid())
+            return false;
+
+        std::vector<Entity> path;
+        for (Entity parent = element.GetParent(); !(parent == canvas); parent = parent.GetParent())
+            path.push_back(parent);
+
+        const f32 scale = ComputeCanvasScale(canvas.GetComponent<CanvasComponent>(), screenSize);
+        Rect area{ .Min = glm::vec2(0.0f), .Max = screenSize };
+        for (const Entity parent : std::views::reverse(path))
+        {
+            const auto* parentTransform = parent.TryGetComponent<RectTransformComponent>();
+            if (parentTransform == nullptr)
+                return false;
+
+            area = ComputeRect(*parentTransform, area, scale);
+        }
+
+        const glm::vec2 anchorMin = area.Min + area.GetSize() * transform->AnchorMin;
+        const glm::vec2 anchorMax = area.Min + area.GetSize() * transform->AnchorMax;
+        const glm::vec2 origin = glm::mix(anchorMin, anchorMax, transform->Pivot);
+
+        transform->Position = (ToScreenPoint(point, viewSize, screenSize) - origin) / scale;
+        return true;
+    }
+
     std::vector<CanvasLayout> ComputeLayout(Scene& scene, const glm::vec2& screenSize)
     {
         std::vector<CanvasLayout> layouts;

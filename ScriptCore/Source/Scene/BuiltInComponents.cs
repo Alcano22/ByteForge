@@ -11,6 +11,7 @@ internal static class BuiltInComponents
     private static readonly Dictionary<Type, Info> s_Types = new()
     {
         [typeof(Transform)]             = new(static _ => true,                       static entity => new Transform(entity)),
+        [typeof(Camera)]                = new(ScriptAPI.Camera_Exists,                static entity => new Camera(entity)),
         [typeof(SpriteRenderer)]        = new(ScriptAPI.SpriteRenderer_Exists,        static entity => new SpriteRenderer(entity)),
         [typeof(Rigidbody2D)]           = new(ScriptAPI.Rigidbody2D_Exists,           static entity => new Rigidbody2D(entity)),
         [typeof(Rigidbody3D)]           = new(ScriptAPI.Rigidbody3D_Exists,           static entity => new Rigidbody3D(entity)),

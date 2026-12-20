@@ -11,6 +11,7 @@
 #include "Scripting/API/ParticleAPI.h"
 #include "Scripting/API/WindowAPI.h"
 #include "Scripting/API/UIAPI.h"
+#include "Scripting/API/CameraAPI.h"
 
 #include <format>
 #include <stdexcept>
@@ -95,6 +96,7 @@ namespace ByteForge
         RegisterInputAPI(*this);
         RegisterWindowAPI(*this);
         RegisterUIAPI(*this);
+        RegisterCameraAPI(*this);
     }
 
     const ScriptAPI& ScriptAPI::Get()

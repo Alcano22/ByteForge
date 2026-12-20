@@ -91,4 +91,14 @@ namespace ByteForge
         const Ray ray = ViewportPointToRay(camera, viewportPoint, viewportSize);
         return glm::vec2(IntersectPlaneZ(ray, planeZ, camera.IsPerspective()).value_or(ray.Origin));
     }
+
+    [[nodiscard]] inline glm::vec3 WorldToViewportPoint(const Camera& camera, const glm::vec3& world,
+                                                        const glm::vec2& viewportSize)
+    {
+        constexpr f32 MinDepth = 1e-6f;
+
+        const glm::vec4 clip = camera.GetViewProjection() * glm::vec4(world, 1.0f);
+        const glm::vec2 ndc = glm::vec2(clip) / (std::abs(clip.w) > MinDepth ? clip.w : MinDepth);
+        return glm::vec3((ndc + 1.0f) * 0.5f * viewportSize, clip.w);
+    }
 }
