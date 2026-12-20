@@ -35,6 +35,7 @@ namespace ByteForge
         virtual void OnContact(ContactEvent event, Entity other) = 0;
         virtual void OnUIEvent(UIEvent event) = 0;
         virtual bool CallFunction(std::string_view) { return false; }
+        virtual void SetScriptId(UUID) {}
 
         [[nodiscard]] virtual std::optional<ScriptValue> GetField(std::string_view) const { return std::nullopt; }
         virtual bool SetField(std::string_view, const ScriptValue&) { return false; }
@@ -54,6 +55,8 @@ namespace ByteForge
         [[nodiscard]] virtual std::vector<std::string> GetClassNames() const = 0;
         [[nodiscard]] virtual bool HasClass(std::string_view className) const = 0;
         [[nodiscard]] virtual std::span<const ScriptFieldInfo> GetFields(std::string_view) const { return {}; }
+        [[nodiscard]] virtual std::vector<std::string> GetFunctions(std::string_view) const { return {}; }
+        [[nodiscard]] virtual std::vector<std::string> GetEvents(std::string_view) const { return {}; }
         [[nodiscard]] virtual std::string GetDisplayName(const std::string_view className) const
         {
             return std::string(className);

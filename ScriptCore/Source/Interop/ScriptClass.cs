@@ -189,8 +189,11 @@ internal sealed class ScriptClass
 {
     public Type Type { get; }
     public IReadOnlyList<ScriptField> Fields { get; }
+    public IReadOnlyList<MethodInfo> Functions { get; }
+    public IReadOnlyList<FieldInfo> Events { get; }
 
     private readonly Dictionary<string, ScriptField> _fieldsByName;
+    private readonly Dictionary<string, MethodInfo> _functionsByName;
 
     public ScriptClass(Type type)
     {
@@ -205,9 +208,25 @@ internal sealed class ScriptClass
                      .ToArray();
 
         _fieldsByName = Fields.ToDictionary(field => field.Name);
+
+        Functions = type.GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                        .Where(IsCallable)
+                        .DistinctBy(method => method.Name)
+                        .OrderBy(method => method.MetadataToken)
+                        .ToArray();
+
+        _functionsByName = Functions.ToDictionary(method => method.Name);
+
+        Events = type.GetFields(BindingFlags.Public | BindingFlags.Instance)
+                     .Where(field => field.FieldType == typeof(ScriptEvent))
+                     .OrderBy(field => field.MetadataToken)
+                     .DistinctBy(field => field.Name)
+                     .ToArray();
     }
 
     public ScriptField? FindField(string name) => _fieldsByName.GetValueOrDefault(name);
+
+    public MethodInfo? FindFunction(string name) => _functionsByName.GetValueOrDefault(name);
 
     public object? CreateDefaults()
     {
@@ -220,4 +239,10 @@ internal sealed class ScriptClass
             return null;
         }
     }
+
+    private static bool IsCallable(MethodInfo method) =>
+        method.ReturnType == typeof(void) &&
+        method.GetParameters().Length == 0 &&
+        method is { IsSpecialName: false, IsGenericMethodDefinition: false } &&
+        method.DeclaringType!.IsSubclassOf(typeof(ScriptBehaviour));
 }

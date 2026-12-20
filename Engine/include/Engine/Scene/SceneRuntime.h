@@ -9,6 +9,7 @@
 #include <glm/glm.hpp>
 
 #include <optional>
+#include <string_view>
 #include <vector>
 
 namespace ByteForge
@@ -40,6 +41,7 @@ namespace ByteForge
         void PlayClipAtPoint(UUID clip, const glm::vec3& position, f32 volume = 1.0f);
 
         void ClickButton(Entity button);
+        void InvokeScriptEvent(UUID entity, UUID script, std::string_view event);
 
         [[nodiscard]] ScriptInstance* FindScriptInstance(Entity entity, UUID entry) const;
 

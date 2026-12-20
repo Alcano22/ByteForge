@@ -110,6 +110,12 @@ namespace ByteForge
         m_Scripts->ClickButton(button);
     }
 
+    void SceneRuntime::InvokeScriptEvent(const UUID entity, const UUID script, const std::string_view event)
+    {
+        if (m_Scripts)
+            m_Scripts->InvokeScriptEvent(entity, script, event);
+    }
+
     ScriptInstance* SceneRuntime::FindScriptInstance(const Entity entity, const UUID entry) const
     {
         return m_Scripts ? m_Scripts->FindInstance(entity.GetHandle(), entry) : nullptr;

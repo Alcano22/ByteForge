@@ -322,3 +322,32 @@ TEST_CASE_METHOD(RuntimeFixture, "A button calls functions on other entities", "
     CHECK_NOTHROW(Runtime().ClickButton(button));
     CHECK(s_Plays == 1);
 }
+
+TEST_CASE_METHOD(RuntimeFixture, "Native scripts list the functions they were registered with", "[scene][runtime]")
+{
+    NativeScripts::Register<MenuScript>("MenuScript", { { "Play", &MenuScript::Play } });
+
+    CHECK(Scripts.GetFunctions("MenuScript") == std::vector<std::string>{ "Play" });
+    CHECK(Scripts.GetFunctions("Unknown").empty());
+}
+
+TEST_CASE_METHOD(RuntimeFixture, "A script event calls its functions", "[scene][runtime][scripting]")
+{
+    NativeScripts::Register<MenuScript>("MenuScript", { { "Play", &MenuScript::Play } });
+    s_Plays = 0;
+
+    const Entity owner = World.CreateEntity("Owner");
+    ScriptEntry& script = owner.AddComponent<ScriptComponent>().Add("MenuScript");
+    script.Events["OnDeath"].Calls = {
+            { .Target = EntityRef{ owner.GetUUID() }, .Script = "MenuScript", .Function = "Play" }
+    };
+    const UUID scriptId = script.Id;
+
+    World.OnRuntimeStart();
+    Runtime().InvokeScriptEvent(owner.GetUUID(), scriptId, "OnDeath");
+    CHECK(s_Plays == 1);
+
+    Runtime().InvokeScriptEvent(owner.GetUUID(), scriptId, "Unknown");
+    Runtime().InvokeScriptEvent(UUID(), scriptId, "OnDeath");
+    CHECK(s_Plays == 1);
+}

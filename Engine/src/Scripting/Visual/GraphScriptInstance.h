@@ -23,6 +23,7 @@ namespace ByteForge
         void OnFixedUpdate(Timestep ts) override;
         void OnContact(ContactEvent event, Entity other) override;
         void OnUIEvent(UIEvent event) override;
+        bool CallFunction(std::string_view name) override;
 
         [[nodiscard]] std::optional<ScriptValue> GetField(std::string_view name) const override;
         bool SetField(std::string_view name, const ScriptValue& value) override;

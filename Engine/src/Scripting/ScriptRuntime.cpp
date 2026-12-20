@@ -180,6 +180,17 @@ namespace ByteForge
         }
     }
 
+    void ScriptRuntime::InvokeScriptEvent(const UUID entity, const UUID script, const std::string_view event)
+    {
+        const Entity owner = m_Scene.FindEntityByUUID(entity);
+        const auto* component = owner.TryGetComponent<ScriptComponent>();
+        const ScriptEntry* entry = component != nullptr ? component->Find(script) : nullptr;
+        if (entry == nullptr) return;
+
+        if (const auto it = entry->Events.find(event); it != entry->Events.end())
+            InvokeEvent(it->second, owner.GetTag());
+    }
+
     ScriptInstance* ScriptRuntime::FindInstance(const entt::entity handle, const UUID entry) const
     {
         const Instance* instance = const_cast<ScriptRuntime*>(this)->FindMutable(handle, entry);
@@ -302,6 +313,7 @@ namespace ByteForge
             try
             {
                 instance.Script = backend->CreateInstance(className, entity);
+                instance.Script->SetScriptId(entryId);
             } catch (const std::exception& e)
             {
                 instance.Failed = true;

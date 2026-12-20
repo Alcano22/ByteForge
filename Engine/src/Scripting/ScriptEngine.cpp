@@ -100,6 +100,18 @@ namespace ByteForge
         return backend != nullptr ? backend->GetFields(className) : std::span<const ScriptFieldInfo>{};
     }
 
+    std::vector<std::string> ScriptEngine::GetFunctions(const std::string_view className) const
+    {
+        const ScriptBackend* backend = FindBackend(className);
+        return backend != nullptr ? backend->GetFunctions(className) : std::vector<std::string>{};
+    }
+
+    std::vector<std::string> ScriptEngine::GetEvents(const std::string_view className) const
+    {
+        const ScriptBackend* backend = FindBackend(className);
+        return backend != nullptr ? backend->GetEvents(className) : std::vector<std::string>{};
+    }
+
     void ScriptEngine::OnRuntimeStart(Scene& scene) const
     {
         for (const auto& backend : m_Backends)

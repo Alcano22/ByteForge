@@ -22,6 +22,9 @@ namespace ByteForge
 
             void (CORECLR_DELEGATE_CALLTYPE* GetClassNames)(void (*sink)(const char*, void*), void* userData) = nullptr;
             void (CORECLR_DELEGATE_CALLTYPE* GetClassFields)(const char* className, FieldSink sink, void* userData) = nullptr;
+            void (CORECLR_DELEGATE_CALLTYPE* GetClassFunctions)(const char* className, void (*sink)(const char*, void*), void* userData) = nullptr;
+            void (CORECLR_DELEGATE_CALLTYPE* GetClassEvents)(const char* className, void (*sink)(const char*, void*), void* userData) = nullptr;
+            i32 (CORECLR_DELEGATE_CALLTYPE* BindEvents)(void* instance, u64 script) = nullptr;
             i32 (CORECLR_DELEGATE_CALLTYPE* GetField)(void* instance, const char* name, FieldSink sink, void* userData) = nullptr;
             i32 (CORECLR_DELEGATE_CALLTYPE* SetField)(void* instance, const char* name, i32 type, const void* value) = nullptr;
             void* (CORECLR_DELEGATE_CALLTYPE* CreateInstance)(const char* className, u64 entity) = nullptr;
@@ -36,6 +39,7 @@ namespace ByteForge
             i32 (CORECLR_DELEGATE_CALLTYPE* OnFixedUpdate)(void* instance, f32 deltaTime) = nullptr;
             i32 (CORECLR_DELEGATE_CALLTYPE* OnContact)(void* instance, i32 event, u64 other) = nullptr;
             i32 (CORECLR_DELEGATE_CALLTYPE* OnUIEvent)(void* instance, i32 event) = nullptr;
+            i32 (CORECLR_DELEGATE_CALLTYPE* CallFunction)(void* instance, const char* name) = nullptr;
         };
 
         CSharpScriptBackend(const DotNetInstallation& dotnet, const fs::path& scriptCoreDirectory);
@@ -43,7 +47,9 @@ namespace ByteForge
         [[nodiscard]] std::string_view GetName() const override { return "C#"; }
         [[nodiscard]] std::vector<std::string> GetClassNames() const override;
         [[nodiscard]] bool HasClass(std::string_view className) const override;
-        [[nodiscard]] std::span<const ScriptFieldInfo> GetFields(std::string_view) const override;
+        [[nodiscard]] std::span<const ScriptFieldInfo> GetFields(std::string_view className) const override;
+        [[nodiscard]] std::vector<std::string> GetFunctions(std::string_view className) const override;
+        [[nodiscard]] std::vector<std::string> GetEvents(std::string_view className) const override;
 
         [[nodiscard]] Scope<ScriptInstance> CreateInstance(std::string_view className, Entity entity) override;
 
@@ -57,8 +63,15 @@ namespace ByteForge
         void RefreshClasses();
 
     private:
+        struct ClassInfo
+        {
+            std::vector<ScriptFieldInfo> Fields;
+            std::vector<std::string> Functions;
+            std::vector<std::string> Events;
+        };
+
         DotNetHost m_Host;
         ManagedFunctions m_Functions;
-        std::map<std::string, std::vector<ScriptFieldInfo>, std::less<>> m_Classes;
+        std::map<std::string, ClassInfo, std::less<>> m_Classes;
     };
 }

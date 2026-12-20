@@ -33,6 +33,12 @@ namespace ByteForge
                     reference.Id = it->second;
             };
 
+            const auto remapEvent = [&remapReference](ScriptEvent& event)
+            {
+                for (ScriptEventCall& call : event.Calls)
+                    remapReference(call.Target);
+            };
+
             if (auto* component = root.TryGetComponent<ScriptComponent>())
             {
                 for (ScriptEntry& script : component->Scripts)
@@ -42,14 +48,14 @@ namespace ByteForge
                         if (auto* reference = std::get_if<EntityRef>(&value))
                             remapReference(*reference);
                     }
+
+                    for (auto& [name, event] : script.Events)
+                        remapEvent(event);
                 }
             }
 
             if (auto* button = root.TryGetComponent<ButtonComponent>())
-            {
-                for (ScriptEventCall& call : button->OnClick.Calls)
-                    remapReference(call.Target);
-            }
+                remapEvent(button->OnClick);
 
             for (const Entity child : scene.GetChildren(root))
                 RemapSubtreeReferences(scene, child, remap);

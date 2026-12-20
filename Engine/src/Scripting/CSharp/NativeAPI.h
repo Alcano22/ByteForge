@@ -14,5 +14,7 @@ namespace ByteForge
         u32 (*Api_FindFunction)(const char* id, const char* signature);
         i32 (*Api_Invoke)(u32 function, const void* arguments, i32 argumentCount, void* result);
         const char* (*Api_GetLastError)();
+
+        void (*InvokeEvent)(u64 entity, u64 script, const char* event);
     };
 }

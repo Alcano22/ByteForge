@@ -63,6 +63,7 @@ namespace ByteForge
         std::vector<u32> Arguments;
         std::vector<ScriptValue> InitialSlots;
         std::array<std::optional<GraphEntry>, GraphEventCount> Events;
+        std::map<std::string, u32, std::less<>> Functions;
 
         std::map<std::string, u32, std::less<>> VariableSlots;
         std::vector<ScriptFieldInfo> Fields;

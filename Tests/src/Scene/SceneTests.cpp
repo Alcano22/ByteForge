@@ -652,3 +652,28 @@ TEST_CASE("Duplicated buttons call the copy of their target", "[scene][ui]")
     CHECK(calls[0].Target.Id == copy.GetUUID());
     CHECK(calls[1].Target.Id == outside.GetUUID());
 }
+
+TEST_CASE("Script events are saved and follow a duplicate", "[scene][serializer][scripting]")
+{
+    Scene scene;
+    const Entity enemy = scene.CreateEntity("Enemy");
+    ScriptEntry& script = enemy.AddComponent<ScriptComponent>().Add("Health");
+    script.Events["OnDeath"].Calls = {
+            { .Target = EntityRef{ enemy.GetUUID() }, .Script = "Loot", .Function = "Drop" }
+    };
+    script.Events["OnHeal"] = {};
+
+    Scene loaded;
+    SceneSerializer::Deserialize(loaded, SceneSerializer::Serialize(scene));
+
+    const Entity read = loaded.FindEntityByUUID(enemy.GetUUID());
+    REQUIRE(read.IsValid());
+    const ScriptEntry& readScript = read.GetComponent<ScriptComponent>().Scripts.front();
+    REQUIRE(readScript.Events.contains("OnDeath"));
+    CHECK_FALSE(readScript.Events.contains("OnHeal"));
+    CHECK(readScript.Events.at("OnDeath").Calls.front().Function == "Drop");
+
+    const Entity copy = scene.DuplicateEntity(enemy);
+    const ScriptEntry& copied = copy.GetComponent<ScriptComponent>().Scripts.front();
+    CHECK(copied.Events.at("OnDeath").Calls.front().Target.Id == copy.GetUUID());
+}

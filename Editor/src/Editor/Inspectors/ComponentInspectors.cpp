@@ -1,4 +1,5 @@
 #include "Editor/Inspectors/ComponentInspectors.h"
+#include "Editor/Inspectors/ScriptEventField.h"
 #include "Editor/EditorContext.h"
 #include "Editor/EditorWidgets.h"
 #include "Editor/Panels/TilePalettePanel.h"
@@ -1007,6 +1008,9 @@ namespace ByteForge
 
             if (!entity.HasComponent<ImageComponent>())
                 ImGui::TextDisabled("Add an Image to see the button and its tint");
+
+            ImGui::Spacing();
+            EditorUI::ScriptEventField("On Click", button.OnClick, entity.GetScene());
 
             if (!entity.GetScene().IsRunning()) return;
 

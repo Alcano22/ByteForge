@@ -38,6 +38,18 @@ namespace ByteForge
              : std::span<const ScriptFieldInfo>{};
     }
 
+    std::vector<std::string> GraphScriptBackend::GetFunctions(const std::string_view className) const
+    {
+        const GraphClass* graphClass = Find(className);
+        if (graphClass == nullptr || !graphClass->Program)
+            return {};
+
+        std::vector<std::string> names;
+        for (const auto& [name, instruction] : graphClass->Program->Functions)
+            names.push_back(name);
+        return names;
+    }
+
     std::string GraphScriptBackend::GetDisplayName(const std::string_view className) const
     {
         const GraphClass* graphClass = Find(className);

@@ -38,6 +38,7 @@ namespace ByteForge
 
         void ClickButton(Entity button);
         void InvokeEvent(const ScriptEvent& event, const std::string& source);
+        void InvokeScriptEvent(UUID entity, UUID script, std::string_view event);
 
         [[nodiscard]] ScriptInstance* FindInstance(entt::entity handle, UUID entry) const;
 

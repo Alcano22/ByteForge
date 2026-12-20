@@ -75,6 +75,7 @@ add_executable(Editor
         src/Editor/Inspectors/ComponentOrdering.cpp
         src/Editor/Inspectors/AudioSourcePreview.cpp
         src/Editor/Inspectors/ParticleSystemInspector.cpp
+        src/Editor/Inspectors/ScriptEventField.cpp
         src/Editor/Previews/TexturePreview.cpp
         src/Editor/Previews/AudioClipPreview.cpp
         src/Editor/Previews/AssetPreviewArea.cpp

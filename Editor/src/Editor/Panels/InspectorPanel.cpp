@@ -225,7 +225,10 @@ namespace ByteForge
                 if (inspector != nullptr)
                     inspector->Reset(entity);
                 else
+                {
                     script->Fields.clear();
+                    script->Events.clear();
+                }
             }
 
             if (ImGui::MenuItem("Remove Component", nullptr, false, removable))

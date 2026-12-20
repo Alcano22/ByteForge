@@ -54,6 +54,14 @@ namespace ByteForge
             } catch (...) {}
         }
 
+        void CollectName(const char* name, void* userData)
+        {
+            try
+            {
+                static_cast<std::vector<std::string>*>(userData)->emplace_back(name);
+            } catch (...) {}
+        }
+
         void ReceiveField(const char*, const i32 type, const void* value, void* userData)
         {
             if (!IsValidFieldType(type)) return;
@@ -95,6 +103,21 @@ namespace ByteForge
             {
                 Check(m_Functions.OnUIEvent(m_Handle, static_cast<i32>(event)));
             }
+
+            bool CallFunction(const std::string_view name) override
+            {
+                constexpr i32 NotFound = 2;
+
+                const std::string functionName(name);
+                const i32 result = m_Functions.CallFunction(m_Handle, functionName.c_str());
+                if (result == NotFound)
+                    return false;
+
+                Check(result);
+                return true;
+            }
+
+            void SetScriptId(const UUID id) override { Check(m_Functions.BindEvents(m_Handle, static_cast<u64>(id))); }
 
             std::optional<ScriptValue> GetField(const std::string_view name) const override
             {
@@ -145,6 +168,9 @@ namespace ByteForge
 
         resolve(m_Functions.GetClassNames,              ScriptHostType, "GetClassNames");
         resolve(m_Functions.GetClassFields,             ScriptHostType, "GetClassFields");
+        resolve(m_Functions.GetClassFunctions,          ScriptHostType, "GetClassFunctions");
+        resolve(m_Functions.GetClassEvents,             ScriptHostType, "GetClassEvents");
+        resolve(m_Functions.BindEvents,                 ScriptHostType, "BindEvents");
         resolve(m_Functions.GetField,                   ScriptHostType, "GetField");
         resolve(m_Functions.SetField,                   ScriptHostType, "SetField");
         resolve(m_Functions.CreateInstance,             ScriptHostType, "CreateInstance");
@@ -159,6 +185,7 @@ namespace ByteForge
         resolve(m_Functions.OnFixedUpdate,              ScriptHostType, "OnFixedUpdate");
         resolve(m_Functions.OnContact,                  ScriptHostType, "OnContact");
         resolve(m_Functions.OnUIEvent,                  ScriptHostType, "OnUIEvent");
+        resolve(m_Functions.CallFunction,               ScriptHostType, "CallFunction");
 
         const NativeAPI api = ScriptGlue::CreateNativeAPI();
         if (const i32 result = initialize(&api); result != 0)
@@ -174,14 +201,19 @@ namespace ByteForge
 
         m_Classes.clear();
         for (const std::string& name : names)
-            m_Functions.GetClassFields(name.c_str(), &CollectField, &m_Classes[name]);
+        {
+            ClassInfo& info = m_Classes[name];
+            m_Functions.GetClassFields(name.c_str(), &CollectField, &info.Fields);
+            m_Functions.GetClassFunctions(name.c_str(), &CollectName, &info.Functions);
+            m_Functions.GetClassEvents(name.c_str(), &CollectName, &info.Events);
+        }
     }
 
     std::vector<std::string> CSharpScriptBackend::GetClassNames() const
     {
         std::vector<std::string> names;
         names.reserve(m_Classes.size());
-        for (const auto& [name, fields] : m_Classes)
+        for (const auto& [name, info] : m_Classes)
             names.push_back(name);
         return names;
     }
@@ -194,8 +226,20 @@ namespace ByteForge
     std::span<const ScriptFieldInfo> CSharpScriptBackend::GetFields(const std::string_view className) const
     {
         const auto it = m_Classes.find(className);
-        return it != m_Classes.end() ? std::span<const ScriptFieldInfo>(it->second)
+        return it != m_Classes.end() ? std::span<const ScriptFieldInfo>(it->second.Fields)
                                      : std::span<const ScriptFieldInfo>{};
+    }
+
+    std::vector<std::string> CSharpScriptBackend::GetFunctions(const std::string_view className) const
+    {
+        const auto it = m_Classes.find(className);
+        return it != m_Classes.end() ? it->second.Functions : std::vector<std::string>{};
+    }
+
+    std::vector<std::string> CSharpScriptBackend::GetEvents(const std::string_view className) const
+    {
+        const auto it = m_Classes.find(className);
+        return it != m_Classes.end() ? it->second.Events : std::vector<std::string>{};
     }
 
     Scope<ScriptInstance> CSharpScriptBackend::CreateInstance(const std::string_view className, const Entity entity)

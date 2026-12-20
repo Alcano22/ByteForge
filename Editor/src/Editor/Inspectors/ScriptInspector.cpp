@@ -1,4 +1,5 @@
 #include "Editor/Inspectors/ScriptInspector.h"
+#include "Editor/Inspectors/ScriptEventField.h"
 #include "Editor/AssetPayload.h"
 #include "Editor/EditorWidgets.h"
 #include "Editor/Overloaded.h"
@@ -131,7 +132,8 @@ namespace ByteForge::EditorUI
         void DrawFields(const Entity entity, ScriptEntry& script, Selection& selection)
         {
             const std::span<const ScriptFieldInfo> fields = ScriptEngine::Get().GetFields(script.ClassName);
-            if (fields.empty())
+            const std::vector<std::string> events = ScriptEngine::Get().GetEvents(script.ClassName);
+            if (fields.empty() && events.empty())
             {
                 ImGui::TextDisabled("No editable fields");
                 return;
@@ -151,6 +153,18 @@ namespace ByteForge::EditorUI
                 else
                     DrawStoredField(script, field, label.c_str(), scene, selection);
 
+                ImGui::PopID();
+            }
+
+            for (const std::string& name : events)
+            {
+                const auto stored = script.Events.find(name);
+                ScriptEvent event = stored != script.Events.end() ? stored->second : ScriptEvent{};
+
+                ImGui::Spacing();
+                ImGui::PushID(name.c_str());
+                if (ScriptEventField(NicifyString(name).c_str(), event, scene))
+                    script.Events.insert_or_assign(name, std::move(event));
                 ImGui::PopID();
             }
         }

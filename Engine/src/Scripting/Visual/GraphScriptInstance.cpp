@@ -79,6 +79,16 @@ namespace ByteForge
         }
     }
 
+    bool GraphScriptInstance::CallFunction(const std::string_view name)
+    {
+        const auto it = m_Program->Functions.find(name);
+        if (it == m_Program->Functions.end())
+            return false;
+
+        Run(it->second);
+        return true;
+    }
+
     std::optional<ScriptValue> GraphScriptInstance::GetField(const std::string_view name) const
     {
         const auto it = m_Program->VariableSlots.find(name);

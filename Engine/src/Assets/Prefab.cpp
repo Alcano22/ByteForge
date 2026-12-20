@@ -207,15 +207,11 @@ namespace ByteForge
         }
 
         template<typename Fn>
-        void ForEachEventTarget(nlohmann::json& entity, Fn&& fn)
+        void ForEachCallTarget(nlohmann::json& calls, Fn&& fn)
         {
-            const auto button = entity.find(ButtonKey());
-            if (button == entity.end() || !button->is_object()) return;
+            if (!calls.is_array()) return;
 
-            const auto calls = button->find("onClick");
-            if (calls == button->end() || !calls->is_array()) return;
-
-            for (nlohmann::json& call : *calls)
+            for (nlohmann::json& call : calls)
             {
                 if (!call.is_object()) continue;
 
@@ -224,20 +220,41 @@ namespace ByteForge
             }
         }
 
+        template<typename Fn>
+        void ForEachButtonEventTarget(nlohmann::json& entity, Fn&& fn)
+        {
+            const auto button = entity.find(ButtonKey());
+            if (button == entity.end() || !button->is_object()) return;
+
+            if (const auto calls = button->find("onClick"); calls != button->end())
+                ForEachCallTarget(*calls, fn);
+        }
+
+        template<typename Fn>
+        void ForEachScriptEventTarget(nlohmann::json& script, Fn&& fn)
+        {
+            const auto events = script.find("events");
+            if (events == script.end() || !events->is_object()) return;
+
+            for (nlohmann::json& calls : *events)
+                ForEachCallTarget(calls, fn);
+        }
+
         nlohmann::json MakeComparable(nlohmann::json entity, const std::unordered_map<UUID, UUID>* toSource)
         {
             entity.erase("uuid");
             entity.erase("parent");
             entity.erase(InstanceKey());
 
-            if (toSource != nullptr)
+            const auto mapToSource = [toSource](nlohmann::json& reference)
             {
-                ForEachEventTarget(entity, [&](nlohmann::json& target)
-                {
-                    if (const auto it = toSource->find(UUID(target.get<u64>())); it != toSource->end())
-                        target = static_cast<u64>(it->second);
-                });
-            }
+                if (toSource == nullptr) return;
+
+                if (const auto it = toSource->find(UUID(reference.get<u64>())); it != toSource->end())
+                    reference = static_cast<u64>(it->second);
+            };
+
+            ForEachButtonEventTarget(entity, mapToSource);
 
             const auto scripts = entity.find(ScriptKey());
             if (scripts != entity.end() && scripts->is_array())
@@ -253,14 +270,11 @@ namespace ByteForge
                     script.erase("id");
                     script["index"] = index++;
 
-                    if (toSource != nullptr)
+                    ForEachEntityReference(script, [&](const std::string&, nlohmann::json& reference)
                     {
-                        ForEachEntityReference(script, [&](const std::string&, nlohmann::json& reference)
-                        {
-                            if (const auto it = toSource->find(UUID(reference.get<u64>())); it != toSource->end())
-                                reference = static_cast<u64>(it->second);
-                        });
-                    }
+                        mapToSource(reference);
+                    });
+                    ForEachScriptEventTarget(script, mapToSource);
 
                     byId[id] = std::move(script);
                 }
@@ -508,6 +522,15 @@ namespace ByteForge
             nlohmann::json comparable = MakeComparable(fileEntity, nullptr);
             comparable.merge_patch(patch);
 
+            const auto clearOutside = [&](nlohmann::json& target)
+            {
+                const u64 value = target.get<u64>();
+                if (value == 0 || prefabIds.contains(value)) return;
+
+                CORE_WARN("Prefab '{}': an event targets an entity outside the prefab and is cleared", prefabName);
+                target = u64{ 0 };
+            };
+
             if (const auto scripts = comparable.find(ScriptKey()); scripts != comparable.end() && scripts->is_object())
             {
                 for (auto& [id, script] : scripts->items())
@@ -521,17 +544,12 @@ namespace ByteForge
                                   prefabName, field);
                         reference = u64{ 0 };
                     });
+
+                    ForEachScriptEventTarget(script, clearOutside);
                 }
             }
 
-            ForEachEventTarget(comparable, [&](nlohmann::json& target)
-            {
-                const u64 value = target.get<u64>();
-                if (value == 0 || prefabIds.contains(value)) return;
-
-                CORE_WARN("Prefab '{}': an event targets an entity outside the prefab and is cleared", prefabName);
-                target = u64{ 0 };
-            });
+            ForEachButtonEventTarget(comparable, clearOutside);
 
             nlohmann::json result = MakeEntityJson(std::move(comparable));
             result["uuid"] = fileEntity.at("uuid");

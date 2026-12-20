@@ -181,6 +181,85 @@ internal static unsafe class ScriptHost
     }
 
     [UnmanagedCallersOnly]
+    public static void GetClassFunctions(byte* className, delegate* unmanaged<byte*, void*, void> sink, void* userData)
+    {
+        try
+        {
+            string name = Marshal.PtrToStringUTF8((IntPtr)className) ?? string.Empty;
+            if (!s_Classes.TryGetValue(name, out ScriptClass? scriptClass)) return;
+
+            foreach (MethodInfo function in scriptClass.Functions)
+            {
+                using var text = new Utf8String(function.Name);
+                sink(text.Pointer, userData);
+            }
+        } catch (Exception e)
+        {
+            Log.Error($"Could not list script functions: {e}");
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    public static void GetClassEvents(byte* className, delegate* unmanaged<byte*, void*, void> sink, void* userData)
+    {
+        try
+        {
+            string name = Marshal.PtrToStringUTF8((IntPtr)className) ?? string.Empty;
+            if (!s_Classes.TryGetValue(name, out ScriptClass? scriptClass)) return;
+
+            foreach (FieldInfo field in scriptClass.Events)
+            {
+                using var text = new Utf8String(field.Name);
+                sink(text.Pointer, userData);
+            }
+        } catch (Exception e)
+        {
+            Log.Error($"Could not list script events: {e}");
+        }
+    }
+
+    /// <summary>Connects the event fields of a script with the calls from the inspector.</summary>
+    [UnmanagedCallersOnly]
+    public static int BindEvents(IntPtr instance, ulong scriptId)
+    {
+        try
+        {
+            ScriptBehaviour script = GetScript(instance);
+            if (!s_Classes.TryGetValue(script.GetType().FullName!, out ScriptClass? scriptClass))
+                return 0;
+
+            foreach (FieldInfo field in scriptClass.Events)
+            {
+                if (field.GetValue(script) is not ScriptEvent scriptEvent)
+                {
+                    scriptEvent = new ScriptEvent();
+                    field.SetValue(script, scriptEvent);
+                }
+
+                ulong entity = script.Entity.ID;
+                string name = field.Name;
+                ScriptEvent bound = scriptEvent;
+                bound.Bind(() =>
+                {
+                    InvokeNativeEvent(entity, scriptId, name);
+                    bound.Raise();
+                });
+            }
+            return 0;
+        } catch (Exception e)
+        {
+            Native.ReportException(e);
+            return 1;
+        }
+    }
+
+    private static void InvokeNativeEvent(ulong entity, ulong scriptId, string name)
+    {
+        using var text = new Utf8String(name);
+        Native.Api.InvokeEvent(entity, scriptId, text.Pointer);
+    }
+
+    [UnmanagedCallersOnly]
     public static IntPtr CreateInstance(byte* className, ulong entity)
     {
         try
@@ -288,6 +367,29 @@ internal static unsafe class ScriptHost
     [UnmanagedCallersOnly]
     public static int OnUIEvent(IntPtr instance, int uiEvent) =>
         Invoke(instance, uiEvent, static (script, e) => script.InvokeUIEvent(e));
+
+    /// <summary>Returns 0 on success, 1 after an exception and 2 if there is no such function.</summary>
+    [UnmanagedCallersOnly]
+    public static int CallFunction(IntPtr instance, byte* name)
+    {
+        try
+        {
+            ScriptBehaviour script = GetScript(instance);
+            string functionName = Marshal.PtrToStringUTF8((IntPtr)name) ?? string.Empty;
+
+            MethodInfo? function = s_Classes.TryGetValue(script.GetType().FullName!, out ScriptClass? scriptClass)
+                                 ? scriptClass.FindFunction(functionName) : null;
+            if (function == null)
+                return 2;
+
+            function.Invoke(script, BindingFlags.DoNotWrapExceptions, null, null, null);
+            return 0;
+        } catch (Exception e)
+        {
+            Native.ReportException(e);
+            return 1;
+        }
+    }
 
     private static ScriptBehaviour GetScript(IntPtr instance) =>
         (ScriptBehaviour)GCHandle.FromIntPtr(instance).Target!;

@@ -76,6 +76,19 @@ namespace ByteForge
         return GetNativeScriptFactories().contains(className);
     }
 
+    std::vector<std::string> NativeScriptBackend::GetFunctions(const std::string_view className) const
+    {
+        const NativeScriptFactories& factories = GetNativeScriptFactories();
+        const auto it = factories.find(className);
+        if (it == factories.end())
+            return {};
+
+        std::vector<std::string> names;
+        for (const auto& [name, function] : it->second.Callable)
+            names.push_back(name);
+        return names;
+    }
+
     Scope<ScriptInstance> NativeScriptBackend::CreateInstance(const std::string_view className, const Entity entity)
     {
         const NativeScriptFactories& factories = GetNativeScriptFactories();

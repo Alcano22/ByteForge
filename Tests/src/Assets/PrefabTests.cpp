@@ -235,3 +235,22 @@ TEST_CASE_METHOD(PrefabFixture, "Button events inside a prefab are no override",
     const std::string path = Prefab::ComponentOverridePath(ComponentTypeId<ButtonComponent>());
     CHECK_FALSE(Prefab::IsOverridden(Prefab::GetOverrides(instance), path));
 }
+
+TEST_CASE_METHOD(PrefabFixture, "Script events inside a prefab are no override", "[assets][prefab][scripting]")
+{
+    ScriptEntry& script = Source.AddComponent<ScriptComponent>().Add("Health");
+    script.Events["OnDeath"].Calls = {
+            { .Target = EntityRef{ Source.GetUUID() }, .Script = "Loot", .Function = "Drop" }
+    };
+    Tests::RequireSuccess(Prefab::Save(Handle, Source));
+
+    const Entity instance = Instantiate();
+    ScriptEntry& copied = instance.GetComponent<ScriptComponent>().Scripts.front();
+    CHECK(copied.Events.at("OnDeath").Calls.front().Target.Id == instance.GetUUID());
+
+    const std::string path = Prefab::ScriptOverridePath(static_cast<u64>(copied.Id));
+    CHECK_FALSE(Prefab::IsOverridden(Prefab::GetOverrides(instance), path));
+
+    copied.Events["OnDeath"].Calls.clear();
+    CHECK(Prefab::IsOverridden(Prefab::GetOverrides(instance), path));
+}

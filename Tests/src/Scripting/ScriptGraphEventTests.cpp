@@ -256,3 +256,28 @@ TEST_CASE("Pasting an event node into another graph brings its declaration along
     CHECK(again->Nodes.empty());
     CHECK(again->SkippedEvents == 1);
 }
+
+TEST_CASE("Custom events and functions without inputs can be called from outside", "[scripting][graph][events]")
+{
+    GraphFixture fixture;
+    GraphBuilder builder;
+    const UUID shown = builder.Variable("Shown", 0);
+
+    const UUID show = builder.Add(CustomEventNode{ DeclareEvent(builder, "Show") });
+    builder.AppendIncrement(shown, show, GraphPin::Then);
+
+    builder.Add(CustomEventNode{ DeclareEvent(builder, "Give", { Parameter("Amount", 0) }) });
+    DeclareEvent(builder, "NoEntry");
+    RequireSuccess(builder.Graph.AddFunction("Refresh"));
+
+    const UUID graph = fixture.Import(builder.Graph, "Menu.bfgraph");
+    const std::vector<std::string> expected{ "Refresh", "Show" };
+    CHECK(fixture.Engine.GetFunctions(ScriptGraphClassName(graph)) == expected);
+
+    const Scope<ScriptInstance> instance = fixture.Instantiate(graph);
+    CHECK(instance->CallFunction("Show"));
+    CHECK(instance->CallFunction("Refresh"));
+    CHECK_FALSE(instance->CallFunction("Give"));
+    CHECK_FALSE(instance->CallFunction("Missing"));
+    CHECK(Field<i32>(*instance, "Shown") == 1);
+}

@@ -1,8 +1,9 @@
 #include "Scripting/CSharp/ScriptGlue.h"
 #include "Scripting/CSharp/ManagedValue.h"
-
-#include "Engine/Core/Log.h"
 #include "Engine/Scripting/API/ScriptAPI.h"
+#include "Engine/Core/Log.h"
+#include "Engine/Scene/Scene.h"
+#include "Engine/Scene/SceneRuntime.h"
 
 #include <cstddef>
 #include <format>
@@ -112,6 +113,19 @@ namespace ByteForge
         }
 
         const char* GetLastError() { return t_LastError.c_str(); }
+
+        void InvokeEvent(const u64 entity, const u64 script, const char* event)
+        {
+            try
+            {
+                SceneRuntime* runtime = s_Scene != nullptr ? s_Scene->GetRuntime() : nullptr;
+                if (runtime != nullptr && event != nullptr)
+                    runtime->InvokeScriptEvent(UUID(entity), UUID(script), event);
+            } catch (const std::exception& e)
+            {
+                CORE_ERROR("Could not invoke a script event: {}", e.what());
+            } catch (...) {}
+        }
     }
 
     namespace ScriptGlue
@@ -124,7 +138,8 @@ namespace ByteForge
                 .ReportException  = &ReportException,
                 .Api_FindFunction = &FindFunction,
                 .Api_Invoke       = &InvokeFunction,
-                .Api_GetLastError = &GetLastError
+                .Api_GetLastError = &GetLastError,
+                .InvokeEvent      = &InvokeEvent;
             };
         }
 

@@ -35,6 +35,15 @@ namespace ByteForge
             if (!fieldIds.empty())
                 json["fieldIds"] = std::move(fieldIds);
 
+            nlohmann::json events = nlohmann::json::object();
+            for (const auto& [name, event] : entry.Events)
+            {
+                if (!event.Calls.empty())
+                    ScriptEvent::Write(event, events[name]);
+            }
+            if (!events.empty())
+                json["events"] = std::move(events);
+
             return json;
         }
 
@@ -63,6 +72,12 @@ namespace ByteForge
                     if (idJson.is_number_unsigned() && entry.Fields.contains(name))
                         entry.FieldIds.insert_or_assign(name, UUID(idJson.get<u64>()));
                 }
+            }
+
+            if (const auto events = json.find("events"); events != json.end() && events->is_object())
+            {
+                for (const auto& [name, eventJson] : events->items())
+                    ScriptEvent::Read(entry.Events[name], eventJson);
             }
 
             return entry;

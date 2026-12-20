@@ -119,6 +119,20 @@ namespace ByteForge
                 for (const auto& [call, function] : m_FunctionCalls)
                     m_Program.Code[call].A = m_FunctionEntries.at(function);
 
+                for (const GraphCustomEvent& event : m_Graph.GetEvents())
+                {
+                    const auto entry = m_EventEntries.find(event.Id);
+                    if (event.Parameters.empty() && entry != m_EventEntries.end())
+                        m_Program.Functions.emplace(event.Name, entry->second);
+                }
+
+                for (const GraphFunction& function : m_Graph.GetFunctions())
+                {
+                    const auto entry = m_FunctionEntries.find(function.Id);
+                    if (function.Inputs.empty() && !function.Pure && entry != m_FunctionEntries.end())
+                        m_Program.Functions.emplace(function.Name, entry->second);
+                }
+
                 return std::move(m_Program);
             }
 
