@@ -335,6 +335,16 @@ namespace ByteForge
             return glm::normalize(GetWorld(context, entity).Rotation) * glm::vec3(0.0f, 0.0f, -1.0f);
         }
 
+        glm::vec3 TransformGetRenderPosition(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return context.Resolve(entity).GetRenderTransform().Position;
+        }
+
+        glm::vec4 TransformGetRenderRotation(const ScriptCallContext& context, const EntityRef entity)
+        {
+            return ToScriptQuaternion(context.Resolve(entity).GetRenderTransform().Rotation);
+        }
+
         bool SpriteRendererExists(const ScriptCallContext& context, const EntityRef entity)
         {
             return context.Resolve(entity).HasComponent<SpriteRendererComponent>();
@@ -651,6 +661,8 @@ namespace ByteForge
         api.Register<&TransformGetLocalScale3D>("Transform.GetLocalScale3D", "Get Local Scale", Pure, { "Entity" });
         api.Register<&TransformSetLocalScale3D>("Transform.SetLocalScale3D", "Set Local Scale", Impure, { "Entity", "Scale" });
         api.Register<&TransformGetForward>("Transform.GetForward", "Get Forward", Pure, { "Entity" });
+        api.Register<&TransformGetRenderPosition>("Transform.GetRenderPosition", "Get Render Position", Pure, { "Entity" });
+        api.Register<&TransformGetRenderRotation>("Transform.GetRenderRotation", "Get Render Rotation", Pure, { "Entity" });
 
         api.Register<&SpriteRendererExists>("SpriteRenderer.Exists", "Has Sprite Renderer", Pure, { "Entity" });
         api.Register<&SpriteRendererGetSortingLayer>("SpriteRenderer.GetSortingLayer", "Get Sorting Layer", Pure, { "Entity" });

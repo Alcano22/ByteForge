@@ -42,6 +42,8 @@ internal static unsafe class ScriptAPI
     private static uint s_TransformSetLocalRotation3D;
     private static uint s_TransformGetLocalScale3D;
     private static uint s_TransformSetLocalScale3D;
+    private static uint s_TransformGetRenderPosition;
+    private static uint s_TransformGetRenderRotation;
 
     private static uint s_SpriteRendererExists;
     private static uint s_SpriteRendererGetSortingLayer;
@@ -286,6 +288,8 @@ internal static unsafe class ScriptAPI
         s_TransformSetLocalRotation3D              = Resolve("Transform.SetLocalRotation3D",              "(Entity,Vector4)->Void",                                           ref complete);
         s_TransformGetLocalScale3D                 = Resolve("Transform.GetLocalScale3D",                 "(Entity)->Vector3",                                                ref complete);
         s_TransformSetLocalScale3D                 = Resolve("Transform.SetLocalScale3D",                 "(Entity,Vector3)->Void",                                           ref complete);
+        s_TransformGetRenderPosition               = Resolve("Transform.GetRenderPosition",               "(Entity)->Vector3",                                                ref complete);
+        s_TransformGetRenderRotation               = Resolve("Transform.GetRenderRotation",               "(Entity)->Vector4",                                                ref complete);
           
         s_SpriteRendererExists                     = Resolve("SpriteRenderer.Exists",                     "(Entity)->Bool",                                                   ref complete);
         s_SpriteRendererGetSortingLayer            = Resolve("SpriteRenderer.GetSortingLayer",            "(Entity)->Int",                                                    ref complete);
@@ -598,6 +602,12 @@ internal static unsafe class ScriptAPI
 
     public static void Transform_SetLocalScale3D(ulong entity, Vector3 scale) =>
         Call(s_TransformSetLocalScale3D, new APIValue { Handle = entity }, new APIValue { Vector3 = scale });
+
+    public static Vector3 Transform_GetRenderPosition(ulong entity) =>
+        Call(s_TransformGetRenderPosition, new APIValue { Handle = entity }).Vector3;
+
+    public static Quaternion Transform_GetRenderRotation(ulong entity) =>
+        Call(s_TransformGetRenderRotation, new APIValue { Handle = entity }).Quaternion;
 
     // SpriteRenderer
 

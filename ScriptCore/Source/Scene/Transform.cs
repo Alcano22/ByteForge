@@ -23,6 +23,15 @@ public sealed class Transform : Component
         set => ScriptAPI.Transform_SetRotation3D(Entity.ID, value);
     }
 
+    /// <summary>
+    /// Where the entity is drawn, smooth between physics steps. Use it for cameras that follow a body,
+    /// and <see cref="Position"/> for game logic.
+    /// </summary>
+    public Vector3 RenderPosition => ScriptAPI.Transform_GetRenderPosition(Entity.ID);
+
+    /// <summary>The rotation the entity is drawn with, smooth between physics steps.</summary>
+    public Quaternion RenderRotation => ScriptAPI.Transform_GetRenderRotation(Entity.ID);
+
     /// <summary>World rotation as Euler angles in degrees (X first, then Y, then Z).</summary>
     public Vector3 EulerAngles
     {
