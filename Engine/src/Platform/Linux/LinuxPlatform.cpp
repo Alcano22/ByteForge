@@ -159,7 +159,7 @@ namespace ByteForge::Platform
             usize written = 0;
             while (written < data.size())
             {
-                const size_t result = write(fd, data.data() + written, data.size() - written);
+                const ssize_t result = write(fd, data.data() + written, data.size() - written);
                 if (result < 0)
                 {
                     if (errno == EINTR) continue;
