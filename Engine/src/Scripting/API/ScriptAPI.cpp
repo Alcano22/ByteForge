@@ -9,6 +9,7 @@
 #include "Scripting/API/StringAPI.h"
 #include "Scripting/API/AudioAPI.h"
 #include "Scripting/API/ParticleAPI.h"
+#include "Scripting/API/WindowAPI.h"
 
 #include <format>
 #include <stdexcept>
@@ -91,6 +92,7 @@ namespace ByteForge
         RegisterTimeAPI(*this);
         RegisterRandomAPI(*this);
         RegisterInputAPI(*this);
+        RegisterWindowAPI(*this);
     }
 
     const ScriptAPI& ScriptAPI::Get()

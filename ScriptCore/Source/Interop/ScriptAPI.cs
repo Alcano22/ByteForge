@@ -194,6 +194,20 @@ internal static unsafe class ScriptAPI
     private static uint s_InputGetMouseDelta;
     private static uint s_InputGetScrollDelta;
 
+    private static uint s_TimeDeltaTime;
+    private static uint s_TimeElapsed;
+    private static uint s_TimeFrameCount;
+    private static uint s_TimeUnscaledDeltaTime;
+    private static uint s_TimeUnscaledElapsed;
+    private static uint s_TimeGetTimeScale;
+    private static uint s_TimeSetTimeScale;
+
+    private static uint s_CursorGetMode;
+    private static uint s_CursorSetMode;
+    private static uint s_WindowIsFullscreen;
+    private static uint s_WindowSetFullscreen;
+    private static uint s_ApplicationQuit;
+
     private static uint s_InputActionExists;
     private static uint s_InputActionIsDown;
     private static uint s_InputActionWasPressed;
@@ -423,6 +437,20 @@ internal static unsafe class ScriptAPI
         s_InputGetMouseWorldPosition               = Resolve("Input.GetMouseWorldPosition",               "()->Vector2",                                                      ref complete);
         s_InputGetMouseDelta                       = Resolve("Input.GetMouseDelta",                       "()->Vector2",                                                      ref complete);
         s_InputGetScrollDelta                      = Resolve("Input.GetScrollDelta",                      "()->Vector2",                                                      ref complete);
+
+        s_TimeDeltaTime                            = Resolve("Time.DeltaTime",                            "()->Float",                                                        ref complete);
+        s_TimeElapsed                              = Resolve("Time.Elapsed",                              "()->Float",                                                        ref complete);
+        s_TimeFrameCount                           = Resolve("Time.FrameCount",                           "()->Int",                                                          ref complete);
+        s_TimeUnscaledDeltaTime                    = Resolve("Time.UnscaledDeltaTime",                    "()->Float",                                                        ref complete);
+        s_TimeUnscaledElapsed                      = Resolve("Time.UnscaledElapsed",                      "()->Float",                                                        ref complete);
+        s_TimeGetTimeScale                         = Resolve("Time.GetTimeScale",                         "()->Float",                                                        ref complete);
+        s_TimeSetTimeScale                         = Resolve("Time.SetTimeScale",                         "(Float)->Void",                                                    ref complete);
+
+        s_CursorGetMode                            = Resolve("Cursor.GetMode",                            "()->Int",                                                          ref complete);
+        s_CursorSetMode                            = Resolve("Cursor.SetMode",                            "(Int)->Void",                                                      ref complete);
+        s_WindowIsFullscreen                       = Resolve("Window.IsFullscreen",                       "()->Bool",                                                         ref complete);
+        s_WindowSetFullscreen                      = Resolve("Window.SetFullscreen",                      "(Bool)->Void",                                                     ref complete);
+        s_ApplicationQuit                          = Resolve("Application.Quit",                          "()->Void",                                                         ref complete);
           
         s_InputActionExists                        = Resolve("InputAction.Exists",                        "(String)->Bool",                                                   ref complete);
         s_InputActionIsDown                        = Resolve("InputAction.IsDown",                        "(String)->Bool",                                                   ref complete);
@@ -1024,6 +1052,27 @@ internal static unsafe class ScriptAPI
     public static Vector2 Input_GetMouseWorldPosition() => Call(s_InputGetMouseWorldPosition).Vector2;
     public static Vector2 Input_GetMouseDelta() => Call(s_InputGetMouseDelta).Vector2;
     public static Vector2 Input_GetScrollDelta() => Call(s_InputGetScrollDelta).Vector2;
+
+    // Time
+
+    public static float Time_DeltaTime() => Call(s_TimeDeltaTime).Float;
+    public static float Time_Elapsed() => Call(s_TimeElapsed).Float;
+    public static int Time_FrameCount() => Call(s_TimeFrameCount).Int;
+    public static float Time_UnscaledDeltaTime() => Call(s_TimeUnscaledDeltaTime).Float;
+    public static float Time_UnscaledElapsed() => Call(s_TimeUnscaledElapsed).Float;
+    public static float Time_GetTimeScale() => Call(s_TimeGetTimeScale).Float;
+    public static void Time_SetTimeScale(float scale) => Call(s_TimeSetTimeScale, new APIValue { Float = scale });
+
+    // Window
+
+    public static int Cursor_GetMode() => Call(s_CursorGetMode).Int;
+    public static void Cursor_SetMode(int mode) => Call(s_CursorSetMode, new APIValue { Int = mode });
+    public static bool Window_IsFullscreen() => Call(s_WindowIsFullscreen).Bool != 0;
+
+    public static void Window_SetFullscreen(bool fullscreen) =>
+        Call(s_WindowSetFullscreen, new APIValue { Bool = (byte)(fullscreen ? 1 : 0) });
+
+    public static void Application_Quit() => Call(s_ApplicationQuit);
 
     // Input actions
 

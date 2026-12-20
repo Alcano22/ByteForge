@@ -82,7 +82,8 @@ namespace ByteForge
         {
             m_Window->PollEvents([this, &onEvent](const SDL_Event& event)
             {
-                if (m_ImGuiLayer)
+                const bool locked = m_Window->GetCursorMode() == CursorMode::Locked;
+                if (m_ImGuiLayer && !(locked && IsPointerInput(event)))
                     m_ImGuiLayer->ProcessEvent(event);
 
                 m_Gamepads->ProcessEvent(event, onEvent);
