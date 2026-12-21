@@ -170,6 +170,22 @@ namespace ByteForge::Platform
             }
             return true;
         }
+
+        std::string ToFileUri(const fs::path& absolutePath)
+        {
+            constexpr std::string_view Unreserved = "-._~/";
+
+            std::string uri = "file://";
+            for (const char c : absolutePath.string())
+            {
+                const auto byte = static_cast<unsigned char>(c);
+                const bool plain = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') ||
+                                   (byte >= '0' && byte <= '9') || Unreserved.find(c) != std::string_view::npos;
+
+                uri += plain ? std::string(1, c) : std::format("%{:02X}", byte);
+            }
+            return uri;
+        }
     }
 
     Result<> MoveToTrash(const fs::path& path)
@@ -240,5 +256,24 @@ namespace ByteForge::Platform
         }
 
         return Unexpected("the trash already holds too many items named '{}'", name);
+    }
+
+    Result<> ShowInFileManager(const fs::path& path)
+    {
+        std::error_code error;
+        const fs::path absolute = fs::absolute(path, error).lexically_normal();
+        if (error)
+            return Unexpected(error.message());
+
+        const ProcessResult shown = RunProcess({
+            "dbus-send", "--session", "--print-reply", "--dest=org.freedesktop.FileManager1",
+            "--type=method_call", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1.ShowItems",
+            "array:string:" + ToFileUri(absolute), "string:"
+        });
+        if (shown.ExitCode == 0)
+            return {};
+
+        const fs::path folder = fs::is_directory(absolute, error) ? absolute : absolute.parent_path();
+        return LaunchProcess({ "xdg-open", folder.string() });
     }
 }

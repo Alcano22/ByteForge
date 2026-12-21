@@ -11,6 +11,7 @@
 #include <Engine/Core/Log.h>
 #include <Engine/Core/FileSystem.h>
 #include <Engine/Core/StringUtils.h>
+#include <Engine/Core/Platform.h>
 #include <Engine/Assets/AssetManager.h>
 #include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Assets/AssetType.h>
@@ -281,6 +282,14 @@ namespace ByteForge
             return;
         }
 
+        if (ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows))
+        {
+            if (ImGui::IsMouseClicked(3))
+                NavigateBack();
+            if (ImGui::IsMouseClicked(4))
+                NavigateForward();
+        }
+
         m_FileDropTarget.reset();
 
         DrawToolbar();
@@ -322,6 +331,7 @@ namespace ByteForge
             m_PendingDirectory.reset();
             m_LocalSelection.reset();
             m_RenamingPath.reset();
+            m_Search.clear();
             m_RefreshRequested = true;
         }
 
@@ -338,6 +348,16 @@ namespace ByteForge
                     Select(*it);
                     BeginRename(*it);
                 }
+            }
+
+            if (const std::optional<fs::path> path = std::exchange(m_SelectAfterRefresh, std::nullopt))
+            {
+                const auto it = std::ranges::find_if(m_Entries, [&](const Entry& entry)
+                {
+                    return !entry.Owner && entry.Path == *path;
+                });
+                if (it != m_Entries.end())
+                    Select(*it);
             }
         }
     }
@@ -363,21 +383,10 @@ namespace ByteForge
         if (!m_CurrentDirectory.empty() && !fs::is_directory(assetRoot / m_CurrentDirectory, ec))
             m_CurrentDirectory.clear();
 
-        for (const auto& item : fs::directory_iterator(assetRoot / m_CurrentDirectory, ec))
-        {
-            const fs::path name = item.path().filename();
-            if (AssetRegistry::IsMetaFile(name)) continue;
-
-            std::error_code itemError;
-            const bool isDirectory = item.is_directory(itemError);
-
-            m_Entries.push_back({
-                .Path             = m_CurrentDirectory / name,
-                .Name             = ToUtf8(name),
-                .IsDirectory      = isDirectory,
-                .IsDirectoryEmpty = isDirectory && IsEmptyDirectory(item.path())
-            });
-        }
+        if (m_Search.empty())
+            ListDirectory(assetRoot);
+        else
+            ListSearchResults(assetRoot);
 
         std::ranges::sort(m_Entries, [](const Entry& a, const Entry& b)
         {
@@ -429,6 +438,55 @@ namespace ByteForge
         m_SeenAssetRevision = AssetRegistry::GetRevision();
     }
 
+    void AssetsPanel::ListDirectory(const fs::path& assetRoot)
+    {
+        std::error_code ec;
+        for (const auto& item : fs::directory_iterator(assetRoot / m_CurrentDirectory, ec))
+        {
+            const fs::path name = item.path().filename();
+            if (AssetRegistry::IsMetaFile(name)) continue;
+
+            std::error_code itemError;
+            const bool isDirectory = item.is_directory(itemError);
+
+            m_Entries.push_back({
+                .Path             = m_CurrentDirectory / name,
+                .Name             = ToUtf8(name),
+                .IsDirectory      = isDirectory,
+                .IsDirectoryEmpty = isDirectory && IsEmptyDirectory(item.path())
+            });
+        }
+    }
+
+    void AssetsPanel::ListSearchResults(const fs::path& assetRoot)
+    {
+        std::error_code ec;
+        for (auto it = fs::recursive_directory_iterator(assetRoot, ec);
+             !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+        {
+            const std::string name = ToUtf8(it->path().filename());
+
+            std::error_code itemError;
+            const bool isDirectory = it->is_directory(itemError);
+
+            if (name.starts_with('.'))
+            {
+                if (isDirectory)
+                    it.disable_recursion_pending();
+                continue;
+            }
+
+            if (AssetRegistry::IsMetaFile(it->path()) || !ContainsIgnoreCase(name, m_Search)) continue;
+
+            m_Entries.push_back({
+                .Path             = it->path().lexically_relative(assetRoot),
+                .Name             = name,
+                .IsDirectory      = isDirectory,
+                .IsDirectoryEmpty = isDirectory && IsEmptyDirectory(it->path())
+            });
+        }
+    }
+
     AssetsPanel::DirectoryNode AssetsPanel::BuildTree(const fs::path& root, const fs::path& relative)
     {
         DirectoryNode node{ .Path = relative, .Name = ToUtf8(relative.filename()) };
@@ -447,15 +505,110 @@ namespace ByteForge
 
     void AssetsPanel::DrawToolbar()
     {
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const f32 right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+
+        ImGui::BeginDisabled(m_BackHistory.empty());
+        if (ImGui::ArrowButton("##back", ImGuiDir_Left))
+            NavigateBack();
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("Back (Alt+Left)");
+
+        ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+        ImGui::BeginDisabled(m_ForwardHistory.empty());
+        if (ImGui::ArrowButton("##forward", ImGuiDir_Right))
+            NavigateForward();
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("Forward (Alt+Right)");
+
+        ImGui::SameLine();
         if (ImGui::Button("Refresh"))
             m_RefreshRequested = true;
 
         ImGui::SameLine();
-        ImGui::TextDisabled("Assets/%s", ToGenericUtf8(m_CurrentDirectory).c_str());
+        DrawBreadcrumbs();
 
-        ImGui::SameLine(0.0f, 24.0f);
-        ImGui::SetNextItemWidth(120.0f);
+        constexpr f32 SearchWidth = 180.0f;
+        constexpr f32 SliderWidth = 100.0f;
+
+        ImGui::SameLine();
+        ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), right - SearchWidth - SliderWidth - style.ItemSpacing.x));
+
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_F))
+            ImGui::SetKeyboardFocusHere();
+
+        ImGui::SetNextItemWidth(SearchWidth);
+        if (ImGui::InputTextWithHint("##search", "Search assets...", &m_Search, ImGuiInputTextFlags_EscapeClearsAll))
+            m_RefreshRequested = true;
+        ImGui::SetItemTooltip("Search the whole project (Ctrl+F)");
+
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(SliderWidth);
         ImGui::SliderFloat("##thumbnailSize", &m_ThumbnailSize, 48.0f, 160.0f, "%.0f");
+    }
+
+    void AssetsPanel::DrawBreadcrumbs()
+    {
+        const ImGuiStyle& style = ImGui::GetStyle();
+
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+
+        const auto crumb = [this](const i32 index, const std::string& label, const fs::path& directory)
+        {
+            ImGui::PushID(index);
+            if (ImGui::Button(label.c_str()))
+                NavigateTo(directory);
+
+            DrawMoveTarget(directory);
+            MarkFileDropTarget(directory, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+            ImGui::PopID();
+        };
+
+        fs::path directory;
+        i32 index = 0;
+        crumb(index++, "Assets", directory);
+
+        for (const fs::path& part : m_CurrentDirectory)
+        {
+            directory /= part;
+
+            ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+            ImGui::TextDisabled("/");
+            ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
+            crumb(index++, ToUtf8(part), directory);
+        }
+
+        ImGui::PopStyleColor();
+    }
+
+    void AssetsPanel::NavigateTo(const fs::path& directory)
+    {
+        const fs::path from = m_PendingDirectory.value_or(m_CurrentDirectory);
+        if (directory != from)
+        {
+            m_BackHistory.push_back(from);
+            m_ForwardHistory.clear();
+        }
+
+        m_PendingDirectory = directory;
+    }
+
+    void AssetsPanel::NavigateBack()
+    {
+        if (m_BackHistory.empty()) return;
+
+        m_ForwardHistory.push_back(m_PendingDirectory.value_or(m_CurrentDirectory));
+        m_PendingDirectory = m_BackHistory.back();
+        m_BackHistory.pop_back();
+    }
+
+    void AssetsPanel::NavigateForward()
+    {
+        if (m_ForwardHistory.empty()) return;
+
+        m_BackHistory.push_back(m_PendingDirectory.value_or(m_CurrentDirectory));
+        m_PendingDirectory = m_ForwardHistory.back();
+        m_ForwardHistory.pop_back();
     }
 
     void AssetsPanel::DrawTree(const DirectoryNode& node)
@@ -472,7 +625,7 @@ namespace ByteForge
         const bool open = ImGui::TreeNodeEx(node.Name.c_str(), flags);
 
         if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
-            m_PendingDirectory = node.Path;
+            NavigateTo(node.Path);
 
         DrawMoveTarget(node.Path);
         MarkFileDropTarget(node.Path, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
@@ -506,9 +659,23 @@ namespace ByteForge
                 RequestDelete(*it);
         }
 
+        if (!m_RenamingPath && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_D))
+        {
+            if (const auto it = findSelectedFile(); it != m_Entries.end())
+                Duplicate(*it);
+        }
+
+        if (!m_RenamingPath && ImGui::Shortcut(ImGuiMod_Alt | ImGuiKey_LeftArrow))
+            NavigateBack();
+        if (!m_RenamingPath && ImGui::Shortcut(ImGuiMod_Alt | ImGuiKey_RightArrow))
+            NavigateForward();
+
         const ImGuiStyle& style = ImGui::GetStyle();
         const f32 cellWidth = m_ThumbnailSize + style.FramePadding.x * 2.0f + style.ItemSpacing.x;
         const i32 columns = std::max(1, static_cast<i32>(ImGui::GetContentRegionAvail().x / cellWidth));
+
+        if (!m_Search.empty() && m_Entries.empty())
+            ImGui::TextDisabled("No assets match '%s'", m_Search.c_str());
 
         if (ImGui::BeginTable("##grid", columns))
         {
@@ -584,7 +751,7 @@ namespace ByteForge
             MarkFileDropTarget(entry.Path, tileMin, tileMax);
         }
 
-        ImGui::SetItemTooltip("%s", entry.Name.c_str());
+        ImGui::SetItemTooltip("%s", m_Search.empty() ? entry.Name.c_str() : ToGenericUtf8(entry.Path).c_str());
 
         if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
             Select(entry);
@@ -602,6 +769,8 @@ namespace ByteForge
 
                 if (ImGui::MenuItem("Rename", "F2"))
                     BeginRename(entry);
+                if (ImGui::MenuItem("Duplicate", "Ctrl+D"))
+                    Duplicate(entry);
             }
 
             if (entry.Handle && ThumbnailCache::Supports(entry.Type) && ImGui::MenuItem("Refresh Thumbnail"))
@@ -609,6 +778,12 @@ namespace ByteForge
 
             if (!isSprite)
             {
+                ImGui::Separator();
+                if (ImGui::MenuItem("Show in File Manager"))
+                    ShowInFileManager(entry.Path);
+                if (ImGui::MenuItem("Copy Path"))
+                    ImGui::SetClipboardText(ToUtf8(AssetRegistry::GetAssetRoot() / entry.Path).c_str());
+
                 ImGui::Separator();
                 if (ImGui::MenuItem("Delete", "Del"))
                     RequestDelete(entry);
@@ -936,7 +1111,32 @@ namespace ByteForge
             ImGui::EndMenu();
         }
 
+        ImGui::Separator();
+        if (ImGui::MenuItem("Show in File Manager"))
+            ShowInFileManager(m_CurrentDirectory);
+
         ImGui::EndPopup();
+    }
+
+    void AssetsPanel::Duplicate(const Entry& entry)
+    {
+        if (entry.Owner) return;
+
+        const Result<fs::path> copy = GetContext().Assets.Duplicate(entry.Path);
+        if (!copy)
+        {
+            APP_ERROR("Cannot duplicate '{}': {}", entry.Name, copy.error());
+            return;
+        }
+
+        m_SelectAfterRefresh = *copy;
+        m_RefreshRequested = true;
+    }
+
+    void AssetsPanel::ShowInFileManager(const fs::path& path)
+    {
+        if (const Result<> shown = Platform::ShowInFileManager(AssetRegistry::GetAssetRoot() / path); !shown)
+            APP_ERROR("Cannot show 'Assets/{}' in the file manager: {}", ToGenericUtf8(path), shown.error());
     }
 
     void AssetsPanel::DrawEntityDropZone()
@@ -1057,7 +1257,7 @@ namespace ByteForge
     void AssetsPanel::Activate(const Entry& entry)
     {
         if (entry.IsDirectory)
-            m_PendingDirectory = entry.Path;
+            NavigateTo(entry.Path);
         else if (entry.Type == AssetType::Scene && entry.Handle)
             GetContext().Dialogs.RequestOpen(*entry.Handle);
         else if (entry.Type == AssetType::ScriptGraph && entry.Handle)

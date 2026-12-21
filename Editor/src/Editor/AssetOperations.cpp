@@ -6,6 +6,9 @@
 #include <Engine/Core/StringUtils.h>
 #include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Assets/AssetType.h>
+#include <Engine/Assets/AssetMetadata.h>
+#include <Engine/Assets/AssetSettings.h>
+#include <Engine/Assets/SpriteSheet.h>
 
 #include <algorithm>
 #include <format>
@@ -13,6 +16,7 @@
 #include <regex>
 #include <string>
 #include <system_error>
+#include <variant>
 #include <vector>
 
 namespace ByteForge
@@ -81,6 +85,23 @@ namespace ByteForge
                 if (AssetRegistry::IsWatchedFile(file))
                     AssetRegistry::Import(file);
             }
+        }
+
+        void CopySettings(const fs::path& from, const fs::path& to)
+        {
+            const UUID copy = AssetRegistry::GetHandle(to);
+
+            AssetMetadata source;
+            if (!copy.IsSet() || !AssetRegistry::TryGetMetadata(AssetRegistry::GetHandle(from), source)) return;
+
+            AssetSettings settings = source.Settings;
+            if (auto* texture = std::get_if<TextureAssetSettings>(&settings))
+            {
+                for (SpriteRegion& sprite : texture->Sprites)
+                    sprite.Id = UUID();
+            }
+
+            AssetRegistry::SetSettings(copy, std::move(settings));
         }
 
         bool IsCSharpIdentifier(const std::string_view name)
@@ -272,6 +293,41 @@ namespace ByteForge
             m_Context.Scripts.RequestReload();
 
         return imported;
+    }
+
+    Result<fs::path> AssetOperations::Duplicate(const fs::path& path)
+    {
+        const fs::path& root = AssetRegistry::GetAssetRoot();
+
+        if (ContainsScripts(root / path))
+            return Unexpected("C# scripts cannot be duplicated, the copy would declare the same class twice");
+
+        std::error_code error;
+        const bool isDirectory = fs::is_directory(root / path, error);
+        const fs::path copy = isDirectory ? MakeUniquePath(path.parent_path(), ToUtf8(path.filename()), "")
+                                          : MakeUniquePath(path.parent_path(), ToUtf8(path.stem()),
+                                                           ToUtf8(path.extension()));
+
+        if (const Result<> copied = CopyWithoutMeta(root / path, root / copy); !copied)
+            return Unexpected(copied.error());
+
+        ImportCopied(copy);
+
+        if (!isDirectory)
+        {
+            CopySettings(path, copy);
+            return copy;
+        }
+
+        for (auto it = fs::recursive_directory_iterator(root / copy, error);
+             !error && it != fs::recursive_directory_iterator(); it.increment(error))
+        {
+            if (!it->is_regular_file()) continue;
+
+            const fs::path relative = it->path().lexically_relative(root / copy);
+            CopySettings(path / relative, copy / relative);
+        }
+        return copy;
     }
 
     const char* AssetOperations::GetTrashBlocker(const fs::path& path) const

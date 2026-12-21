@@ -116,4 +116,14 @@ namespace ByteForge::Platform
 
         return {};
     }
+
+    Result<> ShowInFileManager(const fs::path& path)
+    {
+        std::error_code error;
+        const fs::path absolute = fs::absolute(path, error).lexically_normal();
+        if (error)
+            return Unexpected(error.message());
+
+        return LaunchProcess({ "open", "-R", absolute.string() });
+    }
 }

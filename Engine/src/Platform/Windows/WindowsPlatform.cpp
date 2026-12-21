@@ -10,6 +10,7 @@
 #endif
 #include <Windows.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
 #undef FindExecutable
@@ -293,6 +294,33 @@ namespace ByteForge
         if (SUCCEEDED(operation->GetAnyOperationsAborted(&aborted)) && aborted)
             return Unexpected("moving '{}' to the recycle bin was cancelled", ToUtf8(absolute));
 
+        return {};
+    }
+
+    Result<> Platform::ShowInFileManager(const fs::path& path)
+    {
+        std::error_code error;
+        const fs::path absolute = fs::absolute(path, error).lexically_normal();
+        if (error)
+            return Unexpected(error.message());
+
+        const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+
+        PIDLIST_ABSOLUTE item = ILCreateFromPathW(absolute.c_str());
+        HRESULT result = E_FAIL;
+        if (item != nullptr)
+        {
+            result = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);
+            ILFree(item);
+        }
+
+        if (SUCCEEDED(com))
+            CoUninitialize();
+
+        if (item == nullptr)
+            return Unexpected("'{}' does not exist", ToUtf8(absolute));
+        if (FAILED(result))
+            return Unexpected("Explorer cannot show '{}' (error {:#x})", ToUtf8(absolute), static_cast<u32>(result));
         return {};
     }
 }

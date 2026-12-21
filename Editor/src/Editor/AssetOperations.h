@@ -24,6 +24,8 @@ namespace ByteForge
 
         usize ImportExternal(std::span<const fs::path> sources, const fs::path& directory);
 
+        Result<fs::path> Duplicate(const fs::path& path);
+
         [[nodiscard]] const char* GetTrashBlocker(const fs::path& path) const;
 
         [[nodiscard]] static bool CanMove(const fs::path& from, const fs::path& directory);

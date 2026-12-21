@@ -64,6 +64,17 @@ namespace ByteForge
         void ApplyPendingChanges();
         void Refresh();
 
+        void ListDirectory(const fs::path& assetRoot);
+        void ListSearchResults(const fs::path& assetRoot);
+
+        void NavigateTo(const fs::path& directory);
+        void NavigateBack();
+        void NavigateForward();
+        void DrawBreadcrumbs();
+
+        void Duplicate(const Entry& entry);
+        static void ShowInFileManager(const fs::path& path);
+
         void DrawToolbar();
         void DrawTree(const DirectoryNode& node);
         void DrawContent();
@@ -140,6 +151,10 @@ namespace ByteForge
         std::unordered_set<UUID> m_Expanded;
 
         std::optional<fs::path> m_PendingDirectory;
+        std::string m_Search;
+        std::vector<fs::path> m_BackHistory;
+        std::vector<fs::path> m_ForwardHistory;
+        std::optional<fs::path> m_SelectAfterRefresh;
         bool m_RefreshRequested = true;
 
         f32 m_TreeWidth = 200.0f;
