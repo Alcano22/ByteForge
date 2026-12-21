@@ -7,11 +7,15 @@
 #include "Editor/Theme/ThemeManager.h"
 
 #include <Engine/Core/Log.h>
+#include <Engine/Core/Utf8.h>
+#include <Engine/Assets/AssetMetadata.h>
+#include <Engine/Assets/AssetRegistry.h>
 
 #include <imgui.h>
 
 #include <format>
 #include <string>
+#include <vector>
 
 namespace ByteForge
 {
@@ -28,6 +32,34 @@ namespace ByteForge
 
             if (const char* reason = action.GetDisabledReason(context))
                 ImGui::SetItemTooltip("%s", reason);
+        }
+
+        void DrawRecentScenesMenu(EditorContext& context)
+        {
+            const std::vector<UUID> scenes = SceneDocument::GetRecentScenes();
+            if (!ImGui::BeginMenu("Open Recent", !scenes.empty())) return;
+
+            const bool canOpen = EditorActions::OpenScene.IsAvailable(context);
+
+            for (usize i = 0; i < scenes.size(); ++i)
+            {
+                AssetMetadata metadata;
+                if (!AssetRegistry::TryGetMetadata(scenes[i], metadata)) continue;
+
+                const bool isOpen = metadata.Path == context.Document.GetScenePath();
+                const std::string label = ToGenericUtf8(metadata.Path.parent_path() / metadata.Path.stem());
+
+                ImGui::PushID(static_cast<i32>(i));
+                if (ImGui::MenuItem(label.c_str(), nullptr, isOpen, canOpen && !isOpen))
+                    context.Dialogs.RequestOpen(scenes[i]);
+                ImGui::PopID();
+            }
+
+            ImGui::Separator();
+            if (ImGui::MenuItem("Clear Recent"))
+                SceneDocument::ClearRecentScenes();
+
+            ImGui::EndMenu();
         }
 
         void DrawLayoutMenu(EditorContext& context)
@@ -149,6 +181,7 @@ namespace ByteForge
                 ImGui::Separator();
                 ActionMenuItem(context, EditorActions::NewScene);
                 ActionMenuItem(context, EditorActions::OpenScene);
+                DrawRecentScenesMenu(context);
                 ImGui::Separator();
                 ActionMenuItem(context, EditorActions::SaveScene);
                 ActionMenuItem(context, EditorActions::SaveSceneAs);

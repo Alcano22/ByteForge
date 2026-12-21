@@ -29,6 +29,8 @@ namespace ByteForge
     {
         constexpr const char* WindowTitle = "ByteForge Editor";
 
+        constexpr usize MaxRecentScenes = 10;
+
         fs::path GetAssetPath(const UUID handle)
         {
             AssetMetadata metadata;
@@ -103,6 +105,32 @@ namespace ByteForge
             return false;
 
         return Open(settings->StartScene);
+    }
+
+    std::vector<UUID> SceneDocument::GetRecentScenes()
+    {
+        const nlohmann::json state = EditorState::Read();
+        const auto recent = state.find("recentScenes");
+        if (recent == state.end() || !recent->is_array())
+            return {};
+
+        std::vector<UUID> scenes;
+        for (const nlohmann::json& entry : *recent)
+        {
+            if (!entry.is_number_unsigned()) continue;
+
+            const UUID scene(entry.get<u64>());
+
+            AssetMetadata metadata;
+            if (AssetRegistry::TryGetMetadata(scene, metadata) && metadata.Type == AssetType::Scene)
+                scenes.push_back(scene);
+        }
+        return scenes;
+    }
+
+    void SceneDocument::ClearRecentScenes()
+    {
+        EditorState::Update([](nlohmann::json& state) { state.erase("recentScenes"); });
     }
 
     bool SceneDocument::Save()
@@ -333,6 +361,21 @@ namespace ByteForge
     void SceneDocument::RememberAsLast() const
     {
         const u64 scene = static_cast<u64>(*m_Handle);
-        EditorState::Update([scene](nlohmann::json& state) { state["lastScene"] = scene; });
+        EditorState::Update([scene](nlohmann::json& state)
+        {
+            state["lastScene"] = scene;
+
+            std::vector<u64> recent{ scene };
+            if (const auto previous = state.find("recentScenes"); previous != state.end() && previous->is_array())
+            {
+                for (const nlohmann::json& entry : *previous)
+                {
+                    if (recent.size() >= MaxRecentScenes) break;
+                    if (entry.is_number_unsigned() && entry.get<u64>() != scene)
+                        recent.push_back(entry.get<u64>());
+                }
+            }
+            state["recentScenes"] = recent;
+        });
     }
 }

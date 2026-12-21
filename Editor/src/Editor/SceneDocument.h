@@ -11,6 +11,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ByteForge
 {
@@ -27,6 +28,9 @@ namespace ByteForge
         bool Open(UUID scene);
         bool OpenLast();
         bool OpenStartScene();
+
+        [[nodiscard]] static std::vector<UUID> GetRecentScenes();
+        static void ClearRecentScenes();
 
         bool Save();
         bool SaveAs(const fs::path& relativePath);
