@@ -3,11 +3,35 @@
 #include "Editor/Shell/Toolbar.h"
 #include "Editor/EditorActions.h"
 #include "Editor/EditorContext.h"
+#include "Editor/Theme/EditorColors.h"
 
 #include <imgui.h>
 
 namespace ByteForge
 {
+    namespace
+    {
+        constexpr f32 PlayModeBorderWidth = 3.0f;
+        constexpr f32 PausedBorderAlpha   = 0.45f;
+
+        void DrawPlayModeBorder(const EditorContext& context)
+        {
+            if (context.IsEditing()) return;
+
+            ImVec4 color = EditorColors::Get(EditorColor::PlayMode);
+            if (context.IsPaused())
+                color.w *= PausedBorderAlpha;
+
+            ImGuiViewport* viewport = ImGui::GetMainViewport();
+            constexpr f32 inset = PlayModeBorderWidth * 0.5f;
+            const ImVec2 min(viewport->Pos.x + inset, viewport->Pos.y + inset);
+            const ImVec2 max(viewport->Pos.x + viewport->Size.x - inset, viewport->Pos.y + viewport->Size.y - inset);
+
+            ImGui::GetForegroundDrawList(viewport)->AddRect(min, max, ImGui::GetColorU32(color),
+                                                            0.0f, 0, PlayModeBorderWidth);
+        }
+    }
+
     void DrawEditorShell(EditorContext& context)
     {
         constexpr ImGuiWindowFlags hostFlags = ImGuiWindowFlags_MenuBar
@@ -45,6 +69,8 @@ namespace ByteForge
         }
 
         context.Popups.Draw();
+
+        DrawPlayModeBorder(context);
 
         ImGui::End();
     }

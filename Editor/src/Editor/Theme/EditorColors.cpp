@@ -7,6 +7,7 @@ namespace ByteForge
         constexpr std::array<EditorColorInfo, EditorColorCount> Infos{{
             { EditorColor::Error,                   "Error",                   "Error",                  "General"    },
             { EditorColor::Warning,                 "Warning",                 "Warning",                "General"    },
+            { EditorColor::PlayMode,                "PlayMode",                "Play mode border",       "General"    },
 
             { EditorColor::SceneBackground,         "SceneBackground",         "Background",             "Scene View" },
             { EditorColor::GridMinor,               "GridMinor",               "Grid (minor)",           "Scene View" },
@@ -25,7 +26,7 @@ namespace ByteForge
             { EditorColor::GraphNodeBorderSelected, "GraphNodeBorderSelected", "Node border (selected)", "Node Graph" },
             { EditorColor::GraphPinHighlight,       "GraphPinHighlight",       "Pin highlight",          "Node Graph" },
 
-            { EditorColor::PrefabInstance,          "PrefabInstance",          "Prefab instance",        "Hierarchy"  }
+            { EditorColor::PrefabInstance,          "PrefabInstance",          "Prefab instance",        "Hierarchy"  },
         }};
 
         constexpr bool TableMatchesEnum()

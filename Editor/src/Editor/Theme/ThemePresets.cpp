@@ -96,6 +96,7 @@ namespace ByteForge
 
             set(EditorColor::Error,                   { 0.90f, 0.35f, 0.35f, 1.0f });
             set(EditorColor::Warning,                 { 0.95f, 0.75f, 0.30f, 1.0f });
+            set(EditorColor::PlayMode,                Rgba8(70, 140, 255));
 
             set(EditorColor::SceneBackground,         { 0.03f, 0.03f, 0.035f, 1.0f });
             set(EditorColor::GridMinor,               { 1.0f, 1.0f, 1.0f, 0.05f });
@@ -137,8 +138,9 @@ namespace ByteForge
                 colors[static_cast<usize>(id)] = color;
             };
 
-            set(EditorColor::Error,   dark ? ImVec4(0.90f, 0.35f, 0.35f, 1.0f) : ImVec4(0.78f, 0.15f, 0.15f, 1.0f));
-            set(EditorColor::Warning, dark ? ImVec4(0.95f, 0.75f, 0.30f, 1.0f) : ImVec4(0.72f, 0.46f, 0.04f, 1.0f));
+            set(EditorColor::Error,    dark ? ImVec4(0.90f, 0.35f, 0.35f, 1.0f) : ImVec4(0.78f, 0.15f, 0.15f, 1.0f));
+            set(EditorColor::Warning,  dark ? ImVec4(0.95f, 0.75f, 0.30f, 1.0f) : ImVec4(0.72f, 0.46f, 0.04f, 1.0f));
+            set(EditorColor::PlayMode, palette.Accent);
 
             set(EditorColor::SceneBackground, sceneBackground);
             set(EditorColor::GridMinor,       WithAlpha(palette.Text, dark ? 0.05f : 0.07f));

@@ -14,6 +14,7 @@ namespace ByteForge
     {
         Error,
         Warning,
+        PlayMode,
 
         SceneBackground,
         GridMinor,
