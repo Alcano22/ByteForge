@@ -426,27 +426,49 @@ namespace ByteForge
         if (ImGui::MenuItem("Empty Entity"))
             context.CreateEntity("Entity");
 
-        if (ImGui::MenuItem("Sprite"))
-            context.CreateEntity("Sprite", [](const Entity entity) { entity.AddComponent<SpriteRendererComponent>(); });
-
-        if (ImGui::MenuItem("Tilemap"))
-            context.CreateEntity("Tilemap", [](const Entity entity) { entity.AddComponent<TilemapComponent>(); });
-
-        if (ImGui::MenuItem("Tilemap with Collider"))
-        {
-            context.CreateEntity("Tilemap", [](const Entity entity)
-            {
-                entity.AddComponent<TilemapComponent>();
-                entity.AddComponent<Rigidbody2DComponent>().Type = Rigidbody2DComponent::BodyType::Static;
-                entity.AddComponent<TilemapCollider2DComponent>();
-            });
-        }
-
         if (ImGui::MenuItem("Camera"))
             context.CreateEntity("Camera", [](const Entity entity) { entity.AddComponent<CameraComponent>(); });
 
-        if (ImGui::MenuItem("Particle Emitter"))
-            context.CreateEntity("Particle Emitter", [](const Entity entity) { entity.AddComponent<ParticleEmitterComponent>(); });
+        ImGui::Separator();
+
+        if (ImGui::BeginMenu("2D Object"))
+        {
+            if (ImGui::MenuItem("Sprite"))
+                context.CreateEntity("Sprite", [](const Entity entity) { entity.AddComponent<SpriteRendererComponent>(); });
+
+            if (ImGui::MenuItem("Tilemap"))
+                context.CreateEntity("Tilemap", [](const Entity entity) { entity.AddComponent<TilemapComponent>(); });
+
+            if (ImGui::MenuItem("Tilemap with Collider"))
+            {
+                context.CreateEntity("Tilemap", [](const Entity entity)
+                {
+                    entity.AddComponent<TilemapComponent>();
+                    entity.AddComponent<Rigidbody2DComponent>().Type = Rigidbody2DComponent::BodyType::Static;
+                    entity.AddComponent<TilemapCollider2DComponent>();
+                });
+            }
+
+            ImGui::SeparatorText("Physics");
+
+            if (ImGui::MenuItem("Static Box"))
+            {
+                context.CreateEntity("Static Box", [](const Entity entity)
+                {
+                    AddBox(entity, Rigidbody2DComponent::BodyType::Static);
+                });
+            }
+
+            if (ImGui::MenuItem("Dynamic Box"))
+            {
+                context.CreateEntity("Dynamic Box", [](const Entity entity)
+                {
+                    AddBox(entity, Rigidbody2DComponent::BodyType::Dynamic);
+                });
+            }
+
+            ImGui::EndMenu();
+        }
 
         if (ImGui::BeginMenu("3D Object"))
         {
@@ -465,8 +487,17 @@ namespace ByteForge
             ImGui::EndMenu();
         }
 
+        if (ImGui::BeginMenu("Effects"))
+        {
+            if (ImGui::MenuItem("Particle Emitter"))
+                context.CreateEntity("Particle Emitter", [](const Entity entity) { entity.AddComponent<ParticleEmitterComponent>(); });
+
+            ImGui::EndMenu();
+        }
+
         if (ImGui::BeginMenu("Light"))
         {
+            ImGui::SeparatorText("2D");
             if (ImGui::MenuItem("Global Light 2D"))
                 context.CreateEntity("Global Light 2D", [](const Entity entity) { AddLight2D(entity, Light2DType::Global); });
             if (ImGui::MenuItem("Point Light 2D"))
@@ -474,7 +505,7 @@ namespace ByteForge
             if (ImGui::MenuItem("Spot Light 2D"))
                 context.CreateEntity("Spot Light 2D", [](const Entity entity) { AddLight2D(entity, Light2DType::Spot); });
 
-            ImGui::Separator();
+            ImGui::SeparatorText("3D");
             if (ImGui::MenuItem("Directional Light"))
                 context.CreateEntity("Directional Light", [](const Entity entity) { AddLight3D(entity, Light3DType::Directional); });
             if (ImGui::MenuItem("Point Light"))
@@ -485,23 +516,12 @@ namespace ByteForge
             ImGui::EndMenu();
         }
 
-        if (ImGui::BeginMenu("Physics"))
+        if (ImGui::BeginMenu("Audio"))
         {
-            if (ImGui::MenuItem("Static Box"))
-            {
-                context.CreateEntity("Static Box", [](const Entity entity)
-                {
-                    AddBox(entity, Rigidbody2DComponent::BodyType::Static);
-                });
-            }
-
-            if (ImGui::MenuItem("Dynamic Box"))
-            {
-                context.CreateEntity("Dynamic Box", [](const Entity entity)
-                {
-                    AddBox(entity, Rigidbody2DComponent::BodyType::Dynamic);
-                });
-            }
+            if (ImGui::MenuItem("Audio Source"))
+                context.CreateEntity("Audio Source", [](const Entity entity) { entity.AddComponent<AudioSourceComponent>(); });
+            if (ImGui::MenuItem("Audio Listener"))
+                context.CreateEntity("Audio Listener", [](const Entity entity) { entity.AddComponent<AudioListenerComponent>(); });
 
             ImGui::EndMenu();
         }
