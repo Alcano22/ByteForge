@@ -1093,12 +1093,13 @@ namespace ByteForge
         }
 
         template<typename T, auto DrawFn>
-        constexpr ComponentInspector Inspect(const char* name, const EditorIcon icon = EditorIcon::FileScript,
-                                             const bool removable = true)
+        constexpr ComponentInspector Inspect(const char* name, const EditorIcon icon,
+                                             const ComponentCategory category, const bool removable = true)
         {
             return {
                 .Name      = name,
                 .Icon      = icon,
+                .Category  = category,
                 .Removable = removable,
                 .TypeId    = ComponentTypeId<T>(),
                 .Has       = [](const Entity entity) { return entity.HasComponent<T>(); },
@@ -1115,7 +1116,7 @@ namespace ByteForge
         template<typename T, auto DrawFn>
         constexpr ComponentInspector InspectUIElement(const char* name, const EditorIcon icon)
         {
-            ComponentInspector inspector = Inspect<T, DrawFn>(name, icon);
+            ComponentInspector inspector = Inspect<T, DrawFn>(name, icon, ComponentCategory::UI);
             inspector.Add = [](const Entity entity)
             {
                 if (!entity.HasComponent<RectTransformComponent>())
@@ -1128,7 +1129,7 @@ namespace ByteForge
         constexpr ComponentInspector InspectTransform()
         {
             ComponentInspector inspector = Inspect<TransformComponent, DrawTransform>(
-                "Transform", EditorIcon::ComponentTransform, false);
+                "Transform", EditorIcon::ComponentTransform, ComponentCategory::None, false);
             inspector.Has = [](const Entity entity)
             {
                 return entity.HasComponent<TransformComponent>() && !entity.HasComponent<RectTransformComponent>();
@@ -1138,29 +1139,29 @@ namespace ByteForge
 
         constexpr std::array Inspectors{
             InspectTransform(),
-            Inspect<SpriteRendererComponent, DrawSpriteRenderer>("Sprite Renderer", EditorIcon::ComponentSprite),
-            Inspect<TilemapComponent, DrawTilemap>("Tilemap", EditorIcon::ComponentTilemap),
-            Inspect<MeshRendererComponent, DrawMeshRenderer>("Mesh Renderer", EditorIcon::ComponentMeshRenderer),
-            Inspect<CameraComponent, DrawCamera>("Camera", EditorIcon::ComponentCamera),
-            Inspect<Light2DComponent, DrawLight2D>("Light 2D", EditorIcon::ComponentLight2D),
-            Inspect<Light3DComponent, DrawLight3D>("Light 3D", EditorIcon::ComponentLight3D),
-            Inspect<Rigidbody2DComponent, DrawRigidbody2D>("Rigidbody 2D", EditorIcon::ComponentRigidbody2D),
-            Inspect<BoxCollider2DComponent, DrawBoxCollider2D>("Box Collider 2D", EditorIcon::ComponentBoxCollider2D),
-            Inspect<CircleCollider2DComponent, DrawCircleCollider2D>("Circle Collider 2D", EditorIcon::ComponentCircleCollider),
-            Inspect<TilemapCollider2DComponent, DrawTilemapCollider2D>("Tilemap Collider 2D", EditorIcon::ComponentTilemapCollider),
-            Inspect<AudioSourceComponent, DrawAudioSource>("Audio Source", EditorIcon::ComponentAudioSource),
-            Inspect<AudioListenerComponent, DrawAudioListener>("Audio Listener", EditorIcon::ComponentAudioListener),
-            Inspect<AnimatorComponent, DrawAnimator>("Animator", EditorIcon::ComponentAnimator),
-            Inspect<RectTransformComponent, DrawRectTransform>("Rect Transform", EditorIcon::ComponentTransform, false),
-            Inspect<CanvasComponent, DrawCanvas>("Canvas", EditorIcon::ComponentCanvas),
-            Inspect<Rigidbody3DComponent, DrawRigidbody3D>("Rigidbody 3D", EditorIcon::ComponentRigidbody3D),
-            Inspect<BoxCollider3DComponent, DrawBoxCollider3D>("Box Collider 3D", EditorIcon::ComponentBoxCollider3D),
-            Inspect<SphereCollider3DComponent, DrawSphereCollider3D>("Sphere Collider 3D", EditorIcon::ComponentSphereCollider),
-            Inspect<CapsuleCollider3DComponent, DrawCapsuleCollider3D>("Capsule Collider 3D", EditorIcon::ComponentCapsuleCollider),
-            Inspect<ConvexHullCollider3DComponent, DrawConvexHullCollider3D>("Convex Hull Collider 3D", EditorIcon::ComponentConvexCollider),
-            Inspect<MeshCollider3DComponent, DrawMeshCollider3D>("Mesh Collider 3D", EditorIcon::ComponentMeshCollider),
-            Inspect<CharacterController3DComponent, DrawCharacterController3D>("Character Controller 3D", EditorIcon::ComponentCharacterController),
-            Inspect<ParticleEmitterComponent, DrawParticleEmitter>("Particle Emitter", EditorIcon::ComponentParticleEmitter),
+            Inspect<SpriteRendererComponent, DrawSpriteRenderer>("Sprite Renderer", EditorIcon::ComponentSprite, ComponentCategory::Rendering),
+            Inspect<TilemapComponent, DrawTilemap>("Tilemap", EditorIcon::ComponentTilemap, ComponentCategory::Rendering),
+            Inspect<MeshRendererComponent, DrawMeshRenderer>("Mesh Renderer", EditorIcon::ComponentMeshRenderer, ComponentCategory::Rendering),
+            Inspect<CameraComponent, DrawCamera>("Camera", EditorIcon::ComponentCamera, ComponentCategory::Rendering),
+            Inspect<Light2DComponent, DrawLight2D>("Light 2D", EditorIcon::ComponentLight2D, ComponentCategory::Lighting),
+            Inspect<Light3DComponent, DrawLight3D>("Light 3D", EditorIcon::ComponentLight3D, ComponentCategory::Lighting),
+            Inspect<Rigidbody2DComponent, DrawRigidbody2D>("Rigidbody 2D", EditorIcon::ComponentRigidbody2D, ComponentCategory::Physics2D),
+            Inspect<BoxCollider2DComponent, DrawBoxCollider2D>("Box Collider 2D", EditorIcon::ComponentBoxCollider2D, ComponentCategory::Physics2D),
+            Inspect<CircleCollider2DComponent, DrawCircleCollider2D>("Circle Collider 2D", EditorIcon::ComponentCircleCollider, ComponentCategory::Physics2D),
+            Inspect<TilemapCollider2DComponent, DrawTilemapCollider2D>("Tilemap Collider 2D", EditorIcon::ComponentTilemapCollider, ComponentCategory::Physics2D),
+            Inspect<AudioSourceComponent, DrawAudioSource>("Audio Source", EditorIcon::ComponentAudioSource, ComponentCategory::Audio),
+            Inspect<AudioListenerComponent, DrawAudioListener>("Audio Listener", EditorIcon::ComponentAudioListener, ComponentCategory::Audio),
+            Inspect<AnimatorComponent, DrawAnimator>("Animator", EditorIcon::ComponentAnimator, ComponentCategory::Animation),
+            Inspect<RectTransformComponent, DrawRectTransform>("Rect Transform", EditorIcon::ComponentTransform, ComponentCategory::None, false),
+            Inspect<CanvasComponent, DrawCanvas>("Canvas", EditorIcon::ComponentCanvas, ComponentCategory::UI),
+            Inspect<Rigidbody3DComponent, DrawRigidbody3D>("Rigidbody 3D", EditorIcon::ComponentRigidbody3D, ComponentCategory::Physics3D),
+            Inspect<BoxCollider3DComponent, DrawBoxCollider3D>("Box Collider 3D", EditorIcon::ComponentBoxCollider3D, ComponentCategory::Physics3D),
+            Inspect<SphereCollider3DComponent, DrawSphereCollider3D>("Sphere Collider 3D", EditorIcon::ComponentSphereCollider, ComponentCategory::Physics3D),
+            Inspect<CapsuleCollider3DComponent, DrawCapsuleCollider3D>("Capsule Collider 3D", EditorIcon::ComponentCapsuleCollider, ComponentCategory::Physics3D),
+            Inspect<ConvexHullCollider3DComponent, DrawConvexHullCollider3D>("Convex Hull Collider 3D", EditorIcon::ComponentConvexCollider, ComponentCategory::Physics3D),
+            Inspect<MeshCollider3DComponent, DrawMeshCollider3D>("Mesh Collider 3D", EditorIcon::ComponentMeshCollider, ComponentCategory::Physics3D),
+            Inspect<CharacterController3DComponent, DrawCharacterController3D>("Character Controller 3D", EditorIcon::ComponentCharacterController, ComponentCategory::Physics3D),
+            Inspect<ParticleEmitterComponent, DrawParticleEmitter>("Particle Emitter", EditorIcon::ComponentParticleEmitter, ComponentCategory::Effects),
             InspectUIElement<ImageComponent, DrawImage>("Image", EditorIcon::ComponentImage),
             InspectUIElement<ButtonComponent, DrawButton>("Button", EditorIcon::ComponentButton),
             InspectUIElement<TextComponent, DrawTextComponent>("Text", EditorIcon::ComponentText)
@@ -1195,6 +1196,12 @@ namespace ByteForge
             {
                 throw LogicError("Inspector '{}' has no entry in the ComponentRegistry (add a "
                                  "Describe<...> line in ComponentRegistry.cpp)", inspector.Name);
+            }
+
+            if (inspector.Removable && inspector.Category == ComponentCategory::None)
+            {
+                throw LogicError("Inspector '{}' has no category, so Add Component would not list it",
+                                 inspector.Name);
             }
         }
     }

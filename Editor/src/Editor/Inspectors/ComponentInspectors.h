@@ -10,11 +10,41 @@ namespace ByteForge
 {
     class EditorContext;
 
+    enum class ComponentCategory : u8
+    {
+        None,
+        Rendering,
+        Lighting,
+        Physics2D,
+        Physics3D,
+        Audio,
+        Animation,
+        Effects,
+        UI
+    };
+
+    [[nodiscard]] constexpr const char* ComponentCategoryName(const ComponentCategory category)
+    {
+        switch (category)
+        {
+            case ComponentCategory::Rendering: return "Rendering";
+            case ComponentCategory::Lighting:  return "Lighting";
+            case ComponentCategory::Physics2D: return "Physics 2D";
+            case ComponentCategory::Physics3D: return "Physics 3D";
+            case ComponentCategory::Audio:     return "Audio";
+            case ComponentCategory::Animation: return "Animation";
+            case ComponentCategory::Effects:   return "Effects";
+            case ComponentCategory::UI:        return "UI";
+            case ComponentCategory::None:      break;
+        }
+        return "Other";
+    }
+
     struct ComponentInspector
     {
         const char* Name = nullptr;
-
         EditorIcon Icon = EditorIcon::FileScript;
+        ComponentCategory Category = ComponentCategory::None;
 
         bool Removable = true;
 

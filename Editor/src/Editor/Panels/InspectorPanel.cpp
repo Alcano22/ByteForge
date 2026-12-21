@@ -44,6 +44,134 @@ namespace ByteForge
             auto* component = entity.TryGetComponent<ScriptComponent>();
             return component != nullptr ? component->Find(UUID(scriptId)) : nullptr;
         }
+
+        constexpr std::array AddableCategories{
+            ComponentCategory::Rendering, ComponentCategory::Lighting, ComponentCategory::Physics2D,
+            ComponentCategory::Physics3D, ComponentCategory::Audio,    ComponentCategory::Animation,
+            ComponentCategory::Effects,   ComponentCategory::UI
+        };
+
+        std::vector<const ComponentInspector*> AddableIn(const Entity entity, const ComponentCategory category)
+        {
+            std::vector<const ComponentInspector*> inspectors;
+            for (const ComponentInspector& inspector : GetComponentInspectors())
+            {
+                if (inspector.Removable && inspector.Category == category && !inspector.Has(entity))
+                    inspectors.push_back(&inspector);
+            }
+
+            std::ranges::sort(inspectors, [](const ComponentInspector* a, const ComponentInspector* b)
+            {
+                return std::strcmp(a->Name, b->Name) < 0;
+            });
+            return inspectors;
+        }
+
+        std::vector<ScriptClassInfo> SortedScripts()
+        {
+            std::vector<ScriptClassInfo> scripts = ScriptEngine::Get().GetClasses();
+            std::ranges::sort(scripts, {}, &ScriptClassInfo::DisplayName);
+            return scripts;
+        }
+
+        std::string ComponentLabel(const ComponentInspector& inspector)
+        {
+            return std::format("{}  {}", EditorIcons::Glyph(inspector.Icon), inspector.Name);
+        }
+
+        std::string ScriptLabel(const ScriptClassInfo& info)
+        {
+            return std::format("{}  {}", EditorIcons::Glyph(EditorIcon::FileScript), info.DisplayName);
+        }
+
+        void DrawComponentMenus(const Entity entity)
+        {
+            bool anything = false;
+
+            for (const ComponentCategory category : AddableCategories)
+            {
+                const std::vector<const ComponentInspector*> inspectors = AddableIn(entity, category);
+                if (inspectors.empty()) continue;
+
+                anything = true;
+                if (!ImGui::BeginMenu(ComponentCategoryName(category))) continue;
+
+                for (const ComponentInspector* inspector : inspectors)
+                {
+                    if (ImGui::MenuItem(ComponentLabel(*inspector).c_str()))
+                        inspector->Add(entity);
+                }
+                ImGui::EndMenu();
+            }
+
+            const std::vector<ScriptClassInfo> scripts = SortedScripts();
+            if (!scripts.empty())
+            {
+                anything = true;
+                ImGui::Separator();
+
+                if (ImGui::BeginMenu("Scripts"))
+                {
+                    for (const ScriptClassInfo& info : scripts)
+                    {
+                        ImGui::PushID(info.Name.c_str());
+                        if (ImGui::MenuItem(ScriptLabel(info).c_str(), info.Backend.c_str()))
+                            EditorUI::AddScript(entity, info.Name);
+                        ImGui::PopID();
+                    }
+                    ImGui::EndMenu();
+                }
+            }
+
+            if (!anything)
+                ImGui::TextDisabled("Nothing to add");
+        }
+
+        void DrawComponentMatches(const Entity entity, const std::string_view query, const bool submitted)
+        {
+            bool anyMatch = false;
+
+            const auto pick = [&](const std::string& label, const char* hint)
+            {
+                const bool pickedByEnter = submitted && !anyMatch;
+                anyMatch = true;
+
+                const bool clicked = ImGui::Selectable(label.c_str());
+                ImGui::SameLine();
+                ImGui::TextDisabled("%s", hint);
+                return clicked || pickedByEnter;
+            };
+
+            for (const ComponentCategory category : AddableCategories)
+            {
+                for (const ComponentInspector* inspector : AddableIn(entity, category))
+                {
+                    if (!ContainsIgnoreCase(inspector->Name, query)) continue;
+
+                    if (pick(ComponentLabel(*inspector), ComponentCategoryName(category)))
+                    {
+                        inspector->Add(entity);
+                        ImGui::CloseCurrentPopup();
+                    }
+                }
+            }
+
+            for (const ScriptClassInfo& info : SortedScripts())
+            {
+                if (!ContainsIgnoreCase(info.DisplayName, query)) continue;
+
+                ImGui::PushID(info.Name.c_str());
+                if (pick(ScriptLabel(info), info.Backend.c_str()))
+                {
+                    EditorUI::AddScript(entity, info.Name);
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::PopID();
+            }
+
+            if (!anyMatch)
+                ImGui::TextDisabled("No components match");
+        }
     }
 
     void InspectorPanel::OnUpdate(Timestep) { m_Preview.OnUpdate(); }
@@ -471,59 +599,16 @@ namespace ByteForge
         if (!ImGui::BeginPopup(AddComponentPopupId)) return;
 
         static std::string s_Filter;
+        if (ImGui::IsWindowAppearing())
+            s_Filter.clear();
+
         const bool submitted = EditorUI::PopupSearchField("Search components...", s_Filter, 220.0f);
         ImGui::Separator();
 
-        const std::string_view query = s_Filter;
-        bool anyMatch = false;
-
-        for (const ComponentInspector& inspector : GetComponentInspectors())
-        {
-            if (!inspector.Removable || inspector.Has(entity) || !ContainsIgnoreCase(inspector.Name, query)) continue;
-
-            const bool pickedByEnter = submitted && !anyMatch;
-            anyMatch = true;
-
-            const std::string label = std::format("{}  {}", EditorIcons::Glyph(inspector.Icon), inspector.Name);
-            if (ImGui::Selectable(label.c_str()) || pickedByEnter)
-            {
-                inspector.Add(entity);
-                ImGui::CloseCurrentPopup();
-            }
-        }
-
-        bool scriptsHeaderShown = false;
-        for (const ScriptClassInfo& info : ScriptEngine::Get().GetClasses())
-        {
-            if (!ContainsIgnoreCase(info.DisplayName.c_str(), query)) continue;
-
-            if (!scriptsHeaderShown)
-            {
-                ImGui::SeparatorText("Scripts");
-                scriptsHeaderShown = true;
-            }
-
-            const bool pickedByEnter = submitted && !anyMatch;
-            anyMatch = true;
-
-            ImGui::PushID(info.Name.c_str());
-
-            const std::string label = std::format("{}  {}", EditorIcons::Glyph(EditorIcon::FileScript),
-                                                  info.DisplayName);
-            if (ImGui::Selectable(label.c_str()) || pickedByEnter)
-            {
-                EditorUI::AddScript(entity, info.Name);
-                ImGui::CloseCurrentPopup();
-            }
-
-            ImGui::SameLine();
-            ImGui::TextDisabled("%s", info.Backend.c_str());
-
-            ImGui::PopID();
-        }
-
-        if (!anyMatch)
-            ImGui::TextDisabled(query.empty() ? "Nothing to add" : "No components match");
+        if (s_Filter.empty())
+            DrawComponentMenus(entity);
+        else
+            DrawComponentMatches(entity, s_Filter, submitted);
 
         ImGui::EndPopup();
     }
