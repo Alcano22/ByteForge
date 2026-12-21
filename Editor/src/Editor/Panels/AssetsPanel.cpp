@@ -61,6 +61,17 @@ namespace ByteForge
             return { width * scale, height * scale };
         }
 
+        bool Contains(const ImVec2& min, const ImVec2& max, const ImVec2& point)
+        {
+            return point.x >= min.x && point.x < max.x && point.y >= min.y && point.y < max.y;
+        }
+
+        void DrawDropHighlight(ImDrawList& drawList, const ImVec2& min, const ImVec2& max)
+        {
+            drawList.AddRect(min, max, ImGui::GetColorU32(ImGuiCol_DragDropTarget),
+                             ImGui::GetStyle().FrameRounding, 0, 2.0f);
+        }
+
         constexpr i32 MaxLabelLines = 2;
         constexpr const char* Ellipsis = "\xE2\x80\xA6";
 
@@ -270,6 +281,8 @@ namespace ByteForge
             return;
         }
 
+        m_FileDropTarget.reset();
+
         DrawToolbar();
         ImGui::Separator();
 
@@ -295,6 +308,8 @@ namespace ByteForge
         ImGui::BeginChild("##content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None);
         DrawContent();
         ImGui::EndChild();
+
+        HandleFileDrop(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 
         ImGui::End();
     }
@@ -460,6 +475,7 @@ namespace ByteForge
             m_PendingDirectory = node.Path;
 
         DrawMoveTarget(node.Path);
+        MarkFileDropTarget(node.Path, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 
         if (!open) return;
 
@@ -563,7 +579,10 @@ namespace ByteForge
         const bool hovered = ImGui::IsItemHovered();
 
         if (entry.IsDirectory && !renaming)
+        {
             DrawMoveTarget(entry.Path);
+            MarkFileDropTarget(entry.Path, tileMin, tileMax);
+        }
 
         ImGui::SetItemTooltip("%s", entry.Name.c_str());
 
@@ -837,6 +856,42 @@ namespace ByteForge
 
         m_DraggedPath.reset();
         m_RefreshRequested = true;
+    }
+
+    bool AssetsPanel::IsUnderFilePointer(const ImVec2& min, const ImVec2& max) const
+    {
+        const std::optional<ImVec2> pointer = GetContext().ExternalFiles.GetPointer();
+        return pointer && ImGui::IsRectVisible(min, max) && Contains(min, max, *pointer);
+    }
+
+    void AssetsPanel::MarkFileDropTarget(const fs::path& directory, const ImVec2& min, const ImVec2& max)
+    {
+        if (!IsUnderFilePointer(min, max)) return;
+
+        m_FileDropTarget = directory;
+        DrawDropHighlight(*ImGui::GetWindowDrawList(), min, max);
+    }
+
+    void AssetsPanel::HandleFileDrop(const ImVec2& contentMin, const ImVec2& contentMax)
+    {
+        FileDrop& files = GetContext().ExternalFiles;
+        const std::optional<ImVec2> pointer = files.GetPointer();
+        if (!pointer) return;
+
+        const ImVec2 windowMin = ImGui::GetWindowPos();
+        const ImVec2 windowMax(windowMin.x + ImGui::GetWindowWidth(), windowMin.y + ImGui::GetWindowHeight());
+        if (!Contains(windowMin, windowMax, *pointer)) return;
+
+        if (!m_FileDropTarget)
+            DrawDropHighlight(*ImGui::GetForegroundDrawList(ImGui::GetWindowViewport()), contentMin, contentMax);
+
+        if (!files.HasDrop()) return;
+
+        const fs::path directory = m_FileDropTarget.value_or(m_CurrentDirectory);
+        const std::vector<fs::path> dropped = files.Take();
+
+        if (GetContext().Assets.ImportExternal(dropped, directory) > 0)
+            m_RefreshRequested = true;
     }
 
     void AssetsPanel::DrawContextMenu()

@@ -4,6 +4,7 @@
 #include <Engine/Core/Error.h>
 
 #include <filesystem>
+#include <span>
 #include <string_view>
 
 namespace ByteForge
@@ -20,6 +21,8 @@ namespace ByteForge
         Result<fs::path> Rename(const fs::path& from, std::string_view name);
         Result<fs::path> Move(const fs::path& from, const fs::path& directory);
         Result<> Trash(const fs::path& path);
+
+        usize ImportExternal(std::span<const fs::path> sources, const fs::path& directory);
 
         [[nodiscard]] const char* GetTrashBlocker(const fs::path& path) const;
 

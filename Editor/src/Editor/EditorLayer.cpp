@@ -102,6 +102,24 @@ namespace ByteForge
         {
             return m_Context.Dialogs.RequestQuit();
         });
+
+        dispatcher.Dispatch<FileDragMovedEvent>([this](const FileDragMovedEvent& moved)
+        {
+            m_Context.ExternalFiles.OnDragMoved({ moved.GetX(), moved.GetY() });
+            return true;
+        });
+
+        dispatcher.Dispatch<FilesDroppedEvent>([this](const FilesDroppedEvent& dropped)
+        {
+            m_Context.ExternalFiles.OnDropped(dropped.GetPaths(), { dropped.GetX(), dropped.GetY() });
+            return true;
+        });
+
+        dispatcher.Dispatch<FileDragEndedEvent>([this](const FileDragEndedEvent&)
+        {
+            m_Context.ExternalFiles.OnDragEnded();
+            return true;
+        });
     }
 
     void EditorLayer::OnUpdate(const Timestep ts)
@@ -118,5 +136,7 @@ namespace ByteForge
 
         DrawEditorShell(m_Context);
         m_Context.OnImGuiRender();
+
+        m_Context.ExternalFiles.EndFrame();
     }
 }

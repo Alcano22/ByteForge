@@ -11,6 +11,7 @@ namespace ByteForge
     {
         None = 0,
         WindowClose, WindowResized, FramebufferResized,
+        FileDragMoved, FileDragEnded, FilesDropped,
         KeyPressed, KeyReleased, KeyTyped,
         MouseButtonPressed, MouseButtonReleased, MouseScrolled, MouseMoved,
         GamepadConnected, GamepadDisconnected,

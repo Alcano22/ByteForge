@@ -81,6 +81,10 @@ namespace ByteForge
         void DrawMoveTarget(const fs::path& directory);
         void MoveEntry(const fs::path& from, const fs::path& directory);
 
+        [[nodiscard]] bool IsUnderFilePointer(const ImVec2& min, const ImVec2& max) const;
+        void MarkFileDropTarget(const fs::path& directory, const ImVec2& min, const ImVec2& max);
+        void HandleFileDrop(const ImVec2& contentMin, const ImVec2& contentMax);
+
         void DrawContextMenu();
         void CreateFolder();
 
@@ -132,6 +136,7 @@ namespace ByteForge
         bool m_FocusRename = false;
         std::optional<fs::path> m_NewScript;
         std::optional<fs::path> m_DraggedPath;
+        std::optional<fs::path> m_FileDropTarget;
         std::unordered_set<UUID> m_Expanded;
 
         std::optional<fs::path> m_PendingDirectory;

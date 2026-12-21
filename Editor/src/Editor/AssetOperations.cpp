@@ -34,6 +34,55 @@ namespace ByteForge
             return false;
         }
 
+        Result<> CopyWithoutMeta(const fs::path& from, const fs::path& to)
+        {
+            std::error_code error;
+            if (!fs::is_directory(from, error))
+            {
+                if (!fs::copy_file(from, to, fs::copy_options::none, error))
+                    return Unexpected(error.message());
+                return {};
+            }
+
+            if (!fs::create_directory(to, error))
+                return Unexpected(error.message());
+
+            for (auto it = fs::directory_iterator(from, error); !error && it != fs::directory_iterator(); it.increment(error))
+            {
+                if (AssetRegistry::IsMetaFile(it->path())) continue;
+
+                if (Result<> copied = CopyWithoutMeta(it->path(), to / it->path().filename()); !copied)
+                    return copied;
+            }
+
+            if (error)
+                return Unexpected(error.message());
+            return {};
+        }
+
+        void ImportCopied(const fs::path& relativePath)
+        {
+            const fs::path absolutePath = AssetRegistry::GetAssetRoot() / relativePath;
+
+            std::error_code error;
+            if (!fs::is_directory(absolutePath, error))
+            {
+                if (AssetRegistry::IsWatchedFile(relativePath))
+                    AssetRegistry::Import(relativePath);
+                return;
+            }
+
+            for (auto it = fs::recursive_directory_iterator(absolutePath, error);
+                 !error && it != fs::recursive_directory_iterator(); it.increment(error))
+            {
+                if (!it->is_regular_file()) continue;
+
+                const fs::path file = relativePath / it->path().lexically_relative(absolutePath);
+                if (AssetRegistry::IsWatchedFile(file))
+                    AssetRegistry::Import(file);
+            }
+        }
+
         bool IsCSharpIdentifier(const std::string_view name)
         {
             if (name.empty() || (name.front() >= '0' && name.front() <= '9'))
@@ -172,6 +221,57 @@ namespace ByteForge
             m_Context.Scripts.RequestReload();
 
         return {};
+    }
+
+    usize AssetOperations::ImportExternal(const std::span<const fs::path> sources, const fs::path& directory)
+    {
+        const fs::path& root = AssetRegistry::GetAssetRoot();
+        usize imported = 0;
+        bool hasScripts = false;
+
+        for (const fs::path& source : sources)
+        {
+            const std::string name = ToUtf8(source.filename());
+
+            std::error_code error;
+            const bool isDirectory = fs::is_directory(source, error);
+            if (!isDirectory && !fs::is_regular_file(source, error))
+            {
+                APP_ERROR("Cannot import '{}': it is neither a file nor a folder", name);
+                continue;
+            }
+
+            if (AssetRegistry::IsMetaFile(source)) continue;
+
+            if (isDirectory && IsSameOrInsideDirectory(fs::weakly_canonical(root / directory, error),
+                                                       fs::weakly_canonical(source, error)))
+            {
+                APP_ERROR("Cannot import '{}' into itself", name);
+                continue;
+            }
+
+            const fs::path target = isDirectory ? MakeUniquePath(directory, name, "")
+                                                : MakeUniquePath(directory, ToUtf8(source.stem()),
+                                                                 ToUtf8(source.extension()));
+
+            if (const Result<> copied = CopyWithoutMeta(source, root / target); !copied)
+            {
+                APP_ERROR("Cannot import '{}': {}", name, copied.error());
+                continue;
+            }
+
+            ImportCopied(target);
+            hasScripts |= ContainsScripts(root / target);
+            ++imported;
+        }
+
+        if (imported > 0)
+            APP_INFO("Imported {} item(s) into 'Assets/{}'", imported, ToGenericUtf8(directory));
+
+        if (hasScripts)
+            m_Context.Scripts.RequestReload();
+
+        return imported;
     }
 
     const char* AssetOperations::GetTrashBlocker(const fs::path& path) const

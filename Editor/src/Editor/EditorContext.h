@@ -13,6 +13,7 @@
 #include "Editor/GameExporter.h"
 #include "Editor/PopupManager.h"
 #include "Editor/AssetOperations.h"
+#include "Editor/FileDrop.h"
 #include "Editor/Theme/ThemeManager.h"
 #include "Editor/Tooling/CodeEditorLauncher.h"
 #include "Editor/Commands/CommandHistory.h"
@@ -196,6 +197,7 @@ namespace ByteForge
         Scene* ActiveScene = nullptr;
         SceneDocument Document{ *this };
         AssetOperations Assets{ *this };
+        FileDrop ExternalFiles;
         PopupManager Popups;
         SceneDialogs Dialogs{ *this };
         EditorLayouts Layouts;

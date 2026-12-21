@@ -15,6 +15,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ByteForge
@@ -318,6 +319,37 @@ namespace ByteForge
                 m_Data.FramebufferHeight = static_cast<u32>(nativeEvent.window.data2);
 
                 FramebufferResizedEvent event(m_Data.FramebufferWidth, m_Data.FramebufferHeight);
+                m_Data.EventCallback(event);
+                break;
+            }
+
+            case SDL_EVENT_DROP_BEGIN:
+                m_DroppedFiles.clear();
+                break;
+
+            case SDL_EVENT_DROP_POSITION:
+            {
+                FileDragMovedEvent event(nativeEvent.drop.x, nativeEvent.drop.y);
+                m_Data.EventCallback(event);
+                break;
+            }
+
+            case SDL_EVENT_DROP_FILE:
+                if (nativeEvent.drop.data != nullptr)
+                    m_DroppedFiles.push_back(PathFromUtf8(nativeEvent.drop.data));
+                m_DropX = nativeEvent.drop.x;
+                m_DropY = nativeEvent.drop.y;
+                break;
+
+            case SDL_EVENT_DROP_COMPLETE:
+            {
+                if (!m_DroppedFiles.empty())
+                {
+                    FilesDroppedEvent event(std::exchange(m_DroppedFiles, {}), m_DropX, m_DropY);
+                    m_Data.EventCallback(event);
+                }
+
+                FileDragEndedEvent event;
                 m_Data.EventCallback(event);
                 break;
             }

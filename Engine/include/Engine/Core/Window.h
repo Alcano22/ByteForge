@@ -89,5 +89,8 @@ namespace ByteForge
         Scope<GraphicsContext> m_Context;
         WindowData m_Data;
         CursorMode m_CursorMode = CursorMode::Normal;
+
+        std::vector<fs::path> m_DroppedFiles;
+        f32 m_DropX = 0.0f, m_DropY = 0.0f;
     };
 }
