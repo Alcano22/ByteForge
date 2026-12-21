@@ -14,6 +14,7 @@
 #include "Editor/PopupManager.h"
 #include "Editor/AssetOperations.h"
 #include "Editor/FileDrop.h"
+#include "Editor/Shell/CommandPalette.h"
 #include "Editor/Theme/ThemeManager.h"
 #include "Editor/Tooling/CodeEditorLauncher.h"
 #include "Editor/Commands/CommandHistory.h"
@@ -214,6 +215,7 @@ namespace ByteForge
         AssetOperations Assets{ *this };
         FileDrop ExternalFiles;
         PopupManager Popups;
+        CommandPalette Palette;
         SceneDialogs Dialogs{ *this };
         EditorLayouts Layouts;
         ThemeManager Themes;

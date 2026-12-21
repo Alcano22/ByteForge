@@ -337,6 +337,13 @@ namespace ByteForge
             .Execute  = [](EditorContext& context) { context.CodeEditor.OpenProject(); }
         };
 
+        const EditorAction OpenCommandPalette{
+            .Name     = "Command Palette",
+            .Category = "View",
+            .Shortcut = ImGuiMod_Ctrl | ImGuiKey_K,
+            .Execute  = [](EditorContext& context) { context.Palette.Open(); }
+        };
+
         std::span<const EditorAction* const> All()
         {
             static constexpr std::array actions{
@@ -344,7 +351,8 @@ namespace ByteForge
                 &Undo, &Redo, &OpenSettings,
                 &CopyEntities, &CutEntities, &PasteEntities, &DuplicateEntities, &DeleteEntities,
                 &TogglePlay, &TogglePause, &Step,
-                &ReloadScripts, &OpenScriptProject
+                &ReloadScripts, &OpenScriptProject,
+                &OpenCommandPalette
             };
             return actions;
         }

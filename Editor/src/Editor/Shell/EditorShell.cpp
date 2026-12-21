@@ -69,6 +69,7 @@ namespace ByteForge
         }
 
         context.Popups.Draw();
+        context.Palette.Draw(context);
 
         DrawPlayModeBorder(context);
 

@@ -40,6 +40,7 @@ add_executable(Editor
         src/Editor/FileDrop.cpp
         src/Editor/EditorState.cpp
         src/Editor/EditorClipboard.cpp
+        src/Editor/FuzzyMatch.cpp
         src/Editor/Tooling/CodeEditorLauncher.cpp
         src/Editor/Theme/Theme.cpp
         src/Editor/Theme/ThemePresets.cpp
@@ -48,6 +49,7 @@ add_executable(Editor
         src/Editor/Shell/EditorShell.cpp
         src/Editor/Shell/MainMenuBar.cpp
         src/Editor/Shell/Toolbar.cpp
+        src/Editor/Shell/CommandPalette.cpp
         src/Editor/Panels/InspectorPanel.cpp
         src/Editor/Panels/SceneHierarchyPanel.cpp
         src/Editor/Panels/AssetsPanel.cpp

@@ -142,6 +142,9 @@ namespace ByteForge
 
         void DrawViewMenu(EditorContext& context)
         {
+            ActionMenuItem(context, EditorActions::OpenCommandPalette);
+            ImGui::Separator();
+
             context.ForEachPanel([](EditorPanel& panel)
             {
                 if (ImGui::MenuItem(panel.GetName().c_str(), nullptr, panel.IsOpen()))

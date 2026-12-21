@@ -69,6 +69,8 @@ namespace ByteForge
         extern const EditorAction ReloadScripts;
         extern const EditorAction OpenScriptProject;
 
+        extern const EditorAction OpenCommandPalette;
+
         [[nodiscard]] std::span<const EditorAction* const> All();
 
         void HandleShortcuts(EditorContext& context);
