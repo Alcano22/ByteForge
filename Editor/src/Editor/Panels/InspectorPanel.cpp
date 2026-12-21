@@ -23,10 +23,12 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <format>
+#include <map>
+#include <ranges>
+#include <string>
 #include <string_view>
 #include <variant>
-#include <format>
-#include <string>
 #include <vector>
 
 namespace ByteForge
@@ -51,6 +53,48 @@ namespace ByteForge
             ComponentCategory::Effects,   ComponentCategory::UI
         };
 
+        constexpr std::string_view LooseScriptsMenu = "Scripts";
+
+        struct ScriptMenu
+        {
+            std::map<std::string, ScriptMenu, std::less<>> Folders;
+            std::vector<const ScriptClassInfo*> Items;
+        };
+
+        std::string_view MenuLeaf(const std::string_view path)
+        {
+            const usize slash = path.rfind('/');
+            return slash == std::string_view::npos ? path : path.substr(slash + 1);
+        }
+
+        std::string_view MenuFolder(const std::string_view path)
+        {
+            const usize slash = path.rfind('/');
+            return slash == std::string_view::npos ? std::string_view{} : path.substr(0, slash);
+        }
+
+        ScriptMenu BuildScriptMenu(const std::vector<ScriptClassInfo>& scripts)
+        {
+            ScriptMenu root;
+            for (const ScriptClassInfo& info : scripts)
+            {
+                const std::string_view folder = MenuFolder(info.MenuPath);
+
+                ScriptMenu* menu = &root;
+                if (folder.empty())
+                    menu = &root.Folders[std::string(LooseScriptsMenu)];
+
+                for (const auto part : std::views::split(folder, '/'))
+                {
+                    if (part.empty()) continue;
+                    menu = &menu->Folders[std::string(part.begin(), part.end())];
+                }
+
+                menu->Items.push_back(&info);
+            }
+            return root;
+        }
+
         std::vector<const ComponentInspector*> AddableIn(const Entity entity, const ComponentCategory category)
         {
             std::vector<const ComponentInspector*> inspectors;
@@ -67,13 +111,6 @@ namespace ByteForge
             return inspectors;
         }
 
-        std::vector<ScriptClassInfo> SortedScripts()
-        {
-            std::vector<ScriptClassInfo> scripts = ScriptEngine::Get().GetClasses();
-            std::ranges::sort(scripts, {}, &ScriptClassInfo::DisplayName);
-            return scripts;
-        }
-
         std::string ComponentLabel(const ComponentInspector& inspector)
         {
             return std::format("{}  {}", EditorIcons::Glyph(inspector.Icon), inspector.Name);
@@ -81,7 +118,28 @@ namespace ByteForge
 
         std::string ScriptLabel(const ScriptClassInfo& info)
         {
-            return std::format("{}  {}", EditorIcons::Glyph(EditorIcon::FileScript), info.DisplayName);
+            return std::format("{}  {}", EditorIcons::Glyph(EditorIcon::FileScript), MenuLeaf(info.MenuPath));
+        }
+
+        void DrawScriptMenu(const Entity entity, const ScriptMenu& menu)
+        {
+            for (const auto& [name, folder] : menu.Folders)
+            {
+                if (!ImGui::BeginMenu(name.c_str())) continue;
+                DrawScriptMenu(entity, folder);
+                ImGui::EndMenu();
+            }
+
+            if (!menu.Folders.empty() && !menu.Items.empty())
+                ImGui::Separator();
+
+            for (const ScriptClassInfo* info : menu.Items)
+            {
+                ImGui::PushID(info->Name.c_str());
+                if (ImGui::MenuItem(ScriptLabel(*info).c_str(), info->Backend.c_str()))
+                    EditorUI::AddScript(entity, info->Name);
+                ImGui::PopID();
+            }
         }
 
         void DrawComponentMenus(const Entity entity)
@@ -104,23 +162,15 @@ namespace ByteForge
                 ImGui::EndMenu();
             }
 
-            const std::vector<ScriptClassInfo> scripts = SortedScripts();
+            const std::vector<ScriptClassInfo> scripts = ScriptEngine::Get().GetClasses();
             if (!scripts.empty())
             {
                 anything = true;
                 ImGui::Separator();
 
-                if (ImGui::BeginMenu("Scripts"))
-                {
-                    for (const ScriptClassInfo& info : scripts)
-                    {
-                        ImGui::PushID(info.Name.c_str());
-                        if (ImGui::MenuItem(ScriptLabel(info).c_str(), info.Backend.c_str()))
-                            EditorUI::AddScript(entity, info.Name);
-                        ImGui::PopID();
-                    }
-                    ImGui::EndMenu();
-                }
+                ImGui::PushID("Scripts");
+                DrawScriptMenu(entity, BuildScriptMenu(scripts));
+                ImGui::PopID();
             }
 
             if (!anything)
@@ -131,14 +181,14 @@ namespace ByteForge
         {
             bool anyMatch = false;
 
-            const auto pick = [&](const std::string& label, const char* hint)
+            const auto pick = [&](const std::string& label, const std::string& hint)
             {
                 const bool pickedByEnter = submitted && !anyMatch;
                 anyMatch = true;
 
                 const bool clicked = ImGui::Selectable(label.c_str());
                 ImGui::SameLine();
-                ImGui::TextDisabled("%s", hint);
+                ImGui::TextDisabled("%s", hint.c_str());
                 return clicked || pickedByEnter;
             };
 
@@ -156,12 +206,15 @@ namespace ByteForge
                 }
             }
 
-            for (const ScriptClassInfo& info : SortedScripts())
+            for (const ScriptClassInfo& info : ScriptEngine::Get().GetClasses())
             {
-                if (!ContainsIgnoreCase(info.DisplayName, query)) continue;
+                if (!ContainsIgnoreCase(info.MenuPath, query)) continue;
+
+                const std::string_view folder = MenuFolder(info.MenuPath);
+                const std::string hint = folder.empty() ? info.Backend : std::format("{} ({})", folder, info.Backend);
 
                 ImGui::PushID(info.Name.c_str());
-                if (pick(ScriptLabel(info), info.Backend.c_str()))
+                if (pick(ScriptLabel(info), hint))
                 {
                     EditorUI::AddScript(entity, info.Name);
                     ImGui::CloseCurrentPopup();
@@ -255,6 +308,7 @@ namespace ByteForge
 
         ScriptEntry* script = nullptr;
         std::string title;
+        std::string qualifier;
         std::string id;
         EditorIcon icon = EditorIcon::FileScript;
         bool removable = true;
@@ -274,6 +328,13 @@ namespace ByteForge
             title = EditorUI::GetScriptTitle(*script);
             id = std::format("script{}", section.Key.ScriptId);
             missing = EditorUI::IsScriptMissing(*script);
+
+            if (!missing && !script->ClassName.empty())
+            {
+                ScriptTitle parts = ScriptEngine::Get().GetTitle(script->ClassName);
+                title = std::move(parts.Name);
+                qualifier = std::move(parts.Qualifier);
+            }
         }
 
         const bool isInstance = !overrides.is_null();
@@ -293,16 +354,38 @@ namespace ByteForge
         const f32 headerEnd = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
 
         bool open = false;
+        f32 labelWidth = 0.0f;
+        const ImVec2 labelOrigin = ImGui::GetCursorScreenPos();
         {
             const EditorUI::ScopedStyleColor missingColor(ImGuiCol_Text, EditorUI::ErrorColor, missing);
             ImFont* titleFont = overridden ? context.Fonts.Get(EditorFont::SemiBold) : ImGui::GetFont();
             const ScopedFont font(titleFont);
-            open = ImGui::TreeNodeEx("##header", flags, "%s  %s", EditorIcons::Glyph(icon), title.c_str());
+
+            const std::string label = std::format("{}  {}", EditorIcons::Glyph(icon), title);
+            open = ImGui::TreeNodeEx("##header", flags, "%s", label.c_str());
+            labelWidth = ImGui::CalcTextSize(label.c_str()).x;
         }
 
         const ImVec2 headerMin = ImGui::GetItemRectMin();
         const ImVec2 headerMax = ImGui::GetItemRectMax();
         const f32 halfGap = ImGui::GetStyle().ItemSpacing.y * 0.5f;
+
+        if (!qualifier.empty())
+        {
+            const ImGuiStyle& style = ImGui::GetStyle();
+
+            const ImVec2 position(labelOrigin.x + ImGui::GetFontSize() + style.FramePadding.x * 3.0f + labelWidth +
+                                  ImGui::CalcTextSize(" ").x,
+                                  labelOrigin.y + style.FramePadding.y);
+
+            const ImVec2 clipMax(headerMax.x - buttonSize - style.ItemInnerSpacing.x, headerMax.y);
+
+            const std::string text = std::format("({})", qualifier);
+            ImDrawList* drawList = ImGui::GetWindowDrawList();
+            drawList->PushClipRect(headerMin, clipMax, true);
+            drawList->AddText(position, ImGui::GetColorU32(ImGuiCol_TextDisabled), text.c_str());
+            drawList->PopClipRect();
+        }
 
         if (removable && ImGui::BeginDragDropSource())
         {

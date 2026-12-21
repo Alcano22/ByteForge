@@ -221,6 +221,11 @@ namespace ByteForge
         return m_Classes.contains(className);
     }
 
+    ScriptTitle CSharpScriptBackend::GetTitle(const std::string_view className) const
+    {
+        return ManagedTitle(className);
+    }
+
     std::span<const ScriptFieldInfo> CSharpScriptBackend::GetFields(const std::string_view className) const
     {
         const auto it = m_Classes.find(className);

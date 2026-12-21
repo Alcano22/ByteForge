@@ -17,6 +17,7 @@ namespace ByteForge
         std::string Name;
         std::string DisplayName;
         std::string Backend;
+        std::string MenuPath;
     };
 
     class BYTEFORGE_API ScriptEngine : NonCopyable
@@ -31,6 +32,7 @@ namespace ByteForge
         [[nodiscard]] ScriptBackend* FindBackendByName(std::string_view name) const;
 
         [[nodiscard]] std::string GetDisplayName(std::string_view className) const;
+        [[nodiscard]] ScriptTitle GetTitle(std::string_view className) const;
         [[nodiscard]] std::vector<ScriptClassInfo> GetClasses() const;
         [[nodiscard]] std::span<const ScriptFieldInfo> GetFields(std::string_view className) const;
         [[nodiscard]] std::vector<std::string> GetFunctions(std::string_view className) const;

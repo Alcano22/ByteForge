@@ -77,6 +77,12 @@ namespace ByteForge
         return backend != nullptr ? backend->GetDisplayName(className) : std::string(className);
     }
 
+    ScriptTitle ScriptEngine::GetTitle(const std::string_view className) const
+    {
+        const ScriptBackend* backend = FindBackend(className);
+        return backend != nullptr ? backend->GetTitle(className) : ScriptTitle{ .Name = std::string(className) };
+    }
+
     std::vector<ScriptClassInfo> ScriptEngine::GetClasses() const
     {
         std::vector<ScriptClassInfo> classes;
@@ -85,8 +91,11 @@ namespace ByteForge
             for (std::string& name : backend->GetClassNames())
             {
                 std::string displayName = backend->GetDisplayName(name);
+                std::string menuPath = backend->GetMenuPath(name);
+
                 classes.push_back({ .Name = std::move(name), .DisplayName = std::move(displayName),
-                                    .Backend = std::string(backend->GetName()) });
+                                    .Backend = std::string(backend->GetName()),
+                                    .MenuPath = std::move(menuPath) });
             }
         }
 

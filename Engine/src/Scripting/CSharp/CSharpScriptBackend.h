@@ -2,6 +2,7 @@
 
 #include "Engine/Scripting/ScriptBackend.h"
 #include "Scripting/CSharp/DotNetHost.h"
+#include "Scripting/CSharp/ManagedTypeName.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -49,6 +50,14 @@ namespace ByteForge
         [[nodiscard]] std::string_view GetName() const override { return "C#"; }
         [[nodiscard]] std::vector<std::string> GetClassNames() const override;
         [[nodiscard]] bool HasClass(std::string_view className) const override;
+
+        [[nodiscard]] std::string GetMenuPath(const std::string_view className) const override
+        {
+            return ManagedMenuPath(className);
+        }
+
+        [[nodiscard]] ScriptTitle GetTitle(std::string_view className) const override;
+
         [[nodiscard]] std::span<const ScriptFieldInfo> GetFields(std::string_view className) const override;
         [[nodiscard]] std::vector<std::string> GetFunctions(std::string_view className) const override;
         [[nodiscard]] std::vector<std::string> GetEvents(std::string_view className) const override;
