@@ -42,6 +42,7 @@ add_executable(ByteForgeTests
         src/Renderer/DispatchSizeTests.cpp
         src/Renderer/StorageAccessTests.cpp
         src/Renderer/ComputeGpuTests.cpp
+        src/Renderer/BuiltInShaderTests.cpp
         src/Scripting/InputAPITests.cpp
         src/Scripting/MathAPITests.cpp
         src/Scripting/LogicAPITests.cpp

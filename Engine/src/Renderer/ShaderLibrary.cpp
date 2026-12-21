@@ -38,7 +38,7 @@ namespace ByteForge
 
     std::span<const ShaderVariant> ShaderLibrary::GetBuiltInVariants()
     {
-        static const std::array<ShaderVariant, 45> variants{{
+        static const std::array<ShaderVariant, 46> variants{{
             { .File = "SpriteUnlit.hlsl",              .Defines = {}                  },
             { .File = "SpriteUnlit.hlsl",              .Defines = { "ENTITY_ID" }     },
             { .File = "SpriteLit.hlsl",                .Defines = {}                  },
@@ -58,6 +58,7 @@ namespace ByteForge
             { .File = "EnvironmentPrefilter.hlsl",     .Defines = {}                  },
             { .File = "ShadowCaster.hlsl",             .Defines = {}                  },
             { .File = "ShadowCaster.hlsl",             .Defines = { "ALPHA_CUTOUT" }  },
+            { .File = "ShadowClear.hlsl",              .Defines = {}                  },
             { .File = "Tonemap.hlsl",                  .Defines = {}                  },
             { .File = "Tonemap.hlsl",                  .Defines = { "LDR_OUTPUT" }    },
             { .File = "FXAA.hlsl",                     .Defines = {}                  },
