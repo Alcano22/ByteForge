@@ -7,6 +7,8 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
+#include <vector>
 
 namespace ByteForge
 {
@@ -16,8 +18,8 @@ namespace ByteForge
     class EntityEditTracker
     {
     public:
-        void Begin(Entity entity, CommandHistory& history);
-        void End(Entity entity, CommandHistory& history);
+        void Begin(std::span<const Entity> entities, CommandHistory& history);
+        void End(std::span<const Entity> entities, CommandHistory& history);
 
         void Flush(CommandHistory& history);
 
@@ -26,11 +28,14 @@ namespace ByteForge
     private:
         void Commit(CommandHistory& history, nlohmann::json after);
 
+        [[nodiscard]] static nlohmann::json Serialize(std::span<const Entity> entities);
+        [[nodiscard]] static std::vector<UUID> IdsOf(std::span<const Entity> entities);
+
     private:
         struct PendingEdit
         {
             Scene* OwnerScene = nullptr;
-            UUID EntityId;
+            std::vector<UUID> EntityIds;
             nlohmann::json Before;
             u64 Revision = 0;
         };

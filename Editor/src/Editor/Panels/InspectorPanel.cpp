@@ -6,17 +6,20 @@
 #include "Editor/Inspectors/ComponentInspectors.h"
 #include "Editor/Inspectors/ComponentOrdering.h"
 #include "Editor/Inspectors/LogEntryInspector.h"
+#include "Editor/Inspectors/MultiEdit.h"
 #include "Editor/Inspectors/ScriptInspector.h"
 
 #include <Engine/Core/StringUtils.h>
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/ComponentRegistry.h>
+#include <Engine/Scene/SceneSerializer.h>
 #include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Assets/AssetMetadata.h>
 #include <Engine/Assets/Prefab.h>
 #include <Engine/Scripting/ScriptEngine.h>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <imgui_stdlib.h>
 #include <nlohmann/json.hpp>
 
@@ -26,6 +29,7 @@
 #include <format>
 #include <map>
 #include <ranges>
+#include <span>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -95,12 +99,34 @@ namespace ByteForge
             return root;
         }
 
-        std::vector<const ComponentInspector*> AddableIn(const Entity entity, const ComponentCategory category)
+        void AddToAll(const ComponentInspector& inspector, const std::span<const Entity> entities)
+        {
+            for (const Entity entity : entities)
+            {
+                if (!inspector.Has(entity))
+                    inspector.Add(entity);
+            }
+        }
+
+        void AddScriptToAll(const std::span<const Entity> entities, const std::string& className)
+        {
+            for (const Entity entity : entities)
+                EditorUI::AddScript(entity, className);
+        }
+
+        std::vector<const ComponentInspector*> AddableIn(const std::span<const Entity> entities,
+                                                         const ComponentCategory category)
         {
             std::vector<const ComponentInspector*> inspectors;
             for (const ComponentInspector& inspector : GetComponentInspectors())
             {
-                if (inspector.Removable && inspector.Category == category && !inspector.Has(entity))
+                if (!inspector.Removable || inspector.Category != category) continue;
+
+                const bool missingSomewhere = std::ranges::any_of(entities, [&inspector](const Entity entity)
+                {
+                    return !inspector.Has(entity);
+                });
+                if (missingSomewhere)
                     inspectors.push_back(&inspector);
             }
 
@@ -121,12 +147,12 @@ namespace ByteForge
             return std::format("{}  {}", EditorIcons::Glyph(EditorIcon::FileScript), MenuLeaf(info.MenuPath));
         }
 
-        void DrawScriptMenu(const Entity entity, const ScriptMenu& menu)
+        void DrawScriptMenu(const std::span<const Entity> entities, const ScriptMenu& menu)
         {
             for (const auto& [name, folder] : menu.Folders)
             {
                 if (!ImGui::BeginMenu(name.c_str())) continue;
-                DrawScriptMenu(entity, folder);
+                DrawScriptMenu(entities, folder);
                 ImGui::EndMenu();
             }
 
@@ -137,18 +163,18 @@ namespace ByteForge
             {
                 ImGui::PushID(info->Name.c_str());
                 if (ImGui::MenuItem(ScriptLabel(*info).c_str(), info->Backend.c_str()))
-                    EditorUI::AddScript(entity, info->Name);
+                    AddScriptToAll(entities, info->Name);
                 ImGui::PopID();
             }
         }
 
-        void DrawComponentMenus(const Entity entity)
+        void DrawComponentMenus(const std::span<const Entity> entities)
         {
             bool anything = false;
 
             for (const ComponentCategory category : AddableCategories)
             {
-                const std::vector<const ComponentInspector*> inspectors = AddableIn(entity, category);
+                const std::vector<const ComponentInspector*> inspectors = AddableIn(entities, category);
                 if (inspectors.empty()) continue;
 
                 anything = true;
@@ -157,7 +183,7 @@ namespace ByteForge
                 for (const ComponentInspector* inspector : inspectors)
                 {
                     if (ImGui::MenuItem(ComponentLabel(*inspector).c_str()))
-                        inspector->Add(entity);
+                        AddToAll(*inspector, entities);
                 }
                 ImGui::EndMenu();
             }
@@ -169,7 +195,7 @@ namespace ByteForge
                 ImGui::Separator();
 
                 ImGui::PushID("Scripts");
-                DrawScriptMenu(entity, BuildScriptMenu(scripts));
+                DrawScriptMenu(entities, BuildScriptMenu(scripts));
                 ImGui::PopID();
             }
 
@@ -177,7 +203,8 @@ namespace ByteForge
                 ImGui::TextDisabled("Nothing to add");
         }
 
-        void DrawComponentMatches(const Entity entity, const std::string_view query, const bool submitted)
+        void DrawComponentMatches(const std::span<const Entity> entities,
+                                  const std::string_view query, const bool submitted)
         {
             bool anyMatch = false;
 
@@ -194,13 +221,13 @@ namespace ByteForge
 
             for (const ComponentCategory category : AddableCategories)
             {
-                for (const ComponentInspector* inspector : AddableIn(entity, category))
+                for (const ComponentInspector* inspector : AddableIn(entities, category))
                 {
                     if (!ContainsIgnoreCase(inspector->Name, query)) continue;
 
                     if (pick(ComponentLabel(*inspector), ComponentCategoryName(category)))
                     {
-                        inspector->Add(entity);
+                        AddToAll(*inspector, entities);
                         ImGui::CloseCurrentPopup();
                     }
                 }
@@ -216,7 +243,7 @@ namespace ByteForge
                 ImGui::PushID(info.Name.c_str());
                 if (pick(ScriptLabel(info), hint))
                 {
-                    EditorUI::AddScript(entity, info.Name);
+                    AddScriptToAll(entities, info.Name);
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::PopID();
@@ -253,7 +280,8 @@ namespace ByteForge
             },
             [&](const EntitySelection& selection)
             {
-                const Entity entity = selection.Entities.empty() ? Entity{} : selection.Entities.back();
+                const std::vector<Entity> all = selection.Entities;
+                const Entity entity = all.empty() ? Entity{} : all.back();
                 if (!entity.IsValid())
                 {
                     m_EditTracker.Flush(history);
@@ -261,22 +289,26 @@ namespace ByteForge
                     return;
                 }
 
-                if (selection.Entities.size() > 1)
-                {
-                    ImGui::TextDisabled("%zu entities selected, editing '%s'",
-                                        selection.Entities.size(), entity.GetTag().c_str());
-                }
+                const std::span<const Entity> others = std::span(all).first(all.size() - 1);
 
                 if (!GetContext().IsEditing())
                 {
                     m_EditTracker.Cancel();
+                    if (!others.empty())
+                    {
+                        ImGui::TextDisabled("%zu entities selected, multi-editing is not available in Play mode",
+                                            all.size());
+                    }
                     DrawEntity(entity);
                     return;
                 }
 
-                m_EditTracker.Begin(entity, history);
-                DrawEntity(entity);
-                m_EditTracker.End(entity, history);
+                m_EditTracker.Begin(all, history);
+                if (others.empty())
+                    DrawEntity(entity);
+                else
+                    DrawEntities(entity, others);
+                m_EditTracker.End(all, history);
             },
             [&](const AssetSelection& asset)
             {
@@ -307,11 +339,42 @@ namespace ByteForge
         EditorUI::DrawScriptDropZone(entity);
     }
 
+    void InspectorPanel::DrawEntities(const Entity primary, const std::span<const Entity> others) const
+    {
+        DrawMultiHeader(primary, others);
+        ImGui::Separator();
+
+        const nlohmann::json before = SceneSerializer::SerializeEntity(primary);
+
+        usize hidden = 0;
+        for (const InspectorSection& section : GetOrderedSections(primary))
+        {
+            const ComponentInspector* inspector = section.Inspector;
+            const bool shared = inspector != nullptr && std::ranges::all_of(others, inspector->Has);
+            if (!shared)
+            {
+                ++hidden;
+                continue;
+            }
+
+            DrawSection(section, primary, nlohmann::json(), others);
+        }
+
+        MultiEdit::PropagateChanges(before, SceneSerializer::SerializeEntity(primary), others);
+
+        if (hidden > 0)
+        {
+            ImGui::Spacing();
+            ImGui::TextDisabled("%zu component(s) and scripts not shared by all selected entities are hidden", hidden);
+        }
+    }
+
     void InspectorPanel::DrawSection(const InspectorSection& section, const Entity entity,
-                                     const nlohmann::json& overrides) const
+                                     const nlohmann::json& overrides, const std::span<const Entity> others) const
     {
         EditorContext& context = GetContext();
         const ComponentInspector* inspector = section.Inspector;
+        const bool multi = !others.empty();
 
         ScriptEntry* script = nullptr;
         std::string title;
@@ -327,6 +390,9 @@ namespace ByteForge
             id = inspector->Name;
             icon = inspector->Icon;
             removable = inspector->Removable;
+
+            if (multi && MultiEdit::HasMixedValues(inspector->TypeId, entity, others))
+                qualifier = "mixed values";
         } else
         {
             script = FindScript(entity, section.Key.ScriptId);
@@ -394,7 +460,7 @@ namespace ByteForge
             drawList->PopClipRect();
         }
 
-        if (removable && ImGui::BeginDragDropSource())
+        if (removable && !multi && ImGui::BeginDragDropSource())
         {
             ImGui::SetDragDropPayload(ComponentPayloadType, &section.Key, sizeof(ComponentOrderKey));
             ImGui::TextUnformatted(title.c_str());
@@ -403,7 +469,7 @@ namespace ByteForge
 
         bool showLineAfterSection = false;
 
-        if (ImGui::BeginDragDropTarget())
+        if (!multi && ImGui::BeginDragDropTarget())
         {
             constexpr ImGuiDragDropFlags dropFlags = ImGuiDragDropFlags_AcceptBeforeDelivery
                                                    | ImGuiDragDropFlags_AcceptNoDrawDefaultRect;
@@ -441,8 +507,11 @@ namespace ByteForge
             if (ImGui::MenuItem("Reset"))
             {
                 if (inspector != nullptr)
+                {
                     inspector->Reset(entity);
-                else
+                    for (const Entity other : others)
+                        inspector->Reset(other);
+                } else
                 {
                     script->Fields.clear();
                     script->Events.clear();
@@ -496,8 +565,11 @@ namespace ByteForge
         if (remove)
         {
             if (inspector != nullptr)
+            {
                 inspector->Remove(entity);
-            else
+                for (const Entity other : others)
+                    inspector->Remove(other);
+            } else
                 EditorUI::RemoveScript(entity, UUID(section.Key.ScriptId));
         }
     }
@@ -681,10 +753,45 @@ namespace ByteForge
         if (ImGui::Button("Add Component"))
             ImGui::OpenPopup(AddComponentPopupId);
 
-        DrawAddComponentPopup(entity);
+        DrawAddComponentPopup(std::span<const Entity>(&entity, 1));
     }
 
-    void InspectorPanel::DrawAddComponentPopup(const Entity entity)
+    void InspectorPanel::DrawMultiHeader(const Entity primary, const std::span<const Entity> others)
+    {
+        const bool primaryActive = primary.IsActiveSelf();
+        const bool mixed = std::ranges::any_of(others, [primaryActive](const Entity other)
+        {
+            return other.IsActiveSelf() != primaryActive;
+        });
+
+        bool active = primaryActive && !mixed;
+        ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, mixed);
+        if (ImGui::Checkbox("##Active", &active))
+        {
+            primary.SetActive(active);
+            for (const Entity other : others)
+                other.SetActive(active);
+        }
+        ImGui::PopItemFlag();
+        ImGui::SetItemTooltip(mixed ? "Active on some of the selected entities" : "Active");
+        ImGui::SameLine();
+
+        const f32 rightEdge = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+        const f32 buttonWidth = EditorUI::ButtonWidth("Add Component");
+
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("%zu Entities", others.size() + 1);
+
+        ImGui::SameLine(rightEdge - buttonWidth);
+        if (ImGui::Button("Add Component"))
+            ImGui::OpenPopup(AddComponentPopupId);
+
+        std::vector<Entity> all(others.begin(), others.end());
+        all.push_back(primary);
+        DrawAddComponentPopup(all);
+    }
+
+    void InspectorPanel::DrawAddComponentPopup(const std::span<const Entity> entities)
     {
         if (!ImGui::BeginPopup(AddComponentPopupId)) return;
 
@@ -696,9 +803,9 @@ namespace ByteForge
         ImGui::Separator();
 
         if (s_Filter.empty())
-            DrawComponentMenus(entity);
+            DrawComponentMenus(entities);
         else
-            DrawComponentMatches(entity, s_Filter, submitted);
+            DrawComponentMatches(entities, s_Filter, submitted);
 
         ImGui::EndPopup();
     }

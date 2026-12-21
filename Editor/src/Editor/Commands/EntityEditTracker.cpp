@@ -7,35 +7,39 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <format>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace ByteForge
 {
-    void EntityEditTracker::Begin(const Entity entity, CommandHistory& history)
+    void EntityEditTracker::Begin(const std::span<const Entity> entities, CommandHistory& history)
     {
-        if (m_Pending && m_Pending->EntityId != entity.GetUUID())
+        if (m_Pending && m_Pending->EntityIds != IdsOf(entities))
             Flush(history);
 
-        m_FrameStart = SceneSerializer::SerializeEntity(entity);
+        m_FrameStart = Serialize(entities);
     }
 
-    void EntityEditTracker::End(const Entity entity, CommandHistory& history)
+    void EntityEditTracker::End(const std::span<const Entity> entities, CommandHistory& history)
     {
-        if (!entity.IsValid())
+        const bool valid = !entities.empty() &&
+                           std::ranges::all_of(entities, [](const Entity entity) { return entity.IsValid(); });
+        if (!valid)
         {
             m_Pending.reset();
             return;
         }
 
-        nlohmann::json current = SceneSerializer::SerializeEntity(entity);
+        nlohmann::json current = Serialize(entities);
 
         if (!m_Pending && current != m_FrameStart)
         {
             m_Pending = PendingEdit{
-                .OwnerScene = &entity.GetScene(),
-                .EntityId   = entity.GetUUID(),
+                .OwnerScene = &entities.front().GetScene(),
+                .EntityIds  = IdsOf(entities),
                 .Before     = std::move(m_FrameStart),
                 .Revision   = history.GetRevision()
             };
@@ -49,14 +53,21 @@ namespace ByteForge
     {
         if (!m_Pending) return;
 
-        const Entity entity = m_Pending->OwnerScene->FindEntityByUUID(m_Pending->EntityId);
-        if (!entity.IsValid())
+        std::vector<Entity> entities;
+        entities.reserve(m_Pending->EntityIds.size());
+
+        for (const UUID id : m_Pending->EntityIds)
         {
-            m_Pending.reset();
-            return;
+            const Entity entity = m_Pending->OwnerScene->FindEntityByUUID(id);
+            if (!entity.IsValid())
+            {
+                m_Pending.reset();
+                return;
+            }
+            entities.push_back(entity);
         }
 
-        Commit(history, SceneSerializer::SerializeEntity(entity));
+        Commit(history, Serialize(entities));
     }
 
     void EntityEditTracker::Commit(CommandHistory& history, nlohmann::json after)
@@ -66,8 +77,33 @@ namespace ByteForge
 
         if (pending.Revision != history.GetRevision() || pending.Before == after) return;
 
-        const std::string name = std::format("Edit '{}'", after.value("tag", std::string("Entity")));
-        history.Record(MakeScope<ModifyEntityCommand>(*pending.OwnerScene, name,
-                                                      std::move(pending.Before), std::move(after)));
+        if (after.size() == 1)
+        {
+            const std::string name = std::format("Edit '{}'", after[0].value("tag", std::string("Entity")));
+            history.Record(MakeScope<ModifyEntityCommand>(*pending.OwnerScene, name,
+                                                          std::move(pending.Before[0]), std::move(after[0])));
+            return;
+        }
+
+        const std::string name = std::format("Edit {} Entities", after.size());
+        history.Record(MakeScope<ModifyEntitiesCommand>(*pending.OwnerScene, name,
+                                                        std::move(pending.Before), std::move(after)));
+    }
+
+    nlohmann::json EntityEditTracker::Serialize(const std::span<const Entity> entities)
+    {
+        nlohmann::json array = nlohmann::json::array();
+        for (const Entity entity : entities)
+            array.push_back(SceneSerializer::SerializeEntity(entity));
+        return array;
+    }
+
+    std::vector<UUID> EntityEditTracker::IdsOf(const std::span<const Entity> entities)
+    {
+        std::vector<UUID> ids;
+        ids.reserve(entities.size());
+        for (const Entity entity : entities)
+            ids.push_back(entity.GetUUID());
+        return ids;
     }
 }
