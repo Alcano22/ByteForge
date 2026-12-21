@@ -2,7 +2,9 @@
 #include "Editor/EditorContext.h"
 #include "Editor/EditorWidgets.h"
 #include "Editor/AssetPayload.h"
+#include "Editor/Inspectors/ComponentInspectors.h"
 
+#include <Engine/Core/StringUtils.h>
 #include <Engine/Scene/Components.h>
 #include <Engine/Scene/Scene.h>
 #include <Engine/Assets/Prefab.h>
@@ -114,6 +116,49 @@ namespace ByteForge
                 element.AddComponent<RectTransformComponent>();
                 setup(element);
             });
+        }
+
+        constexpr std::string_view TypeSearchPrefix = "t:";
+        constexpr f32 SearchContextAlpha = 0.5f;
+
+        std::string WithoutSpaces(const std::string_view text)
+        {
+            std::string compact;
+            compact.reserve(text.size());
+            for (const char c : text)
+            {
+                if (c != ' ')
+                    compact += c;
+            }
+            return compact;
+        }
+
+        bool HasComponentNamed(const Entity entity, const std::string_view query)
+        {
+            const std::string compactQuery = WithoutSpaces(query);
+
+            for (const ComponentInspector& inspector : GetComponentInspectors())
+            {
+                if (inspector.Has(entity) && ContainsIgnoreCase(WithoutSpaces(inspector.Name), compactQuery))
+                    return true;
+            }
+
+            const auto* scripts = entity.TryGetComponent<ScriptComponent>();
+            return scripts != nullptr && std::ranges::any_of(scripts->Scripts, [&](const ScriptEntry& script)
+            {
+                return ContainsIgnoreCase(script.ClassName, compactQuery);
+            });
+        }
+
+        bool MatchesSearch(const Entity entity, const std::string_view search)
+        {
+            if (search.starts_with(TypeSearchPrefix))
+            {
+                const std::string_view type = search.substr(TypeSearchPrefix.size());
+                return !type.empty() && HasComponentNamed(entity, type);
+            }
+
+            return ContainsIgnoreCase(entity.GetTag(), search);
         }
 
         enum class DropZone { Before, Into, After };
@@ -238,18 +283,31 @@ namespace ByteForge
             return;
         }
 
-        if (ImGui::Button("+ Create"))
-            ImGui::OpenPopup(CreatePopupId);
-        if (ImGui::BeginPopup(CreatePopupId))
-        {
-            DrawCreateMenu();
-            ImGui::EndPopup();
-        }
-
+        DrawToolbar();
         ImGui::Separator();
 
-        for (const Entity root : context.ActiveScene->GetRootEntities())
+        const std::vector<Entity> roots = context.ActiveScene->GetRootEntities();
+
+        m_SearchMatches.clear();
+        m_SearchVisible.clear();
+        if (IsSearching())
+        {
+            for (const Entity root : roots)
+                CollectSearchResults(root);
+        }
+
+        if (IsSearching())
+            ImGui::PushID("##search");
+
+        for (const Entity root : roots)
             DrawEntityNode(root);
+
+        if (IsSearching())
+        {
+            ImGui::PopID();
+            if (m_SearchMatches.empty())
+                ImGui::TextDisabled("No entities match '%s'", m_Search.c_str());
+        }
 
         DrawRootDropZone();
 
@@ -268,10 +326,50 @@ namespace ByteForge
         ImGui::End();
     }
 
+    void SceneHierarchyPanel::DrawToolbar()
+    {
+        if (ImGui::Button("+ Create"))
+            ImGui::OpenPopup(CreatePopupId);
+        if (ImGui::BeginPopup(CreatePopupId))
+        {
+            DrawCreateMenu();
+            ImGui::EndPopup();
+        }
+
+        ImGui::SameLine();
+
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_F))
+            ImGui::SetKeyboardFocusHere();
+
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        ImGui::InputTextWithHint("##search", "Search, or t:Camera for a component...", &m_Search,
+                                 ImGuiInputTextFlags_EscapeClearsAll);
+        ImGui::SetItemTooltip("Search by name (Ctrl+F)\nt:Name finds entities with that component or script");
+    }
+
+    bool SceneHierarchyPanel::CollectSearchResults(const Entity entity)
+    {
+        bool visible = MatchesSearch(entity, m_Search);
+        if (visible)
+            m_SearchMatches.insert(entity.GetUUID());
+
+        for (const Entity child : entity.GetChildren())
+        {
+            if (CollectSearchResults(child))
+                visible = true;
+        }
+
+        if (visible)
+            m_SearchVisible.insert(entity.GetUUID());
+        return visible;
+    }
+
     void SceneHierarchyPanel::DrawEntityNode(const Entity entity)
     {
+        if (IsSearching() && !m_SearchVisible.contains(entity.GetUUID())) return;
+
         EditorContext& context = GetContext();
-        Scene& scene = *context.ActiveScene;
+        const Scene& scene = *context.ActiveScene;
 
         EditorUI::PushID(entity.GetUUID());
 
@@ -282,13 +380,18 @@ namespace ByteForge
             return;
         }
 
-        const std::vector<Entity> children = entity.GetChildren();
+        std::vector<Entity> children = entity.GetChildren();
+        if (IsSearching())
+            std::erase_if(children, [this](const Entity child) { return !m_SearchVisible.contains(child.GetUUID()); });
 
         ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
         if (children.empty())
             flags |= ImGuiTreeNodeFlags_Leaf;
         if (context.SelectionContext.IsEntity(entity))
             flags |= ImGuiTreeNodeFlags_Selected;
+
+        if (IsSearching() && !children.empty())
+            ImGui::SetNextItemOpen(true);
 
         const auto* link = entity.TryGetComponent<PrefabInstanceComponent>();
         const std::optional<UUID> prefab = link != nullptr ? std::optional(link->Prefab) : std::nullopt;
@@ -302,6 +405,8 @@ namespace ByteForge
                 textColor = prefabExists ? EditorColors::Get(EditorColor::PrefabInstance) : EditorUI::ErrorColor;
             if (!entity.IsActiveInHierarchy())
                 textColor.w *= InactiveAlpha;
+            if (IsSearching() && !m_SearchMatches.contains(entity.GetUUID()))
+                textColor.w *= SearchContextAlpha;
 
             const EditorUI::ScopedStyleColor color(ImGuiCol_Text, textColor);
             open = ImGui::TreeNodeEx(label.c_str(), flags);

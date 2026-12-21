@@ -2,9 +2,11 @@
 
 #include "Editor/EditorPanel.h"
 
+#include <Engine/Scene/UUID.h>
 #include <Engine/Scene/Entity.h>
 
 #include <string>
+#include <unordered_set>
 
 namespace ByteForge
 {
@@ -24,6 +26,10 @@ namespace ByteForge
         void DrawCreateMenu() const;
         void HandleShortcuts();
 
+        void DrawToolbar();
+        bool CollectSearchResults(Entity entity);
+        [[nodiscard]] bool IsSearching() const { return !m_Search.empty(); }
+
         void BeginRename(Entity entity);
         void DrawRenameField();
 
@@ -33,5 +39,8 @@ namespace ByteForge
         bool m_FocusRenameField = false;
 
         Entity m_PressedEntity;
+        std::string m_Search;
+        std::unordered_set<UUID> m_SearchMatches;
+        std::unordered_set<UUID> m_SearchVisible;
     };
 }
