@@ -155,6 +155,10 @@ namespace ByteForge
         void DestroyEntity(const Entity entity) { DestroyEntities({ entity }); }
         void DestroyEntities(std::vector<Entity> entities);
 
+        void CopyEntities(const std::vector<Entity>& entities) const;
+        void PasteEntities(Entity parent = {});
+        [[nodiscard]] static bool CanPasteEntities();
+
         void InstantiatePrefab(UUID handle, Entity parent = {}, std::optional<glm::vec2> position = std::nullopt);
         void InstantiateModel(UUID handle, Entity parent = {}, std::optional<glm::vec2> position = std::nullopt);
 

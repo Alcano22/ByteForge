@@ -1,4 +1,5 @@
 #include "Editor/EditorContext.h"
+#include "Editor/EditorClipboard.h"
 #include "Editor/Commands/CompositeCommand.h"
 #include "Editor/Commands/EntityCommands.h"
 #include "Editor/Panels/GamePanel.h"
@@ -17,6 +18,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <exception>
 #include <format>
 #include <string_view>
 #include <unordered_map>
@@ -301,6 +303,85 @@ namespace ByteForge
             History.Execute(MakeBatchCommand(std::format("Delete {} Entities", roots.size()), std::move(commands)));
         });
     }
+
+    void EditorContext::CopyEntities(const std::vector<Entity>& entities) const
+    {
+        if (ActiveScene == nullptr) return;
+
+        std::vector<Entity> roots = FilterTopLevel(entities);
+        if (roots.empty()) return;
+
+        SortByHierarchyOrder(*ActiveScene, roots);
+
+        nlohmann::json subtrees = nlohmann::json::array();
+        for (const Entity root : roots)
+        {
+            nlohmann::json subtree = SceneSerializer::SerializeSubtree(root);
+
+            nlohmann::json& rootJson = subtree.at(0);
+            rootJson.erase("parent");
+            TransformComponent::Write(root.GetWorldTransform(), rootJson["transform"]);
+
+            subtrees.push_back(std::move(subtree));
+        }
+
+        EditorClipboard::SetEntities(std::move(subtrees));
+        APP_INFO("Copied {} {}", roots.size(), roots.size() == 1 ? "entity" : "entities");
+    }
+
+    void EditorContext::PasteEntities(const Entity parent)
+    {
+        Defer([this, parent]
+        {
+            if (ActiveScene == nullptr) return;
+
+            const std::optional<nlohmann::json> subtrees = EditorClipboard::GetEntities();
+            if (!subtrees || subtrees->empty()) return;
+
+            Scene scratch;
+            std::vector<Entity> sources;
+            try
+            {
+                for (const nlohmann::json& subtree : *subtrees)
+                {
+                    if (const Entity root = SceneSerializer::DeserializeSubtree(scratch, subtree); root.IsValid())
+                        sources.push_back(root);
+                }
+            } catch (const std::exception& e)
+            {
+                APP_ERROR("Cannot paste: {}", e.what());
+                return;
+            }
+
+            if (sources.empty()) return;
+
+            const std::vector<Entity> pasted = ActiveScene->CopySubtrees(sources);
+            std::vector<Scope<EditorCommand>> commands;
+            commands.reserve(pasted.size());
+
+            for (const Entity copy : pasted)
+            {
+                TagComponent& tag = copy.GetComponent<TagComponent>();
+                const std::string name = std::move(tag.Tag);
+                tag.Tag.clear();
+                tag.Tag = MakeUniqueName(name);
+
+                if (const auto* link = copy.TryGetComponent<PrefabInstanceComponent>(); link != nullptr && !link->Root)
+                    Prefab::Unlink(copy);
+
+                if (parent.IsValid())
+                    copy.SetParent(parent, true);
+
+                commands.push_back(MakeScope<CreateEntityCommand>(*ActiveScene, std::format("Paste '{}'", copy.GetTag()),
+                                                                  SceneSerializer::SerializeSubtree(copy)));
+            }
+
+            RecordIfEditing(MakeBatchCommand(std::format("Paste {} Entities", pasted.size()), std::move(commands)));
+            SelectionContext.SelectEntities(pasted);
+        });
+    }
+
+    bool EditorContext::CanPasteEntities() { return EditorClipboard::GetEntities().has_value(); }
 
     void EditorContext::InstantiatePrefab(const UUID handle, const Entity parent,
                                           const std::optional<glm::vec2> position)

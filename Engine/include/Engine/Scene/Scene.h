@@ -10,6 +10,7 @@
 
 #include <entt/entt.hpp>
 
+#include <span>
 #include <string>
 #include <tuple>
 #include <unordered_map>
@@ -37,6 +38,7 @@ namespace ByteForge
 
         Entity DuplicateEntity(Entity source);
         Entity CopySubtree(Entity source);
+        std::vector<Entity> CopySubtrees(std::span<const Entity> sources);
 
         void RemapEntityReferences(Entity root, const std::unordered_map<UUID, UUID>& remap) const;
 

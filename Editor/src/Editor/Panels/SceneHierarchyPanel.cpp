@@ -329,6 +329,10 @@ namespace ByteForge
         constexpr ImGuiPopupFlags contextFlags = ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems;
         if (ImGui::BeginPopupContextWindow("##HierarchyContext", contextFlags))
         {
+            if (ImGui::MenuItem("Paste", "Ctrl+V", false, EditorContext::CanPasteEntities()))
+                context.PasteEntities();
+            ImGui::Separator();
+
             DrawCreateMenu();
             ImGui::EndPopup();
         }
@@ -493,14 +497,32 @@ namespace ByteForge
 
             const std::vector<Entity> targets = selection.GetTopLevelEntities();
             const bool multiple = selection.GetEntityCount() > 1;
+            const bool canPaste = EditorContext::CanPasteEntities();
 
             std::vector<Entity> parented;
-            std::ranges::copy_if(targets, std::back_inserter(parented), [](const Entity target) { return target.HasParent(); });
+            std::ranges::copy_if(targets, std::back_inserter(parented), [](const Entity target)
+            {
+                return target.HasParent();
+            });
 
             if (ImGui::MenuItem("Rename", "F2", false, !multiple))
                 BeginRename(entity);
             if (ImGui::MenuItem("Duplicate", "Ctrl+D"))
                 context.DuplicateEntities(targets);
+
+            ImGui::Separator();
+
+            if (ImGui::MenuItem("Copy", "Ctrl+C"))
+                context.CopyEntities(targets);
+            if (ImGui::MenuItem("Cut", "Ctrl+X"))
+            {
+                context.CopyEntities(targets);
+                context.DestroyEntities(targets);
+            }
+            if (ImGui::MenuItem("Paste", "Ctrl+V", false, canPaste))
+                context.PasteEntities(entity.GetParent());
+            if (ImGui::MenuItem("Paste as Child", nullptr, false, canPaste))
+                context.PasteEntities(entity);
 
             ImGui::Separator();
 
@@ -707,16 +729,29 @@ namespace ByteForge
         Selection& selection = context.SelectionContext;
         if (m_RenameTarget.IsValid()) return;
 
+        const Entity primary = selection.GetEntity();
+
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_A) && !m_VisibleOrder.empty())
             selection.SelectEntities(m_VisibleOrder);
 
-        const Entity primary = selection.GetEntity();
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_V))
+            context.PasteEntities(primary.IsValid() ? primary.GetParent() : Entity{});
+
         if (!primary.IsValid()) return;
 
+        const std::vector<Entity> targets = selection.GetTopLevelEntities();
+
         if (ImGui::Shortcut(ImGuiKey_Delete))
-            context.DestroyEntities(selection.GetTopLevelEntities());
+            context.DestroyEntities(targets);
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_D))
-            context.DuplicateEntities(selection.GetTopLevelEntities());
+            context.DuplicateEntities(targets);
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_C))
+            context.CopyEntities(targets);
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_X))
+        {
+            context.CopyEntities(targets);
+            context.DestroyEntities(targets);
+        }
         if (ImGui::Shortcut(ImGuiKey_F2) && selection.GetEntityCount() == 1)
             BeginRename(primary);
     }

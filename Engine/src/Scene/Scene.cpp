@@ -157,14 +157,27 @@ namespace ByteForge
 
     Entity Scene::CopySubtree(const Entity source)
     {
-        if (!source.IsValid())
-            throw LogicError("Scene::CopySubtree: the source entity is not valid");
+        return CopySubtrees(std::span<const Entity>(&source, 1)).front();
+    }
 
+    std::vector<Entity> Scene::CopySubtrees(const std::span<const Entity> sources)
+    {
         std::unordered_map<UUID, UUID> remap;
-        const Entity copy = CopyEntityTree(source, remap);
+        std::vector<Entity> copies;
+        copies.reserve(sources.size());
 
-        RemapEntityReferences(copy, remap);
-        return copy;
+        for (const Entity source : sources)
+        {
+            if (!source.IsValid())
+                throw LogicError("Scene::CopySubtrees: a source entity is not valid");
+
+            copies.push_back(CopyEntityTree(source, remap));
+        }
+
+        for (const Entity copy : copies)
+            RemapEntityReferences(copy, remap);
+
+        return copies;
     }
 
     void Scene::RemapEntityReferences(const Entity root, const std::unordered_map<UUID, UUID>& remap) const

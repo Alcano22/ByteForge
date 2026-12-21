@@ -11,7 +11,7 @@
 
 namespace ByteForge
 {
-    struct TransformComponent
+    struct BYTEFORGE_API TransformComponent
     {
         glm::vec3 Position{ 0.0f };
         glm::quat Rotation{ 1.0f, 0.0f, 0.0f, 0.0f };

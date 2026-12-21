@@ -1,5 +1,6 @@
 #include "Editor/Panels/InspectorPanel.h"
 #include "Editor/EditorContext.h"
+#include "Editor/EditorClipboard.h"
 #include "Editor/EditorWidgets.h"
 #include "Editor/Overloaded.h"
 #include "Editor/Inspectors/AssetInspector.h"
@@ -27,7 +28,9 @@
 #include <array>
 #include <cstring>
 #include <format>
+#include <iterator>
 #include <map>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <string>
@@ -97,6 +100,68 @@ namespace ByteForge
                 menu->Items.push_back(&info);
             }
             return root;
+        }
+
+        const ComponentInspector* FindInspector(const u32 typeId)
+        {
+            const std::span<const ComponentInspector> inspectors = GetComponentInspectors();
+            const auto it = std::ranges::find(inspectors, typeId, &ComponentInspector::TypeId);
+            return it != inspectors.end() ? &*it : nullptr;
+        }
+
+        void CopyComponentValues(const ComponentInspector& inspector, const Entity entity)
+        {
+            const ComponentDescriptor* descriptor = ComponentRegistry::FindByType(inspector.TypeId);
+            if (descriptor == nullptr) return;
+
+            nlohmann::json values = nlohmann::json::object();
+            descriptor->Write(entity, values);
+            EditorClipboard::SetComponent({ .Key = descriptor->Key, .Data = std::move(values) });
+        }
+
+        std::optional<nlohmann::json> PastableValues(const ComponentInspector& inspector)
+        {
+            const ComponentDescriptor* descriptor = ComponentRegistry::FindByType(inspector.TypeId);
+            std::optional<EditorClipboard::ComponentValues> clip = EditorClipboard::GetComponent();
+            if (descriptor == nullptr || !clip || clip->Key != descriptor->Key)
+                return std::nullopt;
+
+            return std::move(clip->Data);
+        }
+
+        void PasteComponentValues(const ComponentInspector& inspector, const nlohmann::json& values,
+                                  const std::span<const Entity> entities)
+        {
+            const ComponentDescriptor* descriptor = ComponentRegistry::FindByType(inspector.TypeId);
+            if (descriptor == nullptr) return;
+
+            for (const Entity entity : entities)
+                descriptor->Read(entity, values);
+        }
+
+        bool DrawPasteAsNew(const std::span<const Entity> entities)
+        {
+            const std::optional<EditorClipboard::ComponentValues> clip = EditorClipboard::GetComponent();
+            if (!clip)
+                return false;
+
+            const ComponentDescriptor* descriptor = ComponentRegistry::Find(clip->Key);
+            const ComponentInspector* inspector = descriptor != nullptr ? FindInspector(descriptor->TypeId) : nullptr;
+            if (inspector == nullptr || !inspector->Removable)
+                return false;
+
+            std::vector<Entity> missing;
+            std::ranges::copy_if(entities, std::back_inserter(missing),
+                                 [inspector](const Entity entity) { return !inspector->Has(entity); });
+            if (missing.empty())
+                return false;
+
+            const std::string label = std::format("{}  Paste {} as New", EditorIcons::Glyph(inspector->Icon),
+                                                  inspector->Name);
+            if (ImGui::MenuItem(label.c_str()))
+                PasteComponentValues(*inspector, clip->Data, missing);
+
+            return true;
         }
 
         void AddToAll(const ComponentInspector& inspector, const std::span<const Entity> entities)
@@ -170,7 +235,9 @@ namespace ByteForge
 
         void DrawComponentMenus(const std::span<const Entity> entities)
         {
-            bool anything = false;
+            bool anything = DrawPasteAsNew(entities);
+            if (anything)
+                ImGui::Separator();
 
             for (const ComponentCategory category : AddableCategories)
             {
@@ -520,6 +587,21 @@ namespace ByteForge
 
             if (ImGui::MenuItem("Remove Component", nullptr, false, removable))
                 remove = true;
+
+            if (inspector != nullptr)
+            {
+                ImGui::Separator();
+
+                if (ImGui::MenuItem("Copy Component Values"))
+                    CopyComponentValues(*inspector, entity);
+
+                const std::optional<nlohmann::json> values = PastableValues(*inspector);
+                if (ImGui::MenuItem("Paste Component Values", nullptr, false, values.has_value()))
+                {
+                    PasteComponentValues(*inspector, *values, std::span<const Entity>(&entity, 1));
+                    PasteComponentValues(*inspector, *values, others);
+                }
+            }
 
             if (isInstance)
             {
