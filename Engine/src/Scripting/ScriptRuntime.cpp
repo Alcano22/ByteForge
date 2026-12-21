@@ -116,6 +116,19 @@ namespace ByteForge
         time.EndFixedStep();
     }
 
+    void ScriptRuntime::LateUpdate()
+    {
+        const Timestep scaled(m_Scene.GetTime().GetDeltaTime());
+
+        for (const auto& [handle, entry] : CollectKeys())
+        {
+            if (IsEnabled(handle, entry))
+                Invoke(handle, entry, "OnLateUpdate", [scaled](ScriptInstance& script) { script.OnLateUpdate(scaled); });
+        }
+
+        m_Released.clear();
+    }
+
     void ScriptRuntime::OnActiveChanged(const Entity root)
     {
         if (!m_Running) return;

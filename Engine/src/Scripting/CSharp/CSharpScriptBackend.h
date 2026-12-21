@@ -37,6 +37,7 @@ namespace ByteForge
             i32 (CORECLR_DELEGATE_CALLTYPE* OnDisable)(void* instance) = nullptr;
             i32 (CORECLR_DELEGATE_CALLTYPE* OnUpdate)(void* instance, f32 deltaTime) = nullptr;
             i32 (CORECLR_DELEGATE_CALLTYPE* OnFixedUpdate)(void* instance, f32 deltaTime) = nullptr;
+            i32 (CORECLR_DELEGATE_CALLTYPE* OnLateUpdate)(void* instance, f32 deltaTime) = nullptr;
             i32 (CORECLR_DELEGATE_CALLTYPE* OnContact)(void* instance, i32 event, u64 other) = nullptr;
             i32 (CORECLR_DELEGATE_CALLTYPE* CallFunction)(void* instance, const char* name) = nullptr;
             void (CORECLR_DELEGATE_CALLTYPE* ButtonClicked)(u64 entity) = nullptr;

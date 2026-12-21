@@ -65,6 +65,7 @@ namespace ByteForge
     }
 
     void GraphScriptInstance::OnFixedUpdate(const Timestep ts) { Fire(GraphEvent::OnFixedUpdate, ts.GetSeconds()); }
+    void GraphScriptInstance::OnLateUpdate(const Timestep ts) { Fire(GraphEvent::OnLateUpdate, ts.GetSeconds()); }
 
     void GraphScriptInstance::OnContact(const ContactEvent event, const Entity other)
     {

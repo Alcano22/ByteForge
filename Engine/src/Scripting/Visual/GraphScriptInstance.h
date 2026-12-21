@@ -21,6 +21,7 @@ namespace ByteForge
         void OnDisable() override;
         void OnUpdate(Timestep ts) override;
         void OnFixedUpdate(Timestep ts) override;
+        void OnLateUpdate(Timestep ts) override;
         void OnContact(ContactEvent event, Entity other) override;
         bool CallFunction(std::string_view name) override;
 

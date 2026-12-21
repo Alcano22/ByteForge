@@ -30,6 +30,7 @@ namespace ByteForge
         virtual void OnDisable() = 0;
         virtual void OnUpdate(Timestep ts) = 0;
         virtual void OnFixedUpdate(Timestep ts) = 0;
+        virtual void OnLateUpdate(Timestep ts) = 0;
         virtual void OnContact(ContactEvent event, Entity other) = 0;
         virtual bool CallFunction(std::string_view) { return false; }
         virtual void SetScriptId(UUID) {}

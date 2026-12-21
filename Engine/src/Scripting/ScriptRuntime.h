@@ -30,6 +30,7 @@ namespace ByteForge
 
         void Update(Timestep ts);
         void FixedUpdate(Timestep ts);
+        void LateUpdate();
 
         void OnActiveChanged(Entity root);
 

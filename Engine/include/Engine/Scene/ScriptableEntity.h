@@ -28,6 +28,7 @@ namespace ByteForge
 
         virtual void OnUpdate(Timestep) {}
         virtual void OnFixedUpdate(Timestep) {}
+        virtual void OnLateUpdate(Timestep) {}
 
         virtual void OnSensorEnter(Entity) {}
         virtual void OnSensorExit(Entity) {}

@@ -16,6 +16,7 @@ public abstract class ScriptBehaviour : Component
 
     protected virtual void OnUpdate(float deltaTime) {}
     protected virtual void OnFixedUpdate(float deltaTime) {}
+    protected virtual void OnLateUpdate(float deltaTime) {}
 
     protected virtual void OnSensorEnter(Entity other) {}
     protected virtual void OnSensorExit(Entity other) {}
@@ -121,6 +122,7 @@ public abstract class ScriptBehaviour : Component
     }
     
     internal void InvokeFixedUpdate(float deltaTime) => OnFixedUpdate(deltaTime);
+    internal void InvokeLateUpdate(float deltaTime) => OnLateUpdate(deltaTime);
 
     internal void InvokeContact(int contact, Entity other)
     {

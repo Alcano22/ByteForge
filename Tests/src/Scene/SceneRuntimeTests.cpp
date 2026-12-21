@@ -111,6 +111,30 @@ namespace
     public:
         void Play() { ++s_Plays; }
     };
+
+    std::vector<std::string> s_FrameOrder;
+    UUID s_Leader;
+
+    class Leader final : public ScriptableEntity
+    {
+    protected:
+        void OnUpdate(Timestep) override
+        {
+            GetComponent<TransformComponent>().Position.x += 1.0f;
+            s_FrameOrder.emplace_back("Update");
+        }
+    };
+
+    class Follower final : public ScriptableEntity
+    {
+    protected:
+        void OnLateUpdate(Timestep) override
+        {
+            const Entity leader = GetEntity().GetScene().FindEntityByUUID(s_Leader);
+            GetComponent<TransformComponent>().Position = leader.GetComponent<TransformComponent>().Position;
+            s_FrameOrder.emplace_back("LateUpdate");
+        }
+    };
 }
 
 TEST_CASE_METHOD(RuntimeFixture, "A scene has a runtime exactly while it is playing", "[scene][runtime]")
@@ -418,4 +442,25 @@ TEST_CASE_METHOD(RuntimeFixture, "Colliders added while playing build the body a
 
     World.OnUpdateRuntime(Timestep(FrameTime));
     CHECK_FALSE(crate.GetComponent<Rigidbody3DComponent>().HasRuntimeBody());
+}
+
+TEST_CASE_METHOD(RuntimeFixture, "OnLateUpdate runs after every OnUpdate of the frame", "[scene][runtime]")
+{
+    NativeScripts::Register<Leader>("Leader");
+    NativeScripts::Register<Follower>("Follower");
+    s_FrameOrder.clear();
+
+    const Entity follower = World.CreateEntity("Follower");
+    follower.AddComponent<ScriptComponent>().Add("Follower");
+
+    const Entity leader = World.CreateEntity("Leader");
+    leader.AddComponent<ScriptComponent>().Add("Leader");
+    s_Leader = leader.GetUUID();
+
+    World.OnRuntimeStart();
+    World.OnUpdateRuntime(Timestep(FrameTime));
+    World.OnUpdateRuntime(Timestep(FrameTime));
+
+    CHECK(follower.GetComponent<TransformComponent>().Position.x == 2.0f);
+    CHECK(s_FrameOrder == std::vector<std::string>{ "Update", "LateUpdate", "Update", "LateUpdate" });
 }

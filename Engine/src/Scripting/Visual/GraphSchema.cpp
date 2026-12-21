@@ -72,6 +72,7 @@ namespace ByteForge
                 case GraphEvent::OnDisable:        return "On Disable";
                 case GraphEvent::OnUpdate:         return "On Update";
                 case GraphEvent::OnFixedUpdate:    return "On Fixed Update";
+                case GraphEvent::OnLateUpdate:     return "On Late Update";
                 case GraphEvent::OnSensorEnter:    return "On Sensor Enter";
                 case GraphEvent::OnSensorExit:     return "On Sensor Exit";
                 case GraphEvent::OnCollisionEnter: return "On Collision Enter";
@@ -89,9 +90,8 @@ namespace ByteForge
             switch (node.Event)
             {
                 case GraphEvent::OnUpdate:
-                    signature.Pins.push_back(Out("DeltaTime", PinType::Of(ScriptFieldType::Float)));
-                    break;
                 case GraphEvent::OnFixedUpdate:
+                case GraphEvent::OnLateUpdate:
                     signature.Pins.push_back(Out("DeltaTime", PinType::Of(ScriptFieldType::Float)));
                     break;
                 case GraphEvent::OnSensorEnter:

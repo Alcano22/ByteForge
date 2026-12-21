@@ -75,6 +75,8 @@ namespace ByteForge
 
         physics.Step(deltaTime, [this](const f32 step) { m_Scripts->FixedUpdate(Timestep(step)); });
 
+        m_Scripts->LateUpdate();
+
         m_Scene.GetParticles().PlayNewEmitters();
         m_Scene.GetParticles().Update(deltaTime);
 

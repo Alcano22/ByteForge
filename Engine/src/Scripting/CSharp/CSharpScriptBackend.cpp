@@ -92,6 +92,7 @@ namespace ByteForge
 
             void OnUpdate(const Timestep ts) override { Check(m_Functions.OnUpdate(m_Handle, ts.GetSeconds())); }
             void OnFixedUpdate(const Timestep ts) override { Check(m_Functions.OnFixedUpdate(m_Handle, ts.GetSeconds())); }
+            void OnLateUpdate(const Timestep ts) override { Check(m_Functions.OnLateUpdate(m_Handle, ts.GetSeconds())); }
 
             void OnContact(const ContactEvent event, const Entity other) override
             {
@@ -178,6 +179,7 @@ namespace ByteForge
         resolve(m_Functions.OnDisable,                  ScriptHostType, "OnDisable");
         resolve(m_Functions.OnUpdate,                   ScriptHostType, "OnUpdate");
         resolve(m_Functions.OnFixedUpdate,              ScriptHostType, "OnFixedUpdate");
+        resolve(m_Functions.OnLateUpdate,               ScriptHostType, "OnLateUpdate");
         resolve(m_Functions.OnContact,                  ScriptHostType, "OnContact");
         resolve(m_Functions.CallFunction,               ScriptHostType, "CallFunction");
         resolve(m_Functions.ButtonClicked,              ScriptHostType, "ButtonClicked");
