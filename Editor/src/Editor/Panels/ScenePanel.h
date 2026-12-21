@@ -55,6 +55,9 @@ namespace ByteForge
         bool CollectOutline(Scene& scene, Entity selected, const Camera& camera);
 
         void DrawToolOverlay();
+        void DrawSnapButton();
+        void LoadSnap();
+        void SaveSnap() const;
         void DrawShadingOverlay();
         void DrawParticleOverlay();
 
@@ -120,6 +123,8 @@ namespace ByteForge
 
         TransformTool m_Tool = TransformTool::Move;
         TransformSpace m_Space = TransformSpace::Global;
+        SnapSettings m_Snap;
+        bool m_SnapLoaded = false;
         ColliderVisibility m_Colliders = ColliderVisibility::All;
         std::optional<TransformDrag> m_Drag;
 

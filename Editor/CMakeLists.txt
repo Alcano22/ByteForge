@@ -38,6 +38,7 @@ add_executable(Editor
         src/Editor/ScriptBuildProgress.cpp
         src/Editor/AssetOperations.cpp
         src/Editor/FileDrop.cpp
+        src/Editor/EditorState.cpp
         src/Editor/Tooling/CodeEditorLauncher.cpp
         src/Editor/Theme/Theme.cpp
         src/Editor/Theme/ThemePresets.cpp

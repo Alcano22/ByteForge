@@ -1,7 +1,8 @@
 #include "Editor/SceneDocument.h"
-#include "Editor/Commands/EntityCommands.h"
 #include "Editor/EditorContext.h"
 #include "Editor/EditorPaths.h"
+#include "Editor/EditorState.h"
+#include "Editor/Commands/EntityCommands.h"
 
 #include <Engine/Assets/AssetRegistry.h>
 #include <Engine/Assets/Prefab.h>
@@ -28,32 +29,10 @@ namespace ByteForge
     {
         constexpr const char* WindowTitle = "ByteForge Editor";
 
-        fs::path GetStateFile()
-        {
-            return GetStateDirectory() / "EditorState.json";
-        }
-
         fs::path GetAssetPath(const UUID handle)
         {
             AssetMetadata metadata;
             return AssetRegistry::TryGetMetadata(handle, metadata) ? metadata.Path : fs::path{};
-        }
-
-        nlohmann::json ReadState()
-        {
-            Result<nlohmann::json> state = ReadJsonFile(GetStateFile());
-            return state && state->is_object() ? std::move(*state) : nlohmann::json::object();
-        }
-
-        void WriteState(const nlohmann::json& state)
-        {
-            const fs::path file = GetStateFile();
-
-            std::error_code error;
-            fs::create_directories(file.parent_path(), error);
-
-            if (const auto written = WriteJsonFile(file, state); !written)
-                APP_ERROR("Cannot save the editor state: {}", written.error());
         }
     }
 
@@ -100,7 +79,7 @@ namespace ByteForge
 
     bool SceneDocument::OpenLast()
     {
-        const nlohmann::json state = ReadState();
+        const nlohmann::json state = EditorState::Read();
         if (!state.contains("lastScene") || !state.at("lastScene").is_number_unsigned())
             return false;
 
@@ -353,8 +332,7 @@ namespace ByteForge
 
     void SceneDocument::RememberAsLast() const
     {
-        nlohmann::json state = ReadState();
-        state["lastScene"] = static_cast<u64>(*m_Handle);
-        WriteState(state);
+        const u64 scene = static_cast<u64>(*m_Handle);
+        EditorState::Update([scene](nlohmann::json& state) { state["lastScene"] = scene; });
     }
 }

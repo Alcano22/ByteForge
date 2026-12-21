@@ -151,7 +151,7 @@ namespace ByteForge::TransformGizmo
     }
 
     GizmoInteraction Manipulate(TransformComponent& transform, const TransformTool tool, const TransformSpace space,
-                                const EditorCamera2D& camera, const ViewportCanvas& canvas, const bool snap)
+                                const EditorCamera2D& camera, const ViewportCanvas& canvas, const f32 snap)
     {
         const glm::vec2 size = canvas.GetSize();
         if (size.x < 1.0f || size.y < 1.0f)
@@ -169,13 +169,12 @@ namespace ByteForge::TransformGizmo
         ImGuizmo::SetDrawlist();
         ImGuizmo::SetRect(origin.x, origin.y, size.x, size.y);
 
-        const f32 snapValue = SnapValue(tool);
-        const std::array<f32, 3> snapValues{ snapValue, snapValue, snapValue };
+        const std::array<f32, 3> snapValues{ snap, snap, snap };
 
         glm::mat4 matrix = ToMatrix(transform);
         const bool changed = ImGuizmo::Manipulate(glm::value_ptr(view), glm::value_ptr(projection),
                                                   ToOperation(tool), ToMode(tool, space), glm::value_ptr(matrix),
-                                                  nullptr, snap ? snapValues.data() : nullptr);
+                                                  nullptr, snap > 0.0f ? snapValues.data() : nullptr);
 
         if (changed)
             ApplyMatrix(matrix, tool, transform);
@@ -184,7 +183,7 @@ namespace ByteForge::TransformGizmo
     }
 
     GizmoInteraction Manipulate3D(TransformComponent& transform, const TransformTool tool, const TransformSpace space,
-                                  const Camera& camera, const ViewportCanvas& canvas, const bool snap)
+                                  const Camera& camera, const ViewportCanvas& canvas, const f32 snap)
     {
         const glm::vec2 size = canvas.GetSize();
         if (size.x < 1.0f || size.y < 1.0f)
@@ -199,13 +198,12 @@ namespace ByteForge::TransformGizmo
         ImGuizmo::SetDrawlist();
         ImGuizmo::SetRect(origin.x, origin.y, size.x, size.y);
 
-        const f32 snapValue = SnapValue(tool);
-        const std::array<f32, 3> snapValues{ snapValue, snapValue, snapValue };
+        const std::array<f32, 3> snapValues{ snap, snap, snap };
 
         glm::mat4 matrix = ToMatrix(transform);
         const bool changed = ImGuizmo::Manipulate(glm::value_ptr(camera.GetView()), glm::value_ptr(projection),
                                                   ToOperation3D(tool), ToMode3D(tool, space), glm::value_ptr(matrix),
-                                                  nullptr, snap ? snapValues.data() : nullptr);
+                                                  nullptr, snap > 0.0f ? snapValues.data() : nullptr);
 
         if (changed)
             ApplyMatrix3D(matrix, tool, transform);

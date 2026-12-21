@@ -1,6 +1,7 @@
 #include "Editor/Panels/ScenePanel.h"
 #include "Editor/EditorContext.h"
 #include "Editor/EditorWidgets.h"
+#include "Editor/EditorState.h"
 #include "Editor/AssetPayload.h"
 #include "Editor/Commands/EntityCommands.h"
 #include "Editor/Viewport/SceneGizmos.h"
@@ -19,6 +20,7 @@
 #include <Engine/Assets/AssetRegistry.h>
 #include <Engine/ImGui/ImGuiWidgets.h>
 
+#include <nlohmann/json.hpp>
 #include <imgui.h>
 
 #include <algorithm>
@@ -759,6 +761,9 @@ namespace ByteForge
         ImGui::EndDisabled();
 
         ImGui::SameLine();
+        DrawSnapButton();
+
+        ImGui::SameLine();
         EditorUI::ToggleButton("colliders", m_Colliders, ColliderOptions);
 
         if (!Is3D())
@@ -788,6 +793,97 @@ namespace ByteForge
         }
 
         ImGui::NewLine();
+    }
+
+    void ScenePanel::DrawSnapButton()
+    {
+        if (!m_SnapLoaded)
+            LoadSnap();
+
+        if (m_Snap.Always)
+            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        if (ImGui::Button("Snap"))
+            ImGui::OpenPopup("##snap");
+        if (m_Snap.Always)
+            ImGui::PopStyleColor();
+
+        ImGui::SetItemTooltip(m_Snap.Always ? "Snapping is on, hold Ctrl to move freely"
+                                            : "Hold Ctrl to snap; click to change the steps");
+
+        if (!ImGui::BeginPopup("##snap")) return;
+
+        bool changed = ImGui::Checkbox("Always snap", &m_Snap.Always);
+        ImGui::SetItemTooltip("Ctrl then turns snapping off instead of on");
+
+        ImGui::SeparatorText("Steps");
+
+        constexpr f32 FieldWidth = 120.0f;
+        constexpr ImGuiSliderFlags flags = ImGuiSliderFlags_AlwaysClamp;
+
+        ImGui::SetNextItemWidth(FieldWidth);
+        ImGui::DragFloat("Move", &m_Snap.Move, 0.01f, SnapSettings::MinStep, 1000.0f, "%.4g", flags);
+        changed |= ImGui::IsItemDeactivatedAfterEdit();
+
+        constexpr std::array<std::pair<const char*, f32>, 4> MovePresets{{
+            { "1/32", 1.0f / 32.0f }, { "1/16", 1.0f / 16.0f }, { "0.5", 0.5f }, { "1", 1.0f }
+        }};
+        for (const auto& [label, step] : MovePresets)
+        {
+            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+            if (ImGui::SmallButton(label))
+            {
+                m_Snap.Move = step;
+                changed = true;
+            }
+        }
+
+        ImGui::SetNextItemWidth(FieldWidth);
+        ImGui::DragFloat("Rotate", &m_Snap.RotateDegrees, 0.5f, SnapSettings::MinStep, 360.0f, "%.4g°", flags);
+        changed |= ImGui::IsItemDeactivatedAfterEdit();
+
+        ImGui::SetNextItemWidth(FieldWidth);
+        ImGui::DragFloat("Scale", &m_Snap.Scale, 0.01f, SnapSettings::MinStep, 100.0f, "%.4g", flags);
+        changed |= ImGui::IsItemDeactivatedAfterEdit();
+
+        if (changed)
+            SaveSnap();
+
+        ImGui::EndPopup();
+    }
+
+    void ScenePanel::LoadSnap()
+    {
+        m_SnapLoaded = true;
+
+        const nlohmann::json state = EditorState::Read();
+        const auto snap = state.find("snap");
+        if (snap == state.end() || !snap->is_object()) return;
+
+        try
+        {
+            m_Snap.Move = std::max(snap->value("move", m_Snap.Move), SnapSettings::MinStep);
+            m_Snap.RotateDegrees = std::max(snap->value("rotate", m_Snap.RotateDegrees), SnapSettings::MinStep);
+            m_Snap.Scale = std::max(snap->value("scale", m_Snap.Scale), SnapSettings::MinStep);
+            m_Snap.Always = snap->value("always", m_Snap.Always);
+        } catch (const nlohmann::json::exception& e)
+        {
+            APP_WARN("The saved snap steps are broken, using the defaults: {}", e.what());
+            m_Snap = {};
+        }
+    }
+
+    void ScenePanel::SaveSnap() const
+    {
+        const SnapSettings snap = m_Snap;
+        EditorState::Update([snap](nlohmann::json& state)
+        {
+            state["snap"] = {
+                { "move",   snap.Move },
+                { "rotate", snap.RotateDegrees },
+                { "scale",  snap.Scale },
+                { "always", snap.Always }
+            };
+        });
     }
 
     void ScenePanel::DrawShadingOverlay()
@@ -894,7 +990,9 @@ namespace ByteForge
 
         const TransformComponent before = selected.GetComponent<TransformComponent>();
         TransformComponent world = selected.GetWorldTransform();
-        const bool snap = ImGui::GetIO().KeyCtrl;
+
+        const bool snapping = m_Snap.Always != ImGui::GetIO().KeyCtrl;
+        const f32 snap = snapping ? m_Snap.For(m_Tool) : 0.0f;
 
         const GizmoInteraction interaction = Is3D()
             ? TransformGizmo::Manipulate3D(world, m_Tool, m_Space, m_Camera3D.GetCamera(), m_Canvas, snap)
