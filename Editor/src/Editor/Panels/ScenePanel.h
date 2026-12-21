@@ -40,6 +40,8 @@ namespace ByteForge
         void OnUpdate(Timestep) override;
         void OnImGuiRender() override;
 
+        void FocusSelection();
+
     private:
         struct TransformDrag
         {
@@ -61,7 +63,6 @@ namespace ByteForge
         void HandleToolShortcuts();
         void HandleSelection() const;
         void HandleAssetDrop();
-        void FocusSelection();
 
         [[nodiscard]] bool Is3D() const { return m_ViewMode == SceneViewMode::View3D; }
         void SetViewMode(SceneViewMode mode);

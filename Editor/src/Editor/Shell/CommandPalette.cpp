@@ -3,15 +3,24 @@
 #include "Editor/EditorContext.h"
 #include "Editor/EditorState.h"
 #include "Editor/FuzzyMatch.h"
+#include "Editor/Panels/AssetsPanel.h"
+#include "Editor/Panels/ScenePanel.h"
+
+#include <Engine/Assets/AssetMetadata.h>
+#include <Engine/Assets/AssetRegistry.h>
+#include <Engine/Core/Utf8.h>
+#include <Engine/Scene/Entity.h>
+#include <Engine/Scene/Scene.h>
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
+#include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cfloat>
 #include <format>
-#include <string_view>
+#include <optional>
 #include <utility>
 
 namespace ByteForge
@@ -29,17 +38,11 @@ namespace ByteForge
         constexpr const char* StateKey  = "commandPalette";
         constexpr const char* RecentKey = "recent";
 
-        template<typename Run>
-        auto MakeEntry(std::string id, const std::string_view category, const std::string_view label,
-                       std::string shortcut, const bool enabled, const char* disabledReason, Run run)
-        {
-            return std::tuple{ std::move(id), std::format("{}: {}", category, label), category.size() + 2,
-                               std::move(shortcut), enabled, disabledReason,
-                               std::function<void(EditorContext&)>(std::move(run)) };
-        }
+        constexpr char EntityPrefix = '@';
+        constexpr char AssetPrefix  = '#';
 
         void DrawHighlighted(ImDrawList* drawList, ImVec2 position, const std::string_view text,
-                             const usize categoryLength, const std::vector<usize>& highlights, const bool enabled)
+                             const usize prefixLength, const std::vector<usize>& highlights, const bool enabled)
         {
             const ImU32 normal = ImGui::GetColorU32(enabled ? ImGuiCol_Text : ImGuiCol_TextDisabled);
             const ImU32 dimmed = ImGui::GetColorU32(ImGuiCol_TextDisabled);
@@ -49,7 +52,7 @@ namespace ByteForge
             {
                 if (std::ranges::binary_search(highlights, index))
                     return accent;
-                return index < categoryLength ? dimmed : normal;
+                return index < prefixLength ? dimmed : normal;
             };
 
             usize start = 0;
@@ -76,9 +79,9 @@ namespace ByteForge
             if (!std::exchange(m_RecentLoaded, true))
                 LoadRecent();
 
-            m_Entries = CollectEntries(context);
             m_Query.clear();
-            UpdateMatches();
+            m_HasEntries = false;
+            UpdateMatches(context);
 
             m_FocusInput = true;
             ImGui::OpenPopup(PopupId);
@@ -97,8 +100,8 @@ namespace ByteForge
             ImGui::SetKeyboardFocusHere();
 
         ImGui::SetNextItemWidth(-FLT_MIN);
-        if (ImGui::InputTextWithHint("##query", "Search commands...", &m_Query))
-            UpdateMatches();
+        if (ImGui::InputTextWithHint("##query", "Search commands   @ entities   # assets", &m_Query))
+            UpdateMatches(context);
 
         HandleKeys(context);
 
@@ -108,93 +111,220 @@ namespace ByteForge
         ImGui::EndPopup();
     }
 
-    std::vector<CommandPalette::Entry> CommandPalette::CollectEntries(EditorContext& context)
+    CommandPalette::Entry CommandPalette::MakeCommand(std::string id, const std::string_view category,
+                                                      const std::string_view label, std::string shortcut,
+                                                      const bool enabled, const char* disabledReason,
+                                                      std::function<void(EditorContext&)> run)
+    {
+        return Entry{
+            .Id             = std::move(id),
+            .Text           = std::format("{}: {}", category, label),
+            .CategoryLength = category.size() + 2,
+            .Hint           = std::move(shortcut),
+            .Enabled        = enabled,
+            .DisabledReason = disabledReason,
+            .Remember       = true,
+            .Run            = std::move(run)
+        };
+    }
+
+    std::vector<CommandPalette::Entry> CommandPalette::CollectCommands(EditorContext& context)
     {
         std::vector<Entry> entries;
-
-        const auto add = [&entries](auto&& tuple)
-        {
-            auto [id, text, categoryLength, shortcut, enabled, reason, run] = std::move(tuple);
-            entries.push_back(Entry{
-                .Id             = std::move(id),
-                .Text           = std::move(text),
-                .CategoryLength = categoryLength,
-                .Shortcut       = std::move(shortcut),
-                .Enabled        = enabled,
-                .DisabledReason = reason,
-                .Run            = std::move(run)
-            });
-        };
 
         for (const EditorAction* action : EditorActions::All())
         {
             if (action == &EditorActions::OpenCommandPalette) continue;
 
-            add(MakeEntry(std::format("action:{}", action->Name), action->Category, action->GetLabel(context),
-                          action->GetShortcutText(), action->IsAvailable(context), action->GetDisabledReason(context),
-                          [action](EditorContext& target) { action->TryExecute(target); }));
+            entries.push_back(MakeCommand(std::format("action:{}", action->Name), action->Category,
+                                          action->GetLabel(context), action->GetShortcutText(),
+                                          action->IsAvailable(context), action->GetDisabledReason(context),
+                                          [action](EditorContext& target) { action->TryExecute(target); }));
         }
 
-        context.ForEachPanel([&add](EditorPanel& panel)
+        context.ForEachPanel([&entries](EditorPanel& panel)
         {
             const bool open = panel.IsOpen();
             EditorPanel* target = &panel;
 
-            add(MakeEntry(std::format("panel:{}", panel.GetName()), "View",
-                          std::format("{} {}", open ? "Hide" : "Show", panel.GetName()), {}, true, nullptr,
-                          [target, open](EditorContext&)
-                          {
-                              target->SetOpen(!open);
-                              if (!open)
-                                  target->RequestFocus();
-                          }));
+            entries.push_back(MakeCommand(std::format("panel:{}", panel.GetName()), "View",
+                                          std::format("{} {}", open ? "Hide" : "Show", panel.GetName()), {},
+                                          true, nullptr,
+                                          [target, open](EditorContext&)
+                                          {
+                                              target->SetOpen(!open);
+                                              if (!open)
+                                                  target->RequestFocus();
+                                          }));
         });
 
         for (const LayoutPresetInfo& preset : LayoutPresets)
         {
-            add(MakeEntry(std::format("layout:{}", preset.Name), "Layout", preset.Name, {}, true, nullptr,
-                          [layout = preset.Preset](EditorContext& target) { target.Layouts.RequestPreset(layout); }));
+            entries.push_back(MakeCommand(std::format("layout:{}", preset.Name), "Layout", preset.Name, {}, true,
+                                          nullptr, [layout = preset.Preset](EditorContext& target)
+                                          {
+                                              target.Layouts.RequestPreset(layout);
+                                          }));
         }
 
         for (const std::string& name : EditorLayouts::GetUserLayouts())
         {
-            add(MakeEntry(std::format("layout:user:{}", name), "Layout", name, {}, true, nullptr,
-                          [name](EditorContext& target) { target.Layouts.RequestUserLayout(name); }));
+            entries.push_back(MakeCommand(std::format("layout:user:{}", name), "Layout", name, {}, true, nullptr,
+                                          [name](EditorContext& target) { target.Layouts.RequestUserLayout(name); }));
         }
 
         for (const Theme& theme : context.Themes.GetThemes())
         {
             const bool active = theme.Name == context.Themes.GetActiveName();
-            add(MakeEntry(std::format("theme:{}", theme.Name), "Theme",
-                          active ? std::format("{} (current)", theme.Name) : theme.Name, {}, !active,
-                          active ? "This theme is already active" : nullptr,
-                          [name = theme.Name](EditorContext& target) { target.Themes.SetActive(name); }));
+            entries.push_back(MakeCommand(std::format("theme:{}", theme.Name), "Theme",
+                                          active ? std::format("{} (current)", theme.Name) : theme.Name, {},
+                                          !active, active ? "This theme is already active" : nullptr,
+                                          [name = theme.Name](EditorContext& target) { target.Themes.SetActive(name); }));
         }
 
         return entries;
     }
 
-    void CommandPalette::UpdateMatches()
+    std::vector<CommandPalette::Entry> CommandPalette::CollectEntities(const EditorContext& context)
     {
+        std::vector<Entry> entries;
+        if (context.ActiveScene == nullptr)
+            return entries;
+
+        for (const Entity root : context.ActiveScene->GetRootEntities())
+            AddEntityTree(root, {}, entries);
+
+        return entries;
+    }
+
+    void CommandPalette::AddEntityTree(const Entity entity, const std::string& parentPath, std::vector<Entry>& entries)
+    {
+        const std::string path = parentPath.empty() ? entity.GetTag() : std::format("{}/{}", parentPath, entity.GetTag());
+        const UUID id = entity.GetUUID();
+
+        entries.push_back(Entry{
+            .Id             = std::format("entity:{}", static_cast<u64>(id)),
+            .Text           = path,
+            .CategoryLength = parentPath.empty() ? 0 : parentPath.size() + 1,
+            .Hint           = entity.IsActiveInHierarchy() ? std::string() : std::string("inactive"),
+            .Run            = [id](EditorContext& context)
+            {
+                if (context.ActiveScene == nullptr) return;
+
+                const Entity target = context.ActiveScene->FindEntityByUUID(id);
+                if (!target.IsValid()) return;
+
+                context.SelectionContext.Select(target);
+                context.Open<ScenePanel>().FocusSelection();
+            }
+        });
+
+        for (const Entity child : entity.GetChildren())
+            AddEntityTree(child, path, entries);
+    }
+
+    std::vector<CommandPalette::Entry> CommandPalette::CollectAssets(const EditorContext& context)
+    {
+        std::vector<Entry> entries;
+
+        const bool canOpenScene = EditorActions::OpenScene.IsAvailable(context);
+        const char* openSceneReason = EditorActions::OpenScene.GetDisabledReason(context);
+
+        for (const AssetType type : magic_enum::enum_values<AssetType>())
+        {
+            if (type == AssetType::None) continue;
+
+            for (const AssetMetadata& metadata : AssetRegistry::GetAssetsOfType(type))
+            {
+                std::string path = ToGenericUtf8(metadata.Path);
+                if (metadata.IsSubAsset())
+                    path = std::format("{}/{}", path, metadata.Name);
+
+                const usize slash = path.rfind('/');
+                const UUID handle = metadata.Handle;
+                const bool isScene = type == AssetType::Scene;
+
+                entries.push_back(Entry{
+                    .Id             = std::format("asset:{}", static_cast<u64>(handle)),
+                    .Text           = std::move(path),
+                    .CategoryLength = slash == std::string::npos ? 0 : slash + 1,
+                    .Hint           = AssetTypeToString(type),
+                    .Enabled        = !isScene || canOpenScene,
+                    .DisabledReason = isScene ? openSceneReason : nullptr,
+                    .Run            = [handle, isScene](EditorContext& target)
+                    {
+                        if (isScene)
+                        {
+                            target.Dialogs.RequestOpen(handle);
+                            return;
+                        }
+
+                        target.SelectionContext.SelectAsset(handle);
+                        target.Open<AssetsPanel>().Reveal(handle);
+                    }
+                });
+            }
+        }
+
+        std::ranges::sort(entries, {}, &Entry::Text);
+        return entries;
+    }
+
+    CommandPalette::Mode CommandPalette::ModeOf(const std::string_view query)
+    {
+        if (query.starts_with(EntityPrefix))
+            return Mode::Entities;
+        if (query.starts_with(AssetPrefix))
+            return Mode::Assets;
+        return Mode::Commands;
+    }
+
+    std::string_view CommandPalette::GetPattern() const
+    {
+        const std::string_view query = m_Query;
+        return m_Mode == Mode::Commands ? query : query.substr(1);
+    }
+
+    void CommandPalette::UpdateMatches(EditorContext& context)
+    {
+        if (const Mode mode = ModeOf(m_Query); mode != m_Mode || !m_HasEntries)
+        {
+            m_Mode = mode;
+            m_HasEntries = true;
+
+            switch (mode)
+            {
+                case Mode::Commands: m_Entries = CollectCommands(context); break;
+                case Mode::Entities: m_Entries = CollectEntities(context); break;
+                case Mode::Assets:   m_Entries = CollectAssets(context);   break;
+            }
+        }
+
         m_Matches.clear();
         m_RecentRows = 0;
         m_Highlighted = 0;
         m_ScrollToHighlight = true;
 
-        const auto isRecent = [this](const Entry& entry)
+        const std::string_view pattern = GetPattern();
+        const bool commands = m_Mode == Mode::Commands;
+
+        const auto isRecent = [this, commands](const Entry& entry)
         {
-            return std::ranges::find(m_Recent, entry.Id) != m_Recent.end();
+            return commands && std::ranges::find(m_Recent, entry.Id) != m_Recent.end();
         };
 
-        if (m_Query.empty())
+        if (pattern.empty())
         {
-            for (const std::string& id : m_Recent)
+            if (commands)
             {
-                const auto it = std::ranges::find(m_Entries, id, &Entry::Id);
-                if (it != m_Entries.end())
-                    m_Matches.push_back({ .Index = static_cast<usize>(it - m_Entries.begin()) });
+                for (const std::string& id : m_Recent)
+                {
+                    const auto it = std::ranges::find(m_Entries, id, &Entry::Id);
+                    if (it != m_Entries.end())
+                        m_Matches.push_back({ .Index = static_cast<usize>(it - m_Entries.begin()) });
+                }
+                m_RecentRows = m_Matches.size();
             }
-            m_RecentRows = m_Matches.size();
 
             for (usize i = 0; i < m_Entries.size(); ++i)
             {
@@ -206,7 +336,7 @@ namespace ByteForge
 
         for (usize i = 0; i < m_Entries.size(); ++i)
         {
-            std::optional<FuzzyMatch> match = MatchFuzzy(m_Query, m_Entries[i].Text);
+            std::optional<FuzzyMatch> match = MatchFuzzy(pattern, m_Entries[i].Text);
             if (!match) continue;
 
             const i32 score = match->Score + (isRecent(m_Entries[i]) ? RecentBonus : 0);
@@ -254,62 +384,35 @@ namespace ByteForge
     {
         if (m_Matches.empty())
         {
-            ImGui::TextDisabled("No matching commands");
+            switch (m_Mode)
+            {
+                case Mode::Commands: ImGui::TextDisabled("No matching commands"); break;
+                case Mode::Entities: ImGui::TextDisabled("No matching entities"); break;
+                case Mode::Assets:   ImGui::TextDisabled("No matching assets");   break;
+            }
             return;
         }
 
         const ImGuiStyle& style = ImGui::GetStyle();
-        const f32 rowHeight = ImGui::GetFrameHeight();
+        const f32 rowStride = ImGui::GetFrameHeight() + style.ItemSpacing.y;
         const auto visibleRows = static_cast<f32>(std::min(m_Matches.size(), MaxVisibleRows));
-        const f32 height = visibleRows * (rowHeight + style.ItemSpacing.y);
 
         std::optional<usize> clicked;
 
-        if (ImGui::BeginChild("##results", ImVec2(0.0f, height)))
+        if (ImGui::BeginChild("##results", ImVec2(0.0f, visibleRows * rowStride)))
         {
             ImDrawList* drawList = ImGui::GetWindowDrawList();
             const bool mouseMoved = ImGui::GetIO().MouseDelta.x != 0.0f || ImGui::GetIO().MouseDelta.y != 0.0f;
 
-            for (usize i = 0; i < m_Matches.size(); ++i)
+            ImGuiListClipper clipper;
+            clipper.Begin(static_cast<i32>(m_Matches.size()), rowStride);
+            if (m_ScrollToHighlight)
+                clipper.IncludeItemByIndex(static_cast<i32>(m_Highlighted));
+
+            while (clipper.Step())
             {
-                const Match& match = m_Matches[i];
-                const Entry& entry = m_Entries[match.Index];
-
-                if (m_RecentRows > 0 && i == m_RecentRows)
-                    ImGui::Separator();
-
-                ImGui::PushID(static_cast<i32>(i));
-
-                if (ImGui::Selectable("##row", i == m_Highlighted, ImGuiSelectableFlags_NoAutoClosePopups,
-                                      ImVec2(0.0f, rowHeight)))
-                    clicked = i;
-
-                if (ImGui::IsItemHovered() && mouseMoved)
-                    m_Highlighted = i;
-                if (!entry.Enabled && entry.DisabledReason != nullptr)
-                    ImGui::SetItemTooltip("%s", entry.DisabledReason);
-
-                const ImVec2 min = ImGui::GetItemRectMin();
-                const ImVec2 max = ImGui::GetItemRectMax();
-                const f32 textY = min.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f;
-
-                DrawHighlighted(drawList, ImVec2(min.x + style.FramePadding.x, textY), entry.Text,
-                                entry.CategoryLength, match.Positions, entry.Enabled);
-
-                if (!entry.Shortcut.empty())
-                {
-                    const f32 shortcutWidth = ImGui::CalcTextSize(entry.Shortcut.c_str()).x;
-                    drawList->AddText(ImVec2(max.x - shortcutWidth - style.FramePadding.x, textY),
-                                      ImGui::GetColorU32(ImGuiCol_TextDisabled), entry.Shortcut.c_str());
-                }
-
-                if (i == m_Highlighted && m_ScrollToHighlight)
-                {
-                    ImGui::SetScrollHereY();
-                    m_ScrollToHighlight = false;
-                }
-
-                ImGui::PopID();
+                for (i32 row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
+                    DrawRow(static_cast<usize>(row), drawList, mouseMoved, clicked);
             }
         }
         ImGui::EndChild();
@@ -321,6 +424,55 @@ namespace ByteForge
         }
     }
 
+    void CommandPalette::DrawRow(const usize row, ImDrawList* drawList, const bool mouseMoved,
+                                 std::optional<usize>& clicked)
+    {
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const f32 rowHeight = ImGui::GetFrameHeight();
+
+        const Match& match = m_Matches[row];
+        const Entry& entry = m_Entries[match.Index];
+
+        ImGui::PushID(static_cast<i32>(row));
+
+        if (ImGui::Selectable("##row", row == m_Highlighted, ImGuiSelectableFlags_NoAutoClosePopups,
+                              ImVec2(0.0f, rowHeight)))
+            clicked = row;
+
+        if (ImGui::IsItemHovered() && mouseMoved)
+            m_Highlighted = row;
+        if (!entry.Enabled && entry.DisabledReason != nullptr)
+            ImGui::SetItemTooltip("%s", entry.DisabledReason);
+
+        const ImVec2 min = ImGui::GetItemRectMin();
+        const ImVec2 max = ImGui::GetItemRectMax();
+
+        if (m_RecentRows > 0 && row == m_RecentRows)
+        {
+            const f32 y = min.y - style.ItemSpacing.y * 0.5f;
+            drawList->AddLine(ImVec2(min.x, y), ImVec2(max.x, y), ImGui::GetColorU32(ImGuiCol_Separator));
+        }
+
+        const f32 textY = min.y + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f;
+        DrawHighlighted(drawList, ImVec2(min.x + style.FramePadding.x, textY), entry.Text,
+                        entry.CategoryLength, match.Positions, entry.Enabled);
+
+        if (!entry.Hint.empty())
+        {
+            const f32 hintWidth = ImGui::CalcTextSize(entry.Hint.c_str()).x;
+            drawList->AddText(ImVec2(max.x - hintWidth - style.FramePadding.x, textY),
+                              ImGui::GetColorU32(ImGuiCol_TextDisabled), entry.Hint.c_str());
+        }
+
+        if (row == m_Highlighted && m_ScrollToHighlight)
+        {
+            ImGui::SetScrollHereY();
+            m_ScrollToHighlight = false;
+        }
+
+        ImGui::PopID();
+    }
+
     void CommandPalette::Execute(const usize matchIndex, EditorContext& context)
     {
         if (matchIndex >= m_Matches.size()) return;
@@ -329,7 +481,8 @@ namespace ByteForge
         if (!entry.Enabled) return;
 
         ImGui::CloseCurrentPopup();
-        RememberRecent(entry.Id);
+        if (entry.Remember)
+            RememberRecent(entry.Id);
         entry.Run(context);
     }
 

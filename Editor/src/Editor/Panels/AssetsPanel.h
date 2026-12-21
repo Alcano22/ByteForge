@@ -38,6 +38,8 @@ namespace ByteForge
 
         void OnImGuiRender() override;
 
+        void Reveal(UUID handle);
+
     private:
         struct DirectoryNode
         {

@@ -323,6 +323,16 @@ namespace ByteForge
         ImGui::End();
     }
 
+    void AssetsPanel::Reveal(const UUID handle)
+    {
+        AssetMetadata metadata;
+        if (!AssetRegistry::TryGetMetadata(handle, metadata)) return;
+
+        m_Search.clear();
+        NavigateTo(metadata.Path.parent_path());
+        RequestFocus();
+    }
+
     void AssetsPanel::ApplyPendingChanges()
     {
         if (m_PendingDirectory)
