@@ -7,6 +7,7 @@
 
 #include <string>
 #include <unordered_set>
+#include <vector>
 
 namespace ByteForge
 {
@@ -26,6 +27,9 @@ namespace ByteForge
         void DrawCreateMenu() const;
         void HandleShortcuts();
 
+        void HandleClick(Entity entity);
+        [[nodiscard]] std::vector<Entity> CollectRange(Entity from, Entity to) const;
+
         void DrawToolbar();
         bool CollectSearchResults(Entity entity);
         [[nodiscard]] bool IsSearching() const { return !m_Search.empty(); }
@@ -39,6 +43,9 @@ namespace ByteForge
         bool m_FocusRenameField = false;
 
         Entity m_PressedEntity;
+        Entity m_RangeAnchor;
+        std::vector<Entity> m_VisibleOrder;
+        std::vector<Entity> m_NextVisibleOrder;
         std::string m_Search;
         std::unordered_set<UUID> m_SearchMatches;
         std::unordered_set<UUID> m_SearchVisible;

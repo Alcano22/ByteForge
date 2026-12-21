@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <cstring>
 #include <format>
+#include <iterator>
 #include <optional>
 #include <string>
 
@@ -240,9 +241,21 @@ namespace ByteForge
             return { hovered, -1 };
         }
 
+        std::vector<Entity> ResolveDragged(const Selection& selection, const Entity dragged)
+        {
+            if (selection.IsEntity(dragged))
+                return selection.GetTopLevelEntities();
+            return { dragged };
+        }
+
         bool CanMoveTo(const Entity dragged, const Entity parent)
         {
             return !parent.IsValid() || (parent != dragged && !parent.IsDescendantOf(dragged));
+        }
+
+        bool CanMoveAllTo(const std::vector<Entity>& dragged, const Entity parent)
+        {
+            return std::ranges::all_of(dragged, [parent](const Entity entity) { return CanMoveTo(entity, parent); });
         }
 
         void DrawDropIndicator(const DropZone zone)
@@ -299,8 +312,10 @@ namespace ByteForge
         if (IsSearching())
             ImGui::PushID("##search");
 
+        m_NextVisibleOrder.clear();
         for (const Entity root : roots)
             DrawEntityNode(root);
+        m_VisibleOrder.swap(m_NextVisibleOrder);
 
         if (IsSearching())
         {
@@ -369,7 +384,10 @@ namespace ByteForge
         if (IsSearching() && !m_SearchVisible.contains(entity.GetUUID())) return;
 
         EditorContext& context = GetContext();
+        Selection& selection = context.SelectionContext;
         const Scene& scene = *context.ActiveScene;
+
+        m_NextVisibleOrder.push_back(entity);
 
         EditorUI::PushID(entity.GetUUID());
 
@@ -387,7 +405,7 @@ namespace ByteForge
         ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
         if (children.empty())
             flags |= ImGuiTreeNodeFlags_Leaf;
-        if (context.SelectionContext.IsEntity(entity))
+        if (selection.IsEntity(entity))
             flags |= ImGuiTreeNodeFlags_Selected;
 
         if (IsSearching() && !children.empty())
@@ -421,30 +439,41 @@ namespace ByteForge
 
             const auto uuid = static_cast<u64>(entity.GetUUID());
             ImGui::SetDragDropPayload(EditorUI::EntityPayloadType, &uuid, sizeof(uuid));
-            ImGui::TextUnformatted(entity.GetTag().c_str());
+
+            const usize count = ResolveDragged(selection, entity).size();
+            if (count > 1)
+                ImGui::Text("%zu entities", count);
+            else
+                ImGui::TextUnformatted(entity.GetTag().c_str());
+
             ImGui::EndDragDropSource();
         }
 
         if (m_PressedEntity == entity && ImGui::IsMouseReleased(ImGuiMouseButton_Left))
         {
             if (ImGui::IsItemHovered())
-                context.SelectionContext.Select(entity);
+                HandleClick(entity);
 
             m_PressedEntity = {};
         }
 
         const HierarchyDrop drop = AcceptHierarchyDrop(scene);
-        if (drop.Dragged.IsValid() && drop.Dragged != entity)
+        if (drop.Dragged.IsValid())
         {
-            const DropZone zone = GetDropZone();
-            const DropTarget target = ResolveDropTarget(scene, entity, zone, open && !children.empty());
+            const std::vector<Entity> dragged = ResolveDragged(selection, drop.Dragged);
 
-            if (CanMoveTo(drop.Dragged, target.Parent))
+            if (std::ranges::find(dragged, entity) == dragged.end())
             {
-                if (drop.Delivered)
-                    context.MoveEntity(drop.Dragged, target.Parent, target.Index);
-                else
-                    DrawDropIndicator(zone);
+                const DropZone zone = GetDropZone();
+                const DropTarget target = ResolveDropTarget(scene, entity, zone, open && !children.empty());
+
+                if (CanMoveAllTo(dragged, target.Parent))
+                {
+                    if (drop.Delivered)
+                        context.MoveEntities(dragged, target.Parent, target.Index);
+                    else
+                        DrawDropIndicator(zone);
+                }
             }
         }
 
@@ -456,28 +485,37 @@ namespace ByteForge
 
         if (ImGui::BeginPopupContextItem("##EntityContext"))
         {
-            if (ImGui::IsWindowAppearing())
-                context.SelectionContext.Select(entity);
+            if (ImGui::IsWindowAppearing() && !selection.IsEntity(entity))
+            {
+                selection.Select(entity);
+                m_RangeAnchor = entity;
+            }
 
-            if (ImGui::MenuItem("Rename", "F2"))
+            const std::vector<Entity> targets = selection.GetTopLevelEntities();
+            const bool multiple = selection.GetEntityCount() > 1;
+
+            std::vector<Entity> parented;
+            std::ranges::copy_if(targets, std::back_inserter(parented), [](const Entity target) { return target.HasParent(); });
+
+            if (ImGui::MenuItem("Rename", "F2", false, !multiple))
                 BeginRename(entity);
             if (ImGui::MenuItem("Duplicate", "Ctrl+D"))
-                context.DuplicateEntity(entity);
+                context.DuplicateEntities(targets);
 
             ImGui::Separator();
 
             if (ImGui::MenuItem("Create Empty Child"))
                 context.CreateEntity("Entity", [entity](const Entity child) { child.SetParent(entity, false); });
 
-            if (ImGui::MenuItem("Unparent", nullptr, false, entity.HasParent()))
-                context.MoveEntity(entity, {});
+            if (ImGui::MenuItem("Unparent", nullptr, false, !parented.empty()))
+                context.MoveEntities(parented, {});
 
             if (prefab)
             {
                 ImGui::Separator();
 
                 if (ImGui::MenuItem("Select Prefab Asset", nullptr, false, prefabExists))
-                    context.SelectionContext.SelectAsset(*prefab);
+                    selection.SelectAsset(*prefab);
                 if (ImGui::MenuItem("Unpack Prefab"))
                     context.UnpackPrefab(entity);
             }
@@ -485,7 +523,7 @@ namespace ByteForge
             ImGui::Separator();
 
             if (ImGui::MenuItem("Delete", "Del"))
-                context.DestroyEntity(entity);
+                context.DestroyEntities(targets);
 
             ImGui::EndPopup();
         }
@@ -512,7 +550,7 @@ namespace ByteForge
         if (drop.Dragged.IsValid())
         {
             if (drop.Delivered)
-                context.MoveEntity(drop.Dragged, {});
+                context.MoveEntities(ResolveDragged(context.SelectionContext, drop.Dragged), {});
             else
                 EditorUI::DrawInsertionLine(ImGui::GetItemRectMin().y);
         }
@@ -666,15 +704,66 @@ namespace ByteForge
     void SceneHierarchyPanel::HandleShortcuts()
     {
         EditorContext& context = GetContext();
-        const Entity selected = context.SelectionContext.GetEntity();
-        if (!selected.IsValid() || m_RenameTarget.IsValid()) return;
+        Selection& selection = context.SelectionContext;
+        if (m_RenameTarget.IsValid()) return;
+
+        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_A) && !m_VisibleOrder.empty())
+            selection.SelectEntities(m_VisibleOrder);
+
+        const Entity primary = selection.GetEntity();
+        if (!primary.IsValid()) return;
 
         if (ImGui::Shortcut(ImGuiKey_Delete))
-            context.DestroyEntity(selected);
+            context.DestroyEntities(selection.GetTopLevelEntities());
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_D))
-            context.DuplicateEntity(selected);
-        if (ImGui::Shortcut(ImGuiKey_F2))
-            BeginRename(selected);
+            context.DuplicateEntities(selection.GetTopLevelEntities());
+        if (ImGui::Shortcut(ImGuiKey_F2) && selection.GetEntityCount() == 1)
+            BeginRename(primary);
+    }
+
+    void SceneHierarchyPanel::HandleClick(const Entity entity)
+    {
+        Selection& selection = GetContext().SelectionContext;
+        const ImGuiIO& io = ImGui::GetIO();
+
+        if (io.KeyShift)
+        {
+            const Entity anchor = m_RangeAnchor.IsValid() ? m_RangeAnchor : selection.GetEntity();
+            std::vector<Entity> entities;
+
+            if (io.KeyCtrl)
+                entities.assign(selection.GetEntities().begin(), selection.GetEntities().end());
+
+            const std::vector<Entity> range = CollectRange(anchor.IsValid() ? anchor : entity, entity);
+            entities.insert(entities.end(), range.begin(), range.end());
+
+            std::erase(entities, entity);
+            entities.push_back(entity);
+
+            selection.SelectEntities(entities);
+            return;
+        }
+
+        if (io.KeyCtrl)
+            selection.ToggleEntity(entity);
+        else
+            selection.Select(entity);
+
+        m_RangeAnchor = entity;
+    }
+
+    std::vector<Entity> SceneHierarchyPanel::CollectRange(const Entity from, const Entity to) const
+    {
+        auto first = std::ranges::find(m_VisibleOrder, from);
+        auto last = std::ranges::find(m_VisibleOrder, to);
+
+        if (first == m_VisibleOrder.end() || last == m_VisibleOrder.end())
+            return { to };
+
+        if (first > last)
+            std::swap(first, last);
+
+        return { first, std::next(last) };
     }
 
     void SceneHierarchyPanel::BeginRename(const Entity entity)

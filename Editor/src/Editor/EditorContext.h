@@ -142,12 +142,17 @@ namespace ByteForge
 
         void CreateEntity(std::string name, std::function<void(Entity)> setup = {});
         void RenameEntity(Entity entity, std::string name);
-        void MoveEntity(Entity entity, Entity newParent, i32 index = -1);
+
+        void MoveEntity(const Entity entity, const Entity newParent, const i32 index = -1)
+        {
+            MoveEntities({ entity }, newParent, index);
+        }
+        void MoveEntities(std::vector<Entity> entities, Entity newParent, i32 index = -1);
 
         void DuplicateEntity(const Entity entity) { DuplicateEntities({ entity }); }
-        void DestroyEntity(const Entity entity) { DestroyEntities({ entity }); }
-
         void DuplicateEntities(std::vector<Entity> entities);
+
+        void DestroyEntity(const Entity entity) { DestroyEntities({ entity }); }
         void DestroyEntities(std::vector<Entity> entities);
 
         void InstantiatePrefab(UUID handle, Entity parent = {}, std::optional<glm::vec2> position = std::nullopt);
@@ -194,6 +199,8 @@ namespace ByteForge
 
         void RecordIfEditing(Scope<EditorCommand> command);
         void DropInvalidSelection();
+
+        Scope<EditorCommand> MoveNow(Entity entity, Entity newParent, i32 index);
 
     public:
         InputActionSystem InputActions;

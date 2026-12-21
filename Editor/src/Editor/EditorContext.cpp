@@ -19,6 +19,7 @@
 #include <cctype>
 #include <format>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 
@@ -53,6 +54,22 @@ namespace ByteForge
                 return nullptr;
 
             return AssetManager::Load<InputActionsAsset>(settings->InputActions);
+        }
+
+        void CollectHierarchyOrder(const Entity entity, std::unordered_map<UUID, usize>& order)
+        {
+            order.emplace(entity.GetUUID(), order.size());
+            for (const Entity child : entity.GetChildren())
+                CollectHierarchyOrder(child, order);
+        }
+
+        void SortByHierarchyOrder(Scene& scene, std::vector<Entity>& entities)
+        {
+            std::unordered_map<UUID, usize> order;
+            for (const Entity root : scene.GetRootEntities())
+                CollectHierarchyOrder(root, order);
+
+            std::ranges::sort(entities, {}, [&order](const Entity entity) { return order.at(entity.GetUUID()); });
         }
     }
 
@@ -178,50 +195,32 @@ namespace ByteForge
                                                        SceneSerializer::SerializeEntity(entity)));
     }
 
-    void EditorContext::MoveEntity(const Entity entity, const Entity newParent, const i32 index)
+    void EditorContext::MoveEntities(std::vector<Entity> entities, const Entity newParent, const i32 index)
     {
-        Defer([this, entity, newParent, index]
+        Defer([this, entities = std::move(entities), newParent, index]
         {
-            if (ActiveScene == nullptr || !entity.IsValid()) return;
+            if (ActiveScene == nullptr) return;
 
-            if (newParent.IsValid() && (newParent == entity || newParent.IsDescendantOf(entity))) return;
+            std::vector<Entity> roots = FilterTopLevel(entities);
+            SortByHierarchyOrder(*ActiveScene, roots);
 
-            const Entity oldParent = ActiveScene->GetParent(entity);
-            const i32 oldIndex = ActiveScene->GetSiblingIndex(entity);
+            std::vector<Scope<EditorCommand>> commands;
+            Entity previous;
 
-            i32 newIndex = index;
-            if (newIndex >= 0 && oldParent == newParent && oldIndex < newIndex)
-                --newIndex;
-
-            if (oldParent == newParent)
+            for (const Entity entity : roots)
             {
-                const auto siblingCount = static_cast<i32>(newParent.IsValid()
-                                                         ? newParent.GetChildren().size()
-                                                         : ActiveScene->GetRootEntities().size());
-                const i32 finalIndex = newIndex < 0 ? siblingCount - 1 : std::min(newIndex, siblingCount - 1);
-                if (finalIndex == oldIndex) return;
+                const i32 target = index >= 0 && previous.IsValid() ? ActiveScene->GetSiblingIndex(previous) + 1 : index;
+
+                if (Scope<EditorCommand> command = MoveNow(entity, newParent, target))
+                    commands.push_back(std::move(command));
+
+                if (ActiveScene->GetParent(entity) == newParent)
+                    previous = entity;
             }
 
-            const TransformComponent before = entity.GetComponent<TransformComponent>();
-            const UUID oldParentId = oldParent.IsValid() ? oldParent.GetUUID() : UUID(0);
-            const UUID newParentId = newParent.IsValid() ? newParent.GetUUID() : UUID(0);
+            if (commands.empty()) return;
 
-            entity.SetParent(newParent, true, newIndex);
-
-            const TransformComponent after = entity.GetComponent<TransformComponent>();
-
-            std::string label;
-            if (oldParent != newParent)
-            {
-                label = newParent.IsValid()
-                      ? std::format("Move '{}' into '{}'", entity.GetTag(), newParent.GetTag())
-                      : std::format("Unparent '{}'", entity.GetTag());
-            } else
-                label = std::format("Reorder '{}'", entity.GetTag());
-
-            RecordIfEditing(MakeScope<SetParentCommand>(*ActiveScene, entity.GetUUID(), label,
-                                                        oldParentId, oldIndex, before,
-                                                        newParentId, newIndex, after));
+            RecordIfEditing(MakeBatchCommand(std::format("Move {} Entities", commands.size()), std::move(commands)));
         });
     }
 
@@ -537,5 +536,48 @@ namespace ByteForge
     void EditorContext::DropInvalidSelection()
     {
         SelectionContext.RemoveEntitiesIf([](const Entity entity) { return !entity.IsValid(); });
+    }
+
+    Scope<EditorCommand> EditorContext::MoveNow(const Entity entity, const Entity newParent, const i32 index)
+    {
+        if (!entity.IsValid()) return nullptr;
+        if (newParent.IsValid() && (newParent == entity || newParent.IsDescendantOf(entity))) return nullptr;
+
+        const Entity oldParent = ActiveScene->GetParent(entity);
+        const i32 oldIndex = ActiveScene->GetSiblingIndex(entity);
+
+        i32 newIndex = index;
+        if (newIndex >= 0 && oldParent == newParent && oldIndex < newIndex)
+            --newIndex;
+
+        if (oldParent == newParent)
+        {
+            const auto siblingCount = static_cast<i32>(newParent.IsValid()
+                                                     ? newParent.GetChildren().size()
+                                                     : ActiveScene->GetRootEntities().size());
+            const i32 finalIndex = newIndex < 0 ? siblingCount - 1 : std::min(newIndex, siblingCount - 1);
+            if (finalIndex == oldIndex) return nullptr;
+        }
+
+        const TransformComponent before = entity.GetComponent<TransformComponent>();
+        const UUID oldParentId = oldParent.IsValid() ? oldParent.GetUUID() : UUID(0);
+        const UUID newParentId = newParent.IsValid() ? newParent.GetUUID() : UUID(0);
+
+        entity.SetParent(newParent, true, newIndex);
+
+        const TransformComponent after = entity.GetComponent<TransformComponent>();
+
+        std::string label;
+        if (oldParent != newParent)
+        {
+            label = newParent.IsValid()
+                  ? std::format("Move '{}' into '{}'", entity.GetTag(), newParent.GetTag())
+                  : std::format("Unparent '{}'", entity.GetTag());
+        } else
+            label = std::format("Reorder '{}'", entity.GetTag());
+
+        return MakeScope<SetParentCommand>(*ActiveScene, entity.GetUUID(), label,
+                                           oldParentId, oldIndex, before,
+                                           newParentId, newIndex, after);
     }
 }
