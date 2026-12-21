@@ -1,5 +1,6 @@
 #include "Editor/Panels/SceneHierarchyPanel.h"
 #include "Editor/EditorContext.h"
+#include "Editor/EditorActions.h"
 #include "Editor/EditorWidgets.h"
 #include "Editor/AssetPayload.h"
 #include "Editor/Inspectors/ComponentInspectors.h"
@@ -15,6 +16,7 @@
 #include <magic_enum/magic_enum.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <format>
@@ -729,31 +731,22 @@ namespace ByteForge
         Selection& selection = context.SelectionContext;
         if (m_RenameTarget.IsValid()) return;
 
-        const Entity primary = selection.GetEntity();
-
         if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_A) && !m_VisibleOrder.empty())
             selection.SelectEntities(m_VisibleOrder);
 
-        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_V))
-            context.PasteEntities(primary.IsValid() ? primary.GetParent() : Entity{});
+        constexpr std::array entityActions{
+            &EditorActions::CopyEntities, &EditorActions::CutEntities, &EditorActions::PasteEntities,
+            &EditorActions::DuplicateEntities, &EditorActions::DeleteEntities
+        };
 
-        if (!primary.IsValid()) return;
-
-        const std::vector<Entity> targets = selection.GetTopLevelEntities();
-
-        if (ImGui::Shortcut(ImGuiKey_Delete))
-            context.DestroyEntities(targets);
-        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_D))
-            context.DuplicateEntities(targets);
-        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_C))
-            context.CopyEntities(targets);
-        if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_X))
+        for (const EditorAction* action : entityActions)
         {
-            context.CopyEntities(targets);
-            context.DestroyEntities(targets);
+            if (action->IsShortcutPressed())
+                action->TryExecute(context);
         }
+
         if (ImGui::Shortcut(ImGuiKey_F2) && selection.GetEntityCount() == 1)
-            BeginRename(primary);
+            BeginRename(selection.GetEntity());
     }
 
     void SceneHierarchyPanel::HandleClick(const Entity entity)

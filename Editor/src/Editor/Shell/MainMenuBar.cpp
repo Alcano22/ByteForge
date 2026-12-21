@@ -1,12 +1,9 @@
 #include "Editor/Shell/MainMenuBar.h"
 #include "Editor/EditorActions.h"
 #include "Editor/EditorContext.h"
-#include "Editor/GameExporter.h"
-#include "Editor/HubLauncher.h"
 #include "Editor/Panels/SettingsPanel.h"
 #include "Editor/Theme/ThemeManager.h"
 
-#include <Engine/Core/Log.h>
 #include <Engine/Core/Utf8.h>
 #include <Engine/Assets/AssetMetadata.h>
 #include <Engine/Assets/AssetRegistry.h>
@@ -173,11 +170,7 @@ namespace ByteForge
         {
             if (ImGui::BeginMenu("File"))
             {
-                if (ImGui::MenuItem("Open Project..."))
-                {
-                    if (const Result<> launched = HubLauncher::Launch(); !launched)
-                        APP_ERROR("Cannot start the hub: {}", launched.error());
-                }
+                ActionMenuItem(context, EditorActions::OpenProject);
                 ImGui::Separator();
                 ActionMenuItem(context, EditorActions::NewScene);
                 ActionMenuItem(context, EditorActions::OpenScene);
@@ -186,12 +179,9 @@ namespace ByteForge
                 ActionMenuItem(context, EditorActions::SaveScene);
                 ActionMenuItem(context, EditorActions::SaveSceneAs);
                 ImGui::Separator();
-                if (ImGui::MenuItem("Set as Startup Scene", nullptr, false, context.Document.HasFile()))
-                    context.Document.SetAsStartupScene();
+                ActionMenuItem(context, EditorActions::SetStartupScene);
                 ImGui::Separator();
-                if (ImGui::MenuItem("Export Game...", nullptr, false,
-                                    context.IsEditing() && !context.Export.IsRunning()))
-                    ExportGameWithDialog(context);
+                ActionMenuItem(context, EditorActions::ExportGame);
                 ImGui::EndMenu();
             }
 
@@ -200,12 +190,17 @@ namespace ByteForge
                 ActionMenuItem(context, EditorActions::Undo);
                 ActionMenuItem(context, EditorActions::Redo);
                 ImGui::Separator();
+                ActionMenuItem(context, EditorActions::CutEntities);
+                ActionMenuItem(context, EditorActions::CopyEntities);
+                ActionMenuItem(context, EditorActions::PasteEntities);
+                ActionMenuItem(context, EditorActions::DuplicateEntities);
+                ActionMenuItem(context, EditorActions::DeleteEntities);
+                ImGui::Separator();
                 ActionMenuItem(context, EditorActions::TogglePlay);
                 ActionMenuItem(context, EditorActions::TogglePause);
                 ActionMenuItem(context, EditorActions::Step);
                 ImGui::Separator();
-                if (ImGui::MenuItem("Settings..."))
-                    context.Open<SettingsPanel>().ShowPage("General");
+                ActionMenuItem(context, EditorActions::OpenSettings);
                 ImGui::EndMenu();
             }
 
@@ -213,8 +208,7 @@ namespace ByteForge
             {
                 ActionMenuItem(context, EditorActions::ReloadScripts);
                 ImGui::Separator();
-                if (ImGui::MenuItem("Open Script Project"))
-                    context.CodeEditor.OpenProject();
+                ActionMenuItem(context, EditorActions::OpenScriptProject);
                 ImGui::EndMenu();
             }
 
