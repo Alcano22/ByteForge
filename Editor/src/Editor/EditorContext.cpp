@@ -1,4 +1,5 @@
 #include "Editor/EditorContext.h"
+#include "Editor/Commands/CompositeCommand.h"
 #include "Editor/Commands/EntityCommands.h"
 #include "Editor/Panels/GamePanel.h"
 
@@ -20,7 +21,6 @@
 #include <string_view>
 #include <unordered_set>
 #include <utility>
-#include <variant>
 
 namespace ByteForge
 {
@@ -178,45 +178,6 @@ namespace ByteForge
                                                        SceneSerializer::SerializeEntity(entity)));
     }
 
-    void EditorContext::DuplicateEntity(const Entity entity)
-    {
-        Defer([this, entity]
-        {
-            if (ActiveScene == nullptr || !entity.IsValid()) return;
-
-            const Entity copy = ActiveScene->DuplicateEntity(entity);
-            copy.GetComponent<TagComponent>().Tag = MakeUniqueName(entity.GetTag());
-
-            if (const auto* link = copy.TryGetComponent<PrefabInstanceComponent>(); link != nullptr && !link->Root)
-                Prefab::Unlink(copy);
-
-            RecordIfEditing(MakeScope<CreateEntityCommand>(*ActiveScene, std::format("Duplicate '{}'", entity.GetTag()),
-                                                           SceneSerializer::SerializeSubtree(copy)));
-            SelectionContext.Select(copy);
-        });
-    }
-
-    void EditorContext::DestroyEntity(const Entity entity)
-    {
-        Defer([this, entity]
-        {
-            if (ActiveScene == nullptr || !entity.IsValid()) return;
-
-            const Entity selected = SelectionContext.GetEntity();
-            if (selected.IsValid() && (selected == entity || selected.IsDescendantOf(entity)))
-                SelectionContext.Clear();
-
-            if (!IsEditing())
-            {
-                ActiveScene->DestroyEntity(entity);
-                return;
-            }
-
-            History.Execute(MakeScope<DestroyEntityCommand>(*ActiveScene, std::format("Delete '{}'", entity.GetTag()),
-                                                            SceneSerializer::SerializeSubtree(entity)));
-        });
-    }
-
     void EditorContext::MoveEntity(const Entity entity, const Entity newParent, const i32 index)
     {
         Defer([this, entity, newParent, index]
@@ -261,6 +222,84 @@ namespace ByteForge
             RecordIfEditing(MakeScope<SetParentCommand>(*ActiveScene, entity.GetUUID(), label,
                                                         oldParentId, oldIndex, before,
                                                         newParentId, newIndex, after));
+        });
+    }
+
+    void EditorContext::DuplicateEntities(std::vector<Entity> entities)
+    {
+        Defer([this, entities = std::move(entities)]
+        {
+            if (ActiveScene == nullptr) return;
+
+            const Entity primary = SelectionContext.GetEntity();
+
+            std::vector<Scope<EditorCommand>> commands;
+            std::vector<Entity> copies;
+            Entity primaryCopy;
+
+            for (const Entity entity : FilterTopLevel(entities))
+            {
+                const Entity copy = ActiveScene->DuplicateEntity(entity);
+                copy.GetComponent<TagComponent>().Tag = MakeUniqueName(entity.GetTag());
+
+                if (const auto* link = copy.TryGetComponent<PrefabInstanceComponent>(); link != nullptr && !link->Root)
+                    Prefab::Unlink(copy);
+
+                commands.push_back(MakeScope<CreateEntityCommand>(*ActiveScene,
+                                                                  std::format("Duplicate '{}'", entity.GetTag()),
+                                                                  SceneSerializer::SerializeSubtree(copy)));
+                copies.push_back(copy);
+
+                if (entity == primary)
+                    primaryCopy = copy;
+            }
+
+            if (copies.empty()) return;
+
+            if (primaryCopy.IsValid())
+            {
+                std::erase(copies, primaryCopy);
+                copies.push_back(primaryCopy);
+            }
+
+            RecordIfEditing(MakeBatchCommand(std::format("Duplicate {} Entities", copies.size()), std::move(commands)));
+            SelectionContext.SelectEntities(copies);
+        });
+    }
+
+    void EditorContext::DestroyEntities(std::vector<Entity> entities)
+    {
+        Defer([this, entities = std::move(entities)]
+        {
+            if (ActiveScene == nullptr) return;
+
+            const std::vector<Entity> roots = FilterTopLevel(entities);
+            if (roots.empty()) return;
+
+            SelectionContext.RemoveEntitiesIf([&roots](const Entity selected)
+            {
+                return std::ranges::any_of(roots, [selected](const Entity root)
+                {
+                    return selected == root || selected.IsDescendantOf(root);
+                });
+            });
+
+            if (!IsEditing())
+            {
+                for (const Entity root : roots)
+                    ActiveScene->DestroyEntity(root);
+                return;
+            }
+
+            std::vector<Scope<EditorCommand>> commands;
+            commands.reserve(roots.size());
+            for (const Entity root : roots)
+            {
+                commands.push_back(MakeScope<DestroyEntityCommand>(*ActiveScene, std::format("Delete '{}'", root.GetTag()),
+                                                                   SceneSerializer::SerializeSubtree(root)));
+            }
+
+            History.Execute(MakeBatchCommand(std::format("Delete {} Entities", roots.size()), std::move(commands)));
         });
     }
 
@@ -497,7 +536,6 @@ namespace ByteForge
 
     void EditorContext::DropInvalidSelection()
     {
-        if (std::holds_alternative<Entity>(SelectionContext.Get()) && !SelectionContext.GetEntity().IsValid())
-            SelectionContext.Clear();
+        SelectionContext.RemoveEntitiesIf([](const Entity entity) { return !entity.IsValid(); });
     }
 }

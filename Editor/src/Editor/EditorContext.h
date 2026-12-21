@@ -142,9 +142,13 @@ namespace ByteForge
 
         void CreateEntity(std::string name, std::function<void(Entity)> setup = {});
         void RenameEntity(Entity entity, std::string name);
-        void DuplicateEntity(Entity entity);
-        void DestroyEntity(Entity entity);
         void MoveEntity(Entity entity, Entity newParent, i32 index = -1);
+
+        void DuplicateEntity(const Entity entity) { DuplicateEntities({ entity }); }
+        void DestroyEntity(const Entity entity) { DestroyEntities({ entity }); }
+
+        void DuplicateEntities(std::vector<Entity> entities);
+        void DestroyEntities(std::vector<Entity> entities);
 
         void InstantiatePrefab(UUID handle, Entity parent = {}, std::optional<glm::vec2> position = std::nullopt);
         void InstantiateModel(UUID handle, Entity parent = {}, std::optional<glm::vec2> position = std::nullopt);

@@ -69,6 +69,7 @@ add_executable(Editor
         src/Editor/Commands/CommandHistory.cpp
         src/Editor/Commands/EntityCommands.cpp
         src/Editor/Commands/EntityEditTracker.cpp
+        src/Editor/Commands/CompositeCommand.cpp
         src/Editor/Inspectors/ComponentInspectors.cpp
         src/Editor/Inspectors/ScriptInspector.cpp
         src/Editor/Inspectors/AssetInspector.cpp

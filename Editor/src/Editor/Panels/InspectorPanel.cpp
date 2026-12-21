@@ -251,13 +251,20 @@ namespace ByteForge
                 m_EditTracker.Flush(history);
                 ImGui::TextDisabled("Nothing selected");
             },
-            [&](const Entity entity)
+            [&](const EntitySelection& selection)
             {
+                const Entity entity = selection.Entities.empty() ? Entity{} : selection.Entities.back();
                 if (!entity.IsValid())
                 {
                     m_EditTracker.Flush(history);
                     ImGui::TextDisabled("Nothing selected");
                     return;
+                }
+
+                if (selection.Entities.size() > 1)
+                {
+                    ImGui::TextDisabled("%zu entities selected, editing '%s'",
+                                        selection.Entities.size(), entity.GetTag().c_str());
                 }
 
                 if (!GetContext().IsEditing())
