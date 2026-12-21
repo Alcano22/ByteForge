@@ -4,6 +4,8 @@
 
 #include <glm/glm.hpp>
 
+#include <span>
+
 namespace ByteForge
 {
     class EditorCamera2D;
@@ -32,9 +34,10 @@ namespace ByteForge
         void DrawGrid(LineRenderer& lines, const EditorCamera3D& camera);
 
         void DrawColliders2D(LineRenderer& lines, Scene& scene, const GizmoView& view,
-                           Entity selected, ColliderVisibility visibility);
+                           std::span<const Entity> selected, ColliderVisibility visibility);
 
-        void DrawColliders3D(LineRenderer& lines, Scene& scene, Entity selected, ColliderVisibility visibility);
+        void DrawColliders3D(LineRenderer& lines, Scene& scene, std::span<const Entity> selected,
+                             ColliderVisibility visibility);
 
         void DrawSelection(LineRenderer& lines, Entity entity);
 

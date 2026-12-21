@@ -17,6 +17,8 @@
 #include <nlohmann/json.hpp>
 
 #include <optional>
+#include <span>
+#include <vector>
 
 namespace ByteForge
 {
@@ -39,6 +41,20 @@ namespace ByteForge
         void OnImGuiRender() override;
 
     private:
+        struct TransformDrag
+        {
+            struct Mover
+            {
+                UUID EntityId;
+                TransformComponent Before;
+                TransformComponent StartWorld;
+            };
+
+            UUID PivotEntity;
+            TransformComponent PivotStart;
+            std::vector<Mover> Movers;
+        };
+
         void HandleNavigation();
         void Navigate2D();
         void Navigate3D();
@@ -52,7 +68,7 @@ namespace ByteForge
         [[nodiscard]] std::optional<glm::vec2> ViewportToPlane(const glm::vec2& viewportPoint) const;
         [[nodiscard]] SceneGizmos::GizmoView MakeGizmoView() const;
 
-        bool CollectOutline(Scene& scene, Entity selected, const Camera& camera);
+        bool CollectOutline(Scene& scene, std::span<const Entity> roots, const Camera& camera);
 
         void DrawToolOverlay();
         void DrawSnapButton();
@@ -62,7 +78,7 @@ namespace ByteForge
         void DrawParticleOverlay();
 
         bool DrawTransformGizmo();
-        void CommitDrag(Entity entity);
+        void CommitDrag();
 
         bool DrawRectGizmo(Entity selected);
         void CommitRectDrag(Entity entity);
@@ -78,13 +94,10 @@ namespace ByteForge
 
         void DrawListenerIcons() const;
 
-    private:
-        struct TransformDrag
-        {
-            UUID EntityId;
-            TransformComponent Before;
-        };
+        [[nodiscard]] TransformDrag BeginTransformDrag(Entity pivot, const TransformComponent& pivotWorld) const;
+        void ApplyTransformDrag(const TransformDrag& drag, const TransformComponent& pivotWorld) const;
 
+    private:
         struct RectDrag
         {
             UUID EntityId;

@@ -58,8 +58,13 @@ namespace ByteForge::SceneGizmos
             glm::vec2 VisibleMax;
             f32 WorldUnitsPerPixel = 1.0f;
             f32 Dash = 0.0f;
-            Entity Selected;
+            std::span<const Entity> Selected;
         };
+
+        bool IsSelected(const Entity entity, const std::span<const Entity> selected)
+        {
+            return std::ranges::find(selected, entity) != selected.end();
+        }
 
         struct BodyFrame
         {
@@ -96,7 +101,7 @@ namespace ByteForge::SceneGizmos
         {
             glm::vec4 color = EditorColors::GetVec4(EditorColor::Collider);
 
-            if (entity != pass.Selected)
+            if (!IsSelected(entity, pass.Selected))
                 color.a *= UnselectedAlpha;
             if (!entity.HasComponent<Rigidbody2DComponent>())
                 color.a *= InactiveAlpha;
@@ -263,10 +268,10 @@ namespace ByteForge::SceneGizmos
             return { .Position = world.Position, .Rotation = glm::normalize(world.Rotation) };
         }
 
-        glm::vec4 GetCollider3DColor(const Entity entity, const Entity selected)
+        glm::vec4 GetCollider3DColor(const Entity entity, const std::span<const Entity> selected)
         {
             glm::vec4 color = EditorColors::GetVec4(EditorColor::Collider);
-            if (entity != selected)
+            if (!IsSelected(entity, selected))
                 color.a *= UnselectedAlpha;
             if (!entity.HasComponent<Rigidbody3DComponent>())
                 color.a *= InactiveAlpha;
@@ -381,10 +386,11 @@ namespace ByteForge::SceneGizmos
         }
 
         void DrawCharacterController3D(LineRenderer& lines, const Entity entity,
-                                       const CharacterController3DComponent& controller, const Entity selected)
+                                       const CharacterController3DComponent& controller,
+                                       const std::span<const Entity> selected)
         {
             glm::vec4 color = EditorColors::GetVec4(EditorColor::Collider);
-            if (entity != selected)
+            if (!IsSelected(entity, selected))
                 color.a *= UnselectedAlpha;
 
             const TransformComponent world = entity.GetWorldTransform();
@@ -394,7 +400,7 @@ namespace ByteForge::SceneGizmos
                              { 0.0f, 0.0f, 1.0f }, geometry.Radius, geometry.HalfHeight, color);
         }
 
-        void DrawEntityColliders3D(LineRenderer& lines, const Entity entity, const Entity selected)
+        void DrawEntityColliders3D(LineRenderer& lines, const Entity entity, const std::span<const Entity> selected)
         {
             const glm::vec4 color = GetCollider3DColor(entity, selected);
             if (const auto* box = entity.TryGetComponent<BoxCollider3DComponent>())
@@ -485,7 +491,7 @@ namespace ByteForge::SceneGizmos
     }
 
     void DrawColliders2D(LineRenderer& lines, Scene& scene, const GizmoView& view,
-                         const Entity selected, const ColliderVisibility visibility)
+                         const std::span<const Entity> selected, const ColliderVisibility visibility)
     {
         if (visibility == ColliderVisibility::Off) return;
 
@@ -501,20 +507,23 @@ namespace ByteForge::SceneGizmos
 
         if (visibility == ColliderVisibility::Selected)
         {
-            if (!selected.IsValid()) return;
+            for (const Entity entity : selected)
+            {
+                if (!entity.IsValid()) continue;
 
-            if (const auto* box = selected.TryGetComponent<BoxCollider2DComponent>(); box != nullptr && hasBudget())
-                DrawBoxCollider(lines, selected, *box, pass);
-            if (const auto* circle = selected.TryGetComponent<CircleCollider2DComponent>(); circle != nullptr && hasBudget())
-                DrawCircleCollider(lines, selected, *circle, pass);
-            if (const auto* tiles = selected.TryGetComponent<TilemapCollider2DComponent>())
-                DrawTilemapCollider(lines, selected, *tiles, pass);
+                if (const auto* box = entity.TryGetComponent<BoxCollider2DComponent>(); box != nullptr && hasBudget())
+                    DrawBoxCollider(lines, entity, *box, pass);
+                if (const auto* circle = entity.TryGetComponent<CircleCollider2DComponent>(); circle != nullptr && hasBudget())
+                    DrawCircleCollider(lines, entity, *circle, pass);
+                if (const auto* tiles = entity.TryGetComponent<TilemapCollider2DComponent>())
+                    DrawTilemapCollider(lines, entity, *tiles, pass);
+            }
             return;
         }
 
-        const auto isShown = [&selected](const Entity entity)
+        const auto isShown = [selected](const Entity entity)
         {
-            return entity == selected || entity.IsActiveInHierarchy();
+            return IsSelected(entity, selected) || entity.IsActiveInHierarchy();
         };
 
         scene.Each<BoxCollider2DComponent>([&](const Entity entity, const BoxCollider2DComponent& collider)
@@ -536,7 +545,8 @@ namespace ByteForge::SceneGizmos
         });
     }
 
-    void DrawColliders3D(LineRenderer& lines, Scene& scene, const Entity selected, const ColliderVisibility visibility)
+    void DrawColliders3D(LineRenderer& lines, Scene& scene, const std::span<const Entity> selected,
+                         const ColliderVisibility visibility)
     {
         if (visibility == ColliderVisibility::Off) return;
 
@@ -544,14 +554,17 @@ namespace ByteForge::SceneGizmos
 
         if (visibility == ColliderVisibility::Selected)
         {
-            if (selected.IsValid() && hasBudget())
-                DrawEntityColliders3D(lines, selected, selected);
+            for (const Entity entity : selected)
+            {
+                if (entity.IsValid() && hasBudget())
+                    DrawEntityColliders3D(lines, entity, selected);
+            }
             return;
         }
 
         scene.Each<TransformComponent>([&](const Entity entity, const TransformComponent&)
         {
-            if (entity != selected && !entity.IsActiveInHierarchy()) return;
+            if (!IsSelected(entity, selected) && !entity.IsActiveInHierarchy()) return;
 
             if ((HasCollider3D(entity) || entity.HasComponent<CharacterController3DComponent>()) && hasBudget())
                 DrawEntityColliders3D(lines, entity, selected);

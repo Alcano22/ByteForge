@@ -3,6 +3,7 @@
 #include "Editor/EditorWidgets.h"
 #include "Editor/EditorState.h"
 #include "Editor/AssetPayload.h"
+#include "Editor/Commands/CompositeCommand.h"
 #include "Editor/Commands/EntityCommands.h"
 #include "Editor/Viewport/SceneGizmos.h"
 #include "Editor/Viewport/RectGizmo.h"
@@ -37,9 +38,11 @@ namespace ByteForge
 {
     namespace
     {
-        constexpr f32 FocusPadding = 3.0f;
-        constexpr f32 UIFocusPadding = 1.5f;
-        constexpr f32 OverlayMargin = 8.0f;
+        constexpr f32 FocusPadding      = 3.0f;
+        constexpr f32 UIFocusPadding    = 1.5f;
+        constexpr f32 MultiFocusPadding = 1.3f;
+        constexpr f32 OverlayMargin     = 8.0f;
+
         constexpr ImGuiKey SpaceToggleKey = ImGuiKey_X;
         constexpr const char* SpaceToggleKeyName = "X";
 
@@ -215,6 +218,26 @@ namespace ByteForge
 
         constexpr f32 FocusPadding3D = 1.2f;
 
+        TransformComponent FollowPivot(const TransformComponent& pivotStart, const TransformComponent& pivotNow,
+                                       const TransformComponent& start)
+        {
+            const auto ratio = [](const f32 now, const f32 before)
+            {
+                return std::abs(before) > 1e-6f ? now / before : 1.0f;
+            };
+            const glm::vec3 scaleRatio{ ratio(pivotNow.Scale.x, pivotStart.Scale.x),
+                                        ratio(pivotNow.Scale.y, pivotStart.Scale.y),
+                                        ratio(pivotNow.Scale.z, pivotStart.Scale.z) };
+
+            const glm::vec3 offset = glm::conjugate(pivotStart.Rotation) * (start.Position - pivotStart.Position);
+
+            TransformComponent result;
+            result.Position = pivotNow.Position + pivotNow.Rotation * (offset * scaleRatio);
+            result.Rotation = glm::normalize(pivotNow.Rotation * glm::conjugate(pivotStart.Rotation) * start.Rotation);
+            result.Scale = start.Scale * scaleRatio;
+            return result;
+        }
+
         template<typename Fn>
         void ForEachInTree(const Entity root, Fn&& visit)
         {
@@ -241,13 +264,17 @@ namespace ByteForge
 
         m_Camera.SetViewportSize(m_Canvas.GetSize());
         m_Camera3D.SetViewportSize(m_Canvas.GetSize());
-        const Entity selected = GetContext().SelectionContext.GetEntity();
+
+        const Selection& selection = GetContext().SelectionContext;
+        const std::vector<Entity> selected(selection.GetEntities().begin(), selection.GetEntities().end());
+        const std::vector<Entity> selectedRoots = selection.GetTopLevelEntities();
+
         const bool view3D = Is3D();
         const Camera& camera = view3D ? m_Camera3D.GetCamera() : m_Camera.GetCamera();
 
         m_UIFrame = SceneUI::ComputeFrame(*scene, GetContext().GameViewSize);
 
-        const bool outlined = CollectOutline(*scene, selected, camera);
+        const bool outlined = CollectOutline(*scene, selectedRoots, camera);
 
         const Entity gameCamera = scene->GetPrimaryCamera();
         TonemapSettings tonemap = gameCamera.IsValid() ? gameCamera.GetComponent<CameraComponent>().Tonemap
@@ -297,14 +324,21 @@ namespace ByteForge
                 SceneGizmos::DrawColliders2D(lines, *scene, MakeGizmoView(), selected, m_Colliders);
                 if (view3D)
                     SceneGizmos::DrawColliders3D(lines, *scene, selected, m_Colliders);
-                if (!outlined && selected.IsValid() && !selected.HasComponent<RectTransformComponent>() &&
-                    !selected.HasComponent<CanvasComponent>())
-                    SceneGizmos::DrawSelection(lines, selected);
-                if (selected.IsValid())
+
+                if (!outlined)
                 {
-                    SceneGizmos::DrawLight3D(lines, selected);
-                    SceneGizmos::DrawAudioSource(lines, selected, view3D);
-                    SceneGizmos::DrawParticleEmitter(lines, selected, view3D);
+                    for (const Entity root : selectedRoots)
+                    {
+                        if (!root.HasComponent<RectTransformComponent>() && !root.HasComponent<CanvasComponent>())
+                            SceneGizmos::DrawSelection(lines, root);
+                    }
+                }
+
+                for (const Entity entity : selected)
+                {
+                    SceneGizmos::DrawLight3D(lines, entity);
+                    SceneGizmos::DrawAudioSource(lines, entity, view3D);
+                    SceneGizmos::DrawParticleEmitter(lines, entity, view3D);
                 }
                 lines.EndScene();
             });
@@ -495,21 +529,30 @@ namespace ByteForge
         if (scene == nullptr) return;
 
         Selection& selection = GetContext().SelectionContext;
+        const bool additive = ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeyShift;
+
+        const auto pick = [&selection, additive](const Entity entity)
+        {
+            if (additive)
+                selection.ToggleEntity(entity);
+            else
+                selection.Select(entity);
+        };
 
         if (m_ShowUI && !Is3D())
         {
             const glm::vec2 world = SceneUI::ToWorld(ImGui::GetIO().MousePos, m_Camera, m_Canvas);
             if (const Entity element = SceneUI::Pick(*scene, m_UIFrame, world); element.IsValid())
             {
-                selection.Select(element);
+                pick(element);
                 return;
             }
         }
 
         const u32 pickingId = m_Canvas.ReadEntityId(m_Canvas.ToViewport(ImGui::GetIO().MousePos));
         if (const Entity picked = scene->FindEntityByPickingId(pickingId); picked.IsValid())
-            selection.Select(picked);
-        else
+            pick(picked);
+        else if (!additive)
             selection.ClearEntity();
     }
 
@@ -538,8 +581,26 @@ namespace ByteForge
 
     void ScenePanel::FocusSelection()
     {
-        const Entity selected = GetContext().SelectionContext.GetEntity();
-        if (!selected.IsValid()) return;
+        const Selection& selection = GetContext().SelectionContext;
+        const Entity primary = selection.GetEntity();
+        if (!primary.IsValid()) return;
+
+        if (!Is3D() && primary.HasComponent<RectTransformComponent>() && GetContext().ActiveScene != nullptr)
+        {
+            const auto layout = SceneUI::FindElement(*GetContext().ActiveScene, m_UIFrame, primary);
+            if (!layout) return;
+
+            const GameUI::Rect& bounds = layout->Element.Bounds;
+            const glm::vec2 worldSize = bounds.GetSize() * glm::vec2(glm::length(m_UIFrame.AxisX),
+                                                                     glm::length(m_UIFrame.AxisY));
+            const glm::vec2 viewSize = glm::max(m_Canvas.GetSize(), glm::vec2(1.0f));
+            const f32 height = std::max({ worldSize.x * viewSize.y / viewSize.x, worldSize.y, 0.1f });
+            m_Camera.Focus(m_UIFrame.ToWorld(bounds.GetCenter()), height * UIFocusPadding);
+            return;
+        }
+
+        const std::vector<Entity> roots = selection.GetTopLevelEntities();
+        if (roots.empty()) return;
 
         if (Is3D())
         {
@@ -560,46 +621,50 @@ namespace ByteForge
                 }
             };
 
-            ForEachInTree(selected, [&](const Entity entity)
+            glm::vec3 positionSum(0.0f);
+            for (const Entity root : roots)
             {
-                const TransformComponent world = entity.GetWorldTransform();
+                positionSum += root.GetWorldTransform().Position;
 
-                if (const auto* meshRenderer = entity.TryGetComponent<MeshRendererComponent>())
+                ForEachInTree(root, [&](const Entity entity)
                 {
-                    if (const Ref<Mesh> mesh = SceneRenderer::ResolveMesh(*meshRenderer, meshes))
-                        include(world.GetMatrix(), mesh->GetBoundsMin(), mesh->GetBoundsMax());
-                }
+                    const TransformComponent world = entity.GetWorldTransform();
 
-                if (const auto* spriteRenderer = entity.TryGetComponent<SpriteRendererComponent>())
-                    include(spriteRenderer->GetWorldMatrix(world), glm::vec3(-0.5f, -0.5f, 0.0f),
-                                                                   glm::vec3(0.5f, 0.5f, 0.0f));
-            });
+                    if (const auto* meshRenderer = entity.TryGetComponent<MeshRendererComponent>())
+                    {
+                        if (const Ref<Mesh> mesh = SceneRenderer::ResolveMesh(*meshRenderer, meshes))
+                            include(world.GetMatrix(), mesh->GetBoundsMin(), mesh->GetBoundsMax());
+                    }
+
+                    if (const auto* spriteRenderer = entity.TryGetComponent<SpriteRendererComponent>())
+                        include(spriteRenderer->GetWorldMatrix(world), glm::vec3(-0.5f, -0.5f, 0.0f),
+                                                                       glm::vec3(0.5f, 0.5f, 0.0f));
+                });
+            }
 
             if (boundsMin.x > boundsMax.x)
-                m_Camera3D.Focus(selected.GetWorldTransform().Position, 1.0f);
+                m_Camera3D.Focus(positionSum / static_cast<f32>(roots.size()), 1.0f);
             else
                 m_Camera3D.Focus((boundsMin + boundsMax) * 0.5f,
                                  glm::length(boundsMax - boundsMin) * 0.5f * FocusPadding3D);
             return;
         }
 
-        if (selected.HasComponent<RectTransformComponent>() && GetContext().ActiveScene != nullptr)
+        glm::vec2 boundsMin(std::numeric_limits<f32>::max());
+        glm::vec2 boundsMax(std::numeric_limits<f32>::lowest());
+        for (const Entity root : roots)
         {
-            const auto layout = SceneUI::FindElement(*GetContext().ActiveScene, m_UIFrame, selected);
-            if (!layout) return;
-
-            const GameUI::Rect& bounds = layout->Element.Bounds;
-            const glm::vec2 worldSize = bounds.GetSize() * glm::vec2(glm::length(m_UIFrame.AxisX),
-                                                                     glm::length(m_UIFrame.AxisY));
-            const glm::vec2 viewSize = glm::max(m_Canvas.GetSize(), glm::vec2(1.0f));
-            const f32 height = std::max({ worldSize.x * viewSize.y / viewSize.x, worldSize.y, 0.1f });
-            m_Camera.Focus(m_UIFrame.ToWorld(bounds.GetCenter()), height * UIFocusPadding);
-            return;
+            const TransformComponent transform = root.GetWorldTransform();
+            const glm::vec2 halfExtent = glm::max(glm::abs(transform.GetScale2D()), glm::vec2(1.0f)) * 0.5f;
+            boundsMin = glm::min(boundsMin, glm::vec2(transform.Position) - halfExtent);
+            boundsMax = glm::max(boundsMax, glm::vec2(transform.Position) + halfExtent);
         }
 
-        const TransformComponent transform = selected.GetWorldTransform();
-        const glm::vec2 extent = glm::abs(transform.GetScale2D());
-        m_Camera.Focus(glm::vec2(transform.Position), std::max({ extent.x, extent.y, 1.0f }) * FocusPadding);
+        const glm::vec2 size = boundsMax - boundsMin;
+        const glm::vec2 viewSize = glm::max(m_Canvas.GetSize(), glm::vec2(1.0f));
+        const f32 height = std::max(size.x * viewSize.y / viewSize.x, size.y);
+        const f32 padding = roots.size() > 1 ? MultiFocusPadding : FocusPadding;
+        m_Camera.Focus((boundsMin + boundsMax) * 0.5f, height * padding);
     }
 
     void ScenePanel::SetViewMode(const SceneViewMode mode)
@@ -648,44 +713,46 @@ namespace ByteForge
         };
     }
 
-    bool ScenePanel::CollectOutline(Scene& scene, const Entity selected, const Camera& camera)
+    bool ScenePanel::CollectOutline(Scene& scene, const std::span<const Entity> roots, const Camera& camera)
     {
         m_Outline.Begin(camera, glm::uvec2(m_Canvas.GetSize()));
-
-        if (!selected.IsValid() || selected.HasComponent<RectTransformComponent>() ||
-            selected.HasComponent<CanvasComponent>())
-            return false;
 
         MeshRenderer& meshes = m_Canvas.GetMeshRenderer();
         bool collected = false;
 
-        const bool selectedActive = selected.IsActiveInHierarchy();
-
-        ForEachInTree(selected, [&](const Entity entity)
+        for (const Entity root : roots)
         {
-            if (selectedActive && !entity.IsActiveInHierarchy()) return;
+            if (!root.IsValid() || root.HasComponent<RectTransformComponent>() || root.HasComponent<CanvasComponent>())
+                continue;
 
-            const TransformComponent world = entity.GetRenderTransform();
+            const bool rootActive = root.IsActiveInHierarchy();
 
-            if (const auto* meshRenderer = entity.TryGetComponent<MeshRendererComponent>())
+            ForEachInTree(root, [&](const Entity entity)
             {
-                if (const Ref<Mesh> mesh = SceneRenderer::ResolveMesh(*meshRenderer, meshes))
+                if (rootActive && !entity.IsActiveInHierarchy()) return;
+
+                const TransformComponent world = entity.GetRenderTransform();
+
+                if (const auto* meshRenderer = entity.TryGetComponent<MeshRendererComponent>())
                 {
-                    m_Outline.AddMesh(mesh, world.GetMatrix());
+                    if (const Ref<Mesh> mesh = SceneRenderer::ResolveMesh(*meshRenderer, meshes))
+                    {
+                        m_Outline.AddMesh(mesh, world.GetMatrix());
+                        collected = true;
+                    }
+                }
+
+                if (const auto* spriteRenderer = entity.TryGetComponent<SpriteRendererComponent>())
+                {
+                    const Ref<Sprite>& sprite = spriteRenderer->Sprite;
+                    m_Outline.AddSprite(sprite ? sprite->GetTexture() : nullptr,
+                                        sprite ? sprite->GetUVMin() : glm::vec2(0.0f),
+                                        sprite ? sprite->GetUVMax() : glm::vec2(1.0f),
+                                        spriteRenderer->GetWorldMatrix(world));
                     collected = true;
                 }
-            }
-
-            if (const auto* spriteRenderer = entity.TryGetComponent<SpriteRendererComponent>())
-            {
-                const Ref<Sprite>& sprite = spriteRenderer->Sprite;
-                m_Outline.AddSprite(sprite ? sprite->GetTexture() : nullptr,
-                                    sprite ? sprite->GetUVMin() : glm::vec2(0.0f),
-                                    sprite ? sprite->GetUVMax() : glm::vec2(1.0f),
-                                    spriteRenderer->GetWorldMatrix(world));
-                collected = true;
-            }
-        });
+            });
+        }
 
         if (collected)
         {
@@ -988,40 +1055,95 @@ namespace ByteForge
             return false;
         }
 
-        const TransformComponent before = selected.GetComponent<TransformComponent>();
-        TransformComponent world = selected.GetWorldTransform();
+        const TransformComponent pivotBefore = selected.GetWorldTransform();
+        TransformComponent pivot = pivotBefore;
 
         const bool snapping = m_Snap.Always != ImGui::GetIO().KeyCtrl;
         const f32 snap = snapping ? m_Snap.For(m_Tool) : 0.0f;
 
         const GizmoInteraction interaction = Is3D()
-            ? TransformGizmo::Manipulate3D(world, m_Tool, m_Space, m_Camera3D.GetCamera(), m_Canvas, snap)
-            : TransformGizmo::Manipulate(world, m_Tool, m_Space, m_Camera, m_Canvas, snap);
+            ? TransformGizmo::Manipulate3D(pivot, m_Tool, m_Space, m_Camera3D.GetCamera(), m_Canvas, snap)
+            : TransformGizmo::Manipulate(pivot, m_Tool, m_Space, m_Camera, m_Canvas, snap);
+
+        if (interaction.Active && !m_Drag)
+            m_Drag = BeginTransformDrag(selected, pivotBefore);
 
         if (interaction.Changed)
-            selected.SetWorldTransform(world);
-        if (interaction.Active && !m_Drag)
-            m_Drag = TransformDrag{ .EntityId = selected.GetUUID(), .Before = before };
-        else if (!interaction.Active && m_Drag)
-            CommitDrag(selected);
+        {
+            if (m_Drag)
+                ApplyTransformDrag(*m_Drag, pivot);
+            else
+                selected.SetWorldTransform(pivot);
+        }
+
+        if (!interaction.Active && m_Drag)
+            CommitDrag();
 
         return interaction.Hovered || interaction.Active;
     }
 
-    void ScenePanel::CommitDrag(const Entity entity)
+    void ScenePanel::CommitDrag()
     {
-        const TransformDrag drag = *m_Drag;
+        const TransformDrag drag = std::move(*m_Drag);
         m_Drag.reset();
 
         EditorContext& context = GetContext();
-        if (context.ActiveScene == nullptr || drag.EntityId != entity.GetUUID()) return;
+        if (context.ActiveScene == nullptr) return;
 
-        const TransformComponent& after = entity.GetComponent<TransformComponent>();
-        if (after == drag.Before) return;
+        const std::string_view tool = GetToolInfo(m_Tool).Name;
+        std::vector<Scope<EditorCommand>> commands;
 
-        const std::string name = std::format("{} '{}'", GetToolInfo(m_Tool).Name, entity.GetTag());
-        context.History.Record(MakeScope<ModifyTransformCommand>(*context.ActiveScene, drag.EntityId,
-                                                                 name, drag.Before, after));
+        for (const TransformDrag::Mover& mover : drag.Movers)
+        {
+            const Entity entity = context.ActiveScene->FindEntityByUUID(mover.EntityId);
+            if (!entity.IsValid()) continue;
+
+            const TransformComponent& after = entity.GetComponent<TransformComponent>();
+            if (after == mover.Before) continue;
+
+            commands.push_back(MakeScope<ModifyTransformCommand>(*context.ActiveScene, mover.EntityId,
+                                                                 std::format("{} '{}'", tool, entity.GetTag()),
+                                                                 mover.Before, after));
+        }
+
+        if (commands.empty()) return;
+
+        context.History.Record(MakeBatchCommand(std::format("{} {} Entities", tool, commands.size()),
+                                                std::move(commands)));
+    }
+
+    ScenePanel::TransformDrag ScenePanel::BeginTransformDrag(const Entity pivot,
+                                                             const TransformComponent& pivotWorld) const
+    {
+        TransformDrag drag{ .PivotEntity = pivot.GetUUID(), .PivotStart = pivotWorld };
+
+        for (const Entity entity : GetContext().SelectionContext.GetTopLevelEntities())
+        {
+            if (entity.HasComponent<RectTransformComponent>() || entity.HasComponent<CanvasComponent>()) continue;
+
+            drag.Movers.push_back({
+                .EntityId   = entity.GetUUID(),
+                .Before     = entity.GetComponent<TransformComponent>(),
+                .StartWorld = entity.GetWorldTransform()
+            });
+        }
+
+        return drag;
+    }
+
+    void ScenePanel::ApplyTransformDrag(const TransformDrag& drag, const TransformComponent& pivotWorld) const
+    {
+        const Scene& scene = *GetContext().ActiveScene;
+
+        for (const TransformDrag::Mover& mover : drag.Movers)
+        {
+            const Entity entity = scene.FindEntityByUUID(mover.EntityId);
+            if (!entity.IsValid()) continue;
+
+            entity.SetWorldTransform(mover.EntityId == drag.PivotEntity
+                                     ? pivotWorld
+                                     : FollowPivot(drag.PivotStart, pivotWorld, mover.StartWorld));
+        }
     }
 
     bool ScenePanel::DrawRectGizmo(const Entity selected)
